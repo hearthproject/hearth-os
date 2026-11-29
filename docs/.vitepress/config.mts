@@ -217,6 +217,7 @@ const zhSidebar = {
         { text: '混合模式与执行器矩阵', link: '/reference/mixed-modes' },
         { text: '自研与集成', link: '/reference/build-vs-integrate' },
         { text: '术语表', link: '/reference/glossary' },
+        { text: '运行时常量', link: '/reference/runtime-constants' },
         { text: '默认清单', link: '/reference/checklists' },
         { text: '常见问题', link: '/reference/faq' },
         { text: '参与贡献', link: '/reference/contributing' },

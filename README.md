@@ -80,7 +80,7 @@ Hearth 不是另一个聊天壳，也不是只服务于代码的 Agent。它是�
 | **审批模式** | `necessary`、`workspace`、`full` 三档；工作区内可逆文件写入自动执行，shell、删除、桌面、陌生域名和支付/提交类动作仍需审批；参数指纹绑定一次性授权 |
 | **三个执行器** | 内置 `native`，以及 `codex`、`deepseek-harness` 两个官方 SDK 执行器；共用注册表、健康检测、模型绑定和设置界面。执行器只有在本机真实探测通过后才显示为可用；DeepSeek Harness 绑定模型不会替代安装与探测，失败后不静默互换 |
 | **统一模型注册表** | SQLite 模型档案与执行器绑定取代私有 JSON；支持 OpenAI Chat、OpenAI Responses、Anthropic Messages、Gemini 四种协议；API Key 经 `.hearth/master.key` 以 AES-256-GCM 加密 |
-| **项目、子代理与 MCP** | 项目可以是任意本地文件夹：Git 仓库自动使用独立 `hearth/<task-id>` Worktree，普通文件夹原地执行并给出改动清单；子代理使用新上下文、只读或隔离写、单层串行且最多两个；`/mcp` 可直接搜索官方 Registry、安装到资料库并为当前任务选择最多 8 个服务器，支持 stdio 与 Streamable HTTP、加密密钥、Schema 校验、超时和崩溃隔离 |
+| **项目、子代理与 MCP** | 项目可以是任意本地文件夹：Git 仓库自动使用独立 `hearth/<task-id>` Worktree，普通文件夹原地执行并给出改动清单；子代理使用新上下文、只读或隔离写、单层串行，单个 agent 工具实例最多 4 个并发（任务级累计上限见[运行时常量](#运行时常量)）；`/mcp` 可直接搜索官方 Registry、安装到资料库并为当前任务选择最多 8 个服务器，支持 stdio 与 Streamable HTTP、加密密钥、Schema 校验、超时和崩溃隔离 |
 | **零配置网页研究** | `web_search` 默认可用，无需 Tavily Key 或 SearXNG 实例；按可选旧配置、可选搜索中继、Bing RSS、DuckDuckGo 与已连接浏览器逐级回退，并可读取前几条正文。公共搜索被限流或要求验证码时仍会明确失败 |
 | **浏览器自动化** | 独立 Chrome profile、多标签页、页面元素快照与稳定 ID、13 个浏览器工具；提交/上传/下载逐次审批，动作前后截图与页面摘要进入证据目录；完成前必须有通过的页面断言；不读取 cookie 或密码 |
 | **资料库与记忆** | 文件、记忆、资料和技能统一成树；支持检索、预览、回收站恢复；记忆有候选、来源与可信度、召回、纠正、遗忘传播与导出，可关闭自动记录 |
@@ -329,6 +329,24 @@ hearth-os/
 ```
 
 > 运行时数据目录 `.hearth/`（SQLite、密钥、工作区、产物）由程序在本地生成，不纳入版本控制，不在上方仓库结构中。
+
+## 运行时常量
+
+下表由 `scripts/docs-constants.mjs` 从源码生成，CI 会检查漂移；不要手改。
+
+<!-- BEGIN:CONSTANTS -->
+| 常量 | 值 | 含义 | 定义 |
+|---|---:|---|---|
+| `MAX_SUBAGENTS` | 4 | 单个 agent 工具实例可同时在跑的子代理数 | `apps/server/src/subagents.ts` |
+| `MAX_TOTAL_SUBAGENTS` | 8 | 任务级子代理累计上限（声明值，强制逻辑见 Team v2） | `apps/server/src/subagents.ts` |
+| `MAX_TODOS` | 30 | 运行期 todo 列表最大条数 | `packages/agent-runtime/src/harness/todo.ts` |
+| `MAX_TODO_ITEMS` | 30 | Web 端 todo 编辑器最大条数（必须与 MAX_TODOS 一致） | `apps/web/src/components/TodoChecklist.tsx` |
+| `MAX_FILES` | 1000 | 单个任务可发布的产物文件上限 | `apps/server/src/artifacts.ts` |
+| `MAX_FILES_PER_TASK` | 500 | 单个任务保留的浏览器证据文件上限 | `apps/server/src/browser-evidence.ts` |
+| `WECHAT_MAX_FILE_BYTES` | 26214400 (25 MiB) | 微信单文件发送上限 | `apps/server/src/im-media.ts` |
+| `DEFAULT_MAX_FILE_BYTES` | 8388608 (8 MiB) | 资料库单文件索引上限 | `apps/server/src/library/indexer.ts` |
+| `COMPACT_BUFFER_TOKENS` | 16000 tokens | 上下文压缩预留缓冲 token | `packages/agent-runtime/src/runtime.ts` |
+<!-- END:CONSTANTS -->
 
 ## 文档
 

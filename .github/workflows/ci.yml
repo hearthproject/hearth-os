@@ -45,6 +45,9 @@ jobs:
       - name: Version consistency
         run: npm run version:check
 
+      - name: Runtime constants drift check
+        run: npm run docs:constants:check
+
       - name: Lint
         run: npm run lint 2>&1 | tee lint.log
 
