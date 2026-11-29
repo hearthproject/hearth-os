@@ -1,5 +1,5 @@
 import type { ModelProtocol } from "@hearth/core";
-import { appendFileSync } from "node:fs";
+import { appendFileSync, readFileSync } from "node:fs";
 import {
   ModelClientError,
   anthropicHeaders,
@@ -39,10 +39,15 @@ export interface AgentToolCall {
   rawArguments: string;
 }
 
+export type AgentContentPart =
+  | { type: "text"; text: string }
+  | { type: "image"; mediaType: string; path?: string; data?: string; alt?: string }
+  | { type: "file"; mediaType: string; path: string; name?: string };
+
 export type AgentMessage =
-  | { role: "system" | "user"; content: string }
-  | { role: "assistant"; content: string; toolCalls: AgentToolCall[] }
-  | { role: "tool"; toolCallId: string; name: string; content: string; isError?: boolean };
+  | { role: "system" | "user"; content: string; parts?: AgentContentPart[] }
+  | { role: "assistant"; content: string; toolCalls: AgentToolCall[]; parts?: AgentContentPart[] }
+  | { role: "tool"; toolCallId: string; name: string; content: string; parts?: AgentContentPart[]; isError?: boolean };
 
 export interface AgentTurnResult {
   content: string;
@@ -162,15 +167,43 @@ function openAiChatPayloadResult(payload: Record<string, any> | null, onDelta: (
   };
 }
 
+function imagePayload(part: AgentContentPart): { mediaType: string; data: string } | null {
+  if (part.type !== "image") return null;
+  const data = part.data ?? (part.path ? readFileSync(part.path).toString("base64") : "");
+  if (!data) return null;
+  return { mediaType: part.mediaType || "image/png", data };
+}
+
+function textParts(message: { content: string; parts?: AgentContentPart[] }): string {
+  const extra = (message.parts ?? []).filter((part) => part.type === "text").map((part) => part.text).join("\n");
+  return [message.content, extra].filter(Boolean).join("\n");
+}
+
+function openAiUserContent(message: { content: string; parts?: AgentContentPart[] }): unknown {
+  const images = (message.parts ?? []).flatMap((part) => {
+    const image = imagePayload(part);
+    return image ? [{ type: "image_url", image_url: { url: `data:${image.mediaType};base64,${image.data}` } }] : [];
+  });
+  if (images.length === 0) return textParts(message);
+  return [{ type: "text", text: textParts(message) }, ...images];
+}
+
 function openAiAgentMessages(messages: AgentMessage[]): Record<string, unknown>[] {
-  return messages.map((message) => {
+  const result: Record<string, unknown>[] = [];
+  for (const message of messages) {
     if (message.role === "tool") {
-      return { role: "tool", tool_call_id: message.toolCallId, content: message.content };
+      result.push({ role: "tool", tool_call_id: message.toolCallId, content: textParts(message) });
+      const images = (message.parts ?? []).flatMap((part) => {
+        const image = imagePayload(part);
+        return image ? [{ type: "image_url", image_url: { url: `data:${image.mediaType};base64,${image.data}` } }] : [];
+      });
+      if (images.length > 0) result.push({ role: "user", content: [{ type: "text", text: `工具 ${message.name} 返回了图像证据` }, ...images] });
+      continue;
     }
     if (message.role === "assistant") {
-      return {
+      result.push({
         role: "assistant",
-        content: message.content || null,
+        content: textParts(message) || null,
         ...(message.toolCalls.length > 0 ? {
           tool_calls: message.toolCalls.map((call) => ({
             id: call.id,
@@ -178,10 +211,12 @@ function openAiAgentMessages(messages: AgentMessage[]): Record<string, unknown>[
             function: { name: call.name, arguments: call.rawArguments || "{}" }
           }))
         } : {})
-      };
+      });
+      continue;
     }
-    return { role: message.role, content: message.content };
-  });
+    result.push({ role: message.role, content: openAiUserContent(message) });
+  }
+  return result;
 }
 
 function openAiTool(tool: AgentToolDefinition): Record<string, unknown> {
@@ -277,17 +312,37 @@ function responsesAgentInput(messages: AgentMessage[]): { instructions: string; 
   for (const message of messages) {
     if (message.role === "system") continue;
     if (message.role === "tool") {
-      input.push({ type: "function_call_output", call_id: message.toolCallId, output: message.content });
+      const images = (message.parts ?? []).flatMap((part) => {
+        const image = imagePayload(part);
+        return image ? [{ type: "input_image", image_url: `data:${image.mediaType};base64,${image.data}` }] : [];
+      });
+      input.push({
+        type: "function_call_output",
+        call_id: message.toolCallId,
+        output: images.length > 0
+          ? [{ type: "input_text", text: textParts(message) }, ...images]
+          : textParts(message)
+      });
       continue;
     }
     if (message.role === "assistant") {
-      if (message.content) input.push({ role: "assistant", content: message.content });
+      const text = textParts(message);
+      if (text) input.push({ role: "assistant", content: text });
       for (const call of message.toolCalls) {
         input.push({ type: "function_call", call_id: call.id, name: call.name, arguments: call.rawArguments || "{}" });
       }
       continue;
     }
-    input.push({ role: "user", content: message.content });
+    const images = (message.parts ?? []).flatMap((part) => {
+      const image = imagePayload(part);
+      return image ? [{ type: "input_image", image_url: `data:${image.mediaType};base64,${image.data}` }] : [];
+    });
+    input.push({
+      role: "user",
+      content: images.length > 0
+        ? [{ type: "input_text", text: textParts(message) }, ...images]
+        : textParts(message)
+    });
   }
   return { instructions, input };
 }
@@ -363,25 +418,40 @@ async function streamAnthropicTurn(
   };
 }
 
+function anthropicContentBlocks(message: { content: string; parts?: AgentContentPart[] }): Record<string, unknown>[] {
+  const blocks: Record<string, unknown>[] = [{ type: "text", text: textParts(message) }];
+  for (const part of message.parts ?? []) {
+    const image = imagePayload(part);
+    if (image) blocks.push({ type: "image", source: { type: "base64", media_type: image.mediaType, data: image.data } });
+  }
+  return blocks;
+}
+
 function anthropicAgentPayload(messages: AgentMessage[]): { system: string; messages: Record<string, unknown>[] } {
-  const system = messages.filter((item) => item.role === "system").map((item) => item.content).join("\n\n");
+  const system = messages.filter((item) => item.role === "system").map((item) => textParts(item)).join("\n\n");
   const result: Record<string, unknown>[] = [];
   for (const message of messages) {
     if (message.role === "system") continue;
     if (message.role === "tool") {
-      appendAnthropicMessage(result, "user", [{ type: "tool_result", tool_use_id: message.toolCallId, content: message.content, ...(message.isError ? { is_error: true } : {}) }]);
+      appendAnthropicMessage(result, "user", [{
+        type: "tool_result",
+        tool_use_id: message.toolCallId,
+        content: anthropicContentBlocks(message),
+        ...(message.isError ? { is_error: true } : {})
+      }]);
       continue;
     }
     if (message.role === "assistant") {
       const blocks: Record<string, unknown>[] = [];
-      if (message.content) blocks.push({ type: "text", text: message.content });
+      const text = textParts(message);
+      if (text) blocks.push({ type: "text", text });
       for (const call of message.toolCalls) {
         blocks.push({ type: "tool_use", id: call.id, name: call.name, input: call.arguments ?? {} });
       }
       if (blocks.length > 0) appendAnthropicMessage(result, "assistant", blocks);
       continue;
     }
-    appendAnthropicMessage(result, "user", [{ type: "text", text: message.content }]);
+    appendAnthropicMessage(result, "user", anthropicContentBlocks(message));
   }
   return { system, messages: result };
 }
@@ -437,8 +507,17 @@ async function streamGeminiTurn(
   return { content, toolCalls: dedupeToolCalls(calls), usage, finishReason };
 }
 
+function geminiParts(message: { content: string; parts?: AgentContentPart[] }): Record<string, unknown>[] {
+  const parts: Record<string, unknown>[] = [{ text: textParts(message) }];
+  for (const part of message.parts ?? []) {
+    const image = imagePayload(part);
+    if (image) parts.push({ inlineData: { mimeType: image.mediaType, data: image.data } });
+  }
+  return parts;
+}
+
 function geminiAgentBody(messages: AgentMessage[], tools: AgentToolDefinition[], options: AgentTurnOptions): Record<string, unknown> {
-  const system = messages.filter((item) => item.role === "system").map((item) => item.content).join("\n\n");
+  const system = messages.filter((item) => item.role === "system").map((item) => textParts(item)).join("\n\n");
   const contents: Record<string, unknown>[] = [];
   for (const message of messages) {
     if (message.role === "system") continue;
@@ -446,9 +525,11 @@ function geminiAgentBody(messages: AgentMessage[], tools: AgentToolDefinition[],
       appendGeminiContent(contents, "user", [{
         functionResponse: {
           name: message.name,
-          response: { result: message.content, ...(message.isError ? { isError: true } : {}) }
+          response: { result: textParts(message), ...(message.isError ? { isError: true } : {}) }
         }
       }]);
+      const images = geminiParts(message).filter((part) => "inlineData" in part);
+      if (images.length > 0) appendGeminiContent(contents, "user", [{ text: `工具 ${message.name} 返回了图像证据` }, ...images]);
       continue;
     }
     if (message.role === "assistant") {
@@ -460,7 +541,7 @@ function geminiAgentBody(messages: AgentMessage[], tools: AgentToolDefinition[],
       if (parts.length > 0) appendGeminiContent(contents, "model", parts);
       continue;
     }
-    appendGeminiContent(contents, "user", [{ text: message.content }]);
+    appendGeminiContent(contents, "user", geminiParts(message));
   }
   return {
     contents,

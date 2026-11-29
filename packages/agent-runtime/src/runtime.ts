@@ -891,6 +891,7 @@ export async function runAgent(options: AgentRuntimeOptions): Promise<AgentRunRe
           toolCallId: call.id,
           name: call.name,
           content: result.content,
+          ...(result.parts && result.parts.length > 0 ? { parts: result.parts } : {}),
           ...(result.isError ? { isError: true } : {})
         },
         durationMs: outcome.totalDurationMs,
@@ -1477,6 +1478,7 @@ export async function runAgent(options: AgentRuntimeOptions): Promise<AgentRunRe
         toolCallId: call.id,
         name: call.name,
         content: result.content,
+        ...(result.parts && result.parts.length > 0 ? { parts: result.parts } : {}),
         ...(result.isError ? { isError: true } : {})
       });
       if (!precomputed) {
@@ -1490,6 +1492,7 @@ export async function runAgent(options: AgentRuntimeOptions): Promise<AgentRunRe
             toolCallId: call.id,
             name: call.name,
             content: result.content,
+            ...(result.parts && result.parts.length > 0 ? { parts: result.parts } : {}),
             ...(result.isError ? { isError: true } : {})
           },
           durationMs,

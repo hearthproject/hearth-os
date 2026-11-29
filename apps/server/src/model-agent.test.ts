@@ -128,4 +128,22 @@ describe("agent tool calling", () => {
     expect(request?.body.tools[0].functionDeclarations[0].name).toBe("read_file");
     expect(request?.body.contents.some((item: any) => item.parts?.some((part: any) => part.functionResponse))).toBe(true);
   });
+
+  it("carries image content parts into every model protocol", async () => {
+    const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+    const imageMessages: AgentMessage[] = [
+      { role: "user", content: "看图", parts: [{ type: "image", mediaType: "image/png", data: png, alt: "像素" }] }
+    ];
+    for (const protocol of ["openai-chat", "openai-responses", "anthropic-messages", "gemini"] as ModelProtocol[]) {
+      await streamAgentTurn(settings(protocol), imageMessages, [], () => undefined);
+    }
+    const chat = seen.filter((item) => item.path === "/openai/v1/chat/completions").at(-1);
+    expect(chat?.body.messages[0].content).toContainEqual({ type: "image_url", image_url: { url: `data:image/png;base64,${png}` } });
+    const responses = seen.filter((item) => item.path === "/responses/v1/responses").at(-1);
+    expect(responses?.body.input[0].content).toContainEqual({ type: "input_image", image_url: `data:image/png;base64,${png}` });
+    const anthropic = seen.filter((item) => item.path === "/anthropic/v1/messages").at(-1);
+    expect(anthropic?.body.messages[0].content).toContainEqual({ type: "image", source: { type: "base64", media_type: "image/png", data: png } });
+    const gemini = seen.filter((item) => item.path.includes(":streamGenerateContent")).at(-1);
+    expect(gemini?.body.contents[0].parts).toContainEqual({ inlineData: { mimeType: "image/png", data: png } });
+  });
 });

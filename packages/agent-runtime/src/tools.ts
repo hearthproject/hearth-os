@@ -1261,7 +1261,10 @@ const captureScreenTool: AgentTool = {
     mkdirSync(dirname(target), { recursive: true });
     await captureWindowsScreen(target, context.signal);
     const saved = relative(context.outDir, target).replace(/\\/g, "/");
-    return { content: `桌面截图已保存：${saved}` };
+    return {
+      content: `桌面截图已保存：${saved}`,
+      parts: [{ type: "image", mediaType: "image/png", path: target, alt: "桌面截图" }]
+    };
   }
 };
 

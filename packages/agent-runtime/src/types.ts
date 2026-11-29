@@ -46,10 +46,15 @@ export type AgentToolAuthorization =
   | { allowed: true }
   | { allowed: false; reason: string };
 
+export type AgentContentPart =
+  | { type: "text"; text: string }
+  | { type: "image"; mediaType: string; path?: string; data?: string; alt?: string }
+  | { type: "file"; mediaType: string; path: string; name?: string };
+
 export type AgentMessage =
-  | { role: "system" | "user"; content: string }
-  | { role: "assistant"; content: string; toolCalls: AgentToolCall[] }
-  | { role: "tool"; toolCallId: string; name: string; content: string; isError?: boolean };
+  | { role: "system" | "user"; content: string; parts?: AgentContentPart[] }
+  | { role: "assistant"; content: string; toolCalls: AgentToolCall[]; parts?: AgentContentPart[] }
+  | { role: "tool"; toolCallId: string; name: string; content: string; parts?: AgentContentPart[]; isError?: boolean };
 
 export type AgentUsage = Pick<RunUsage, "inputTokens" | "outputTokens"> & Partial<RunUsage>;
 
@@ -168,6 +173,8 @@ export interface AgentToolMetadata {
 
 export interface AgentToolResult {
   content: string;
+  /** Optional non-text evidence (screenshots, images, files) carried alongside the text. */
+  parts?: AgentContentPart[];
   isError?: boolean;
   /** Structured failure for scheduler routing; content stays model-readable. */
   error?: AgentToolError;
