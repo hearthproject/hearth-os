@@ -33,6 +33,32 @@ describe("run journal", () => {
     expect(readJournal(path).lastSeq).toBe(4);
   });
 
+  it("round-trips image parts through the journal", () => {
+    const directory = root();
+    const path = journalPathFor(directory, "run-parts");
+    const journal = new RunJournal({ path, fsync: false });
+    journal.append({
+      type: "tool.result",
+      turn: 1,
+      callId: "call-image",
+      name: "capture_screen",
+      message: {
+        role: "tool",
+        toolCallId: "call-image",
+        name: "capture_screen",
+        content: "截图完成",
+        parts: [{ type: "image", mediaType: "image/png", path: "desktop.png", width: 10, height: 10, tokens: 255 }]
+      }
+    });
+    journal.close();
+    const replay = replayJournalMessages([{ role: "system", content: "s" }, { role: "user", content: "g" }], path, 0);
+    expect(replay.messages.at(-1)).toMatchObject({
+      role: "tool",
+      parts: [{ type: "image", mediaType: "image/png", path: "desktop.png", tokens: 255 }]
+    });
+    expect(replay.inFlight).toBeNull();
+  });
+
   it("repairs a torn trailing line and resumes the sequence", () => {
     const directory = root();
     const path = journalPathFor(directory, "run-2");

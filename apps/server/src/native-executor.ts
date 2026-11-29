@@ -34,6 +34,7 @@ import {
   resolveRetryPolicy,
   resolveTaskProfile,
   runAgent,
+  imagePartFromFile,
   zeroUsage,
   SandboxUnavailableError,
   cassetteModel,
@@ -48,6 +49,7 @@ import {
   type AgentFailure,
   type ContextSummary,
   type AgentMessage,
+  type AgentContentPart,
   type AgentModel,
   type AgentResumeState,
   type AgentRunResult,
@@ -405,6 +407,7 @@ export async function runNativeTask(options: NativeRunOptions): Promise<NativeRu
     model,
     tools: runtimeTools,
     goal: options.prompt,
+    initialUserParts: taskImageParts(options.task),
     systemPrompt,
     budget: withBudgetDefaults(options.budget, coding ? CODING_RUN_BUDGET : DEFAULT_RUN_BUDGET),
     permissions,
@@ -1909,6 +1912,15 @@ async function summarizeNativeContext(settings: ModelSettings, messages: AgentMe
   } catch {
     return null;
   }
+}
+
+function taskImageParts(task: TaskRecord): AgentContentPart[] {
+  return task.inputs
+    .filter((input) => input.kind === "file")
+    .flatMap((input) => {
+      const part = imagePartFromFile(input.value, input.label);
+      return part ? [part] : [];
+    });
 }
 
 export function planModeSystemPrompt(task: TaskRecord, availableTools?: string[]): string {

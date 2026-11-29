@@ -48,7 +48,7 @@ export type AgentToolAuthorization =
 
 export type AgentContentPart =
   | { type: "text"; text: string }
-  | { type: "image"; mediaType: string; path?: string; data?: string; alt?: string }
+  | { type: "image"; mediaType: string; path?: string; data?: string; alt?: string; width?: number; height?: number; tokens?: number }
   | { type: "file"; mediaType: string; path: string; name?: string };
 
 export type AgentMessage =
@@ -383,6 +383,8 @@ export interface AgentRuntimeOptions {
   modelId?: string;
   tools: AgentTool[];
   goal: string;
+  /** Image/text evidence attached to the initial user turn. */
+  initialUserParts?: AgentContentPart[];
   systemPrompt: string;
   budget: RunBudget;
   permissions: TaskPermissions;

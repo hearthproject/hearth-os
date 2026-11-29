@@ -85,3 +85,28 @@ describe("provider usage anchored compaction", () => {
     expect(toolIds).not.toContain("orphan-call");
   });
 });
+
+describe("image token accounting", () => {
+  it("counts image parts even when the text is tiny", () => {
+    const messages: AgentMessage[] = [
+      { role: "user", content: "看图", parts: [{ type: "image", mediaType: "image/png", path: "x.png", tokens: 2_000 }] }
+    ];
+    expect(estimateMessageTokens(messages)).toBe(1 + 2_000);
+  });
+
+  it("falls back to a conservative estimate when a part has no metadata", () => {
+    const messages: AgentMessage[] = [
+      { role: "tool", toolCallId: "c1", name: "capture_screen", content: "done", parts: [{ type: "image", mediaType: "image/png", path: "x.png" }] }
+    ];
+    expect(estimateMessageTokens(messages)).toBe(1 + 1_024);
+  });
+
+  it("triggers compaction from image tokens alone", () => {
+    const messages: AgentMessage[] = [
+      { role: "system", content: "s" },
+      { role: "user", content: "看图", parts: [{ type: "image", mediaType: "image/png", tokens: 20_000 }] }
+    ];
+    expect(shouldCompactContext(messages, 64_000, 16_000)).toBe(false);
+    expect(shouldCompactContext(messages, 48_000, 16_000)).toBe(true);
+  });
+});

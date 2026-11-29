@@ -8,6 +8,7 @@ import { RE2JS } from "re2js";
 import type { TaskNetworkMode, TaskPermissions } from "@hearth/core";
 import type { DocumentBlockInput, SpreadsheetSheetInput } from "./documents.ts";
 import type { AgentTool, AgentToolContext, AgentToolResult } from "./types.ts";
+import { imagePartFromFile } from "./image-parts.ts";
 import { fetchWebSnapshot } from "./web-fetch.ts";
 import { applyEdit, findEditMatch, normalizeFile, restoreFile } from "./harness/edit-match.ts";
 import { omissionPlaceholderError } from "./harness/omission.ts";
@@ -1261,9 +1262,10 @@ const captureScreenTool: AgentTool = {
     mkdirSync(dirname(target), { recursive: true });
     await captureWindowsScreen(target, context.signal);
     const saved = relative(context.outDir, target).replace(/\\/g, "/");
+    const part = imagePartFromFile(target, "桌面截图");
     return {
       content: `桌面截图已保存：${saved}`,
-      parts: [{ type: "image", mediaType: "image/png", path: target, alt: "桌面截图" }]
+      ...(part ? { parts: [part] } : {})
     };
   }
 };

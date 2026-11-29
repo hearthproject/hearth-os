@@ -65,7 +65,11 @@ export async function runAgent(options: AgentRuntimeOptions): Promise<AgentRunRe
     ? cloneMessages(options.resume.messages)
     : [
         { role: "system", content: options.systemPrompt },
-        { role: "user", content: options.goal }
+        {
+          role: "user",
+          content: options.goal,
+          ...(options.initialUserParts && options.initialUserParts.length > 0 ? { parts: options.initialUserParts } : {})
+        }
       ];
   let usage: RunUsage = options.resume ? { ...options.resume.usage } : zeroUsage();
   let turns = options.resume?.turns ?? 0;

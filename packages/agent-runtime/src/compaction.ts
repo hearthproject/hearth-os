@@ -45,7 +45,17 @@ export function microcompactMessages(
 }
 
 export function estimateMessageTokens(messages: AgentMessage[], charsPerToken = 4): number {
-  return Math.ceil(messageChars(messages) / charsPerToken);
+  return Math.ceil(messageChars(messages) / charsPerToken) + messagePartTokens(messages);
+}
+
+function messagePartTokens(messages: AgentMessage[]): number {
+  return messages.reduce((sum, message) => {
+    const parts = "parts" in message ? message.parts ?? [] : [];
+    return sum + parts.reduce((partSum, part) => {
+      if (part.type !== "image") return partSum;
+      return partSum + (part.tokens && part.tokens > 0 ? part.tokens : 1_024);
+    }, 0);
+  }, 0);
 }
 
 export function shouldCompactContext(
@@ -265,6 +275,11 @@ function messageChars(messages: AgentMessage[]): number {
 
 function cloneMessages(messages: AgentMessage[]): AgentMessage[] {
   return messages.map((message) => message.role === "assistant"
-    ? { role: "assistant", content: message.content, toolCalls: message.toolCalls.map((call) => ({ ...call })) }
-    : { ...message });
+    ? {
+        role: "assistant",
+        content: message.content,
+        toolCalls: message.toolCalls.map((call) => ({ ...call })),
+        ...(message.parts && message.parts.length > 0 ? { parts: message.parts.map((part) => ({ ...part })) } : {})
+      }
+    : { ...message, ...(message.parts && message.parts.length > 0 ? { parts: message.parts.map((part) => ({ ...part })) } : {}) });
 }
