@@ -30,6 +30,7 @@
     "bench:legacy": "tsx scripts/bench/legacy-aci.ts pre-change.json",
     "bench:suite": "tsx scripts/bench/run-suite.ts",
     "bench:report": "tsx scripts/bench/report.ts",
+    "bench:swebench": "tsx scripts/bench/swebench.ts",
     "bench:fixture": "tsx scripts/bench/fixture.ts",
     "bench:build": "node scripts/build-bench.mjs",
     "bench:harbor-test": "python -m unittest integrations.harbor.test_hearth_agent -v",
