@@ -65,6 +65,7 @@ import type {
   TaskRecord,
   TrashItem,
   TrashKind,
+  TaskSecurityView,
   TaskView,
   BackgroundToolJob,
   PlanView,
@@ -514,6 +515,20 @@ export const api = {
   tasks: () => request<{ tasks: TaskListItem[] }>("/api/tasks"),
   artifacts: () => request<{ artifacts: ArtifactListItem[] }>("/api/artifacts"),
   task: (id: string) => request<TaskView>(`/api/tasks/${encodeURIComponent(id)}`),
+  taskSecurity: (id: string) => request<TaskSecurityView>(`/api/tasks/${encodeURIComponent(id)}/security`),
+  elevateTask: (
+    id: string,
+    input: {
+      profile: "workspace" | "trusted" | "danger";
+      confirmation: string;
+      reason?: string | undefined;
+      acknowledgeDanger?: boolean | undefined;
+      networkHosts?: string[] | undefined;
+    }
+  ) => request<TaskSecurityView & { elevationEvent: EventEnvelope }>(`/api/tasks/${encodeURIComponent(id)}/elevate`, {
+    method: "POST",
+    body: JSON.stringify(input)
+  }),
   taskSystemContextUrl: (id: string) =>
     `/api/tasks/${encodeURIComponent(id)}/system-context?format=markdown`,
   browserStatus: (id: string) => request<BrowserStatusView>(`/api/tasks/${encodeURIComponent(id)}/browser`),

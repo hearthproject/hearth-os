@@ -45,12 +45,14 @@ export class WindowsNativeSandboxProvider implements SandboxProvider {
     if (this.shouldProbe) await this.probe();
     const helper = this.resolveHelper();
     const policy = request.policy;
-    if (policy.networkHosts.length > 0 && policy.networkMode !== "open") {
+    if (policy.networkMode === "allowlist" && !policy.env.HTTPS_PROXY && !policy.env.HTTP_PROXY) {
       throw new SandboxUnavailableError(
-        "Windows native sandbox 不支持域级网络白名单；请将任务的 networkMode 设为 open（允许任意出网）或移除 networkHosts"
+        "networkMode=allowlist 需要 egress proxy；当前没有注入 HTTP(S)_PROXY，拒绝以 open 网络启动"
       );
     }
-    const networkArg = policy.networkMode === "open" ? "allow" : "deny";
+    const networkArg = policy.networkMode === "deny" || (policy.networkMode === "allowlist" && policy.networkHosts.length === 0)
+      ? "deny"
+      : "allow";
     const readRoots = new Set<string>(policy.readRoots);
     const writeRoots = policy.writableRoots.filter((root) => root !== policy.workspaceRoot);
     const executableRoot = request.argv[0] ? dirname(request.argv[0]) : null;
@@ -83,7 +85,9 @@ export class WindowsNativeSandboxProvider implements SandboxProvider {
       env: policy.env,
       backend: "windows-acl",
       enforcement: "full",
-      networkEnforcement: networkArg === "allow" ? "none" : "full",
+      networkEnforcement: networkArg === "allow"
+        ? policy.networkMode === "allowlist" ? "proxy-partial" : "none"
+        : "full",
       denialSignatures: [
         "Access is denied",
         "拒绝访问",

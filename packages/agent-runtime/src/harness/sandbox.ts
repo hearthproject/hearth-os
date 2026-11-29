@@ -67,6 +67,8 @@ export interface ConfinedCommand {
 
 export interface SandboxProvider {
   readonly id: string;
+  /** Optional availability check; must reject instead of silently degrading. */
+  probe?(): Promise<void>;
   confine(request: SandboxRequest): Promise<ConfinedCommand>;
 }
 

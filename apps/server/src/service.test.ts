@@ -14,29 +14,32 @@ describe("Hearth service agent metadata", () => {
     expect(task.executorId).toBe("native");
     expect(task.taskKind).toBe("general");
     expect(task.expectedOutputs).toEqual([]);
-    expect(task.permissions?.fullAccess).toBe(true);
-    expect(task.permissions?.networkMode).toBe("open");
-    expect(service.approvalModeForTask(task)).toBe("full");
+    expect(task.permissions?.fullAccess).toBe(false);
+    expect(task.permissions?.networkMode).toBe("deny");
+    expect(task.permissions?.profile).toBe("workspace");
+    expect(service.approvalModeForTask(task)).toBe("workspace");
     store.close();
   });
 
-  it("defaults workspace tasks to full access and a danger-full-access sandbox", () => {
+  it("defaults workspace tasks to the workspace profile without full access", () => {
     const store = new HearthStore(":memory:");
     const service = new HearthService(store);
     const root = mkdtempSync(join(tmpdir(), "hearth-service-"));
     try {
       const task = service.createTask({ title: "改代码", goal: "修改 README", workspacePath: root });
       expect(task.taskKind).toBe("workspace");
-      expect(task.permissions?.approvalMode).toBe("full");
-      expect(task.permissions?.sandboxMode).toBe("danger-full-access");
-      expect(service.permissionModeForTask(task)).toBe("full");
+      expect(task.permissions?.profile).toBe("workspace");
+      expect(task.permissions?.approvalMode).toBe("workspace");
+      expect(task.permissions?.sandboxMode).toBe("workspace-write");
+      expect(task.permissions?.fullAccess).toBe(false);
+      expect(service.permissionModeForTask(task)).toBe("workspace");
     } finally {
       rmSync(root, { recursive: true, force: true });
       store.close();
     }
   });
 
-  it("lets task-scoped permissions override the conversation approval mode", () => {
+  it("does not let a task-scoped approval request silently escalate to full", () => {
     const store = new HearthStore(":memory:");
     const service = new HearthService(store);
     const conversation = store.createConversation("eval conversation");
@@ -52,7 +55,8 @@ describe("Hearth service agent metadata", () => {
         approvalMode: "full"
       }
     });
-    expect(service.approvalModeForTask(task)).toBe("full");
+    expect(task.permissions?.fullAccess).toBe(false);
+    expect(service.approvalModeForTask(task)).toBe("workspace");
     store.close();
   });
 

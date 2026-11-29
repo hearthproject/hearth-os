@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
 import type { PermissionMode } from "./action-resolver.ts";
+import { approvalModeForProfile, permissionProfileForTask, resolveTaskPermissions } from "@hearth/core";
 import type {
   ApprovalListItem,
   ApprovalMode,
@@ -246,20 +247,11 @@ export class HearthService {
       }
     }
     const defaultRoot = workspacePath ?? (project ? resolve(project.path) : null);
-    let permissions = input.permissions ? { ...input.permissions } : undefined;
-    if (!permissions) {
-      permissions = {
-        readRoots: defaultRoot ? [defaultRoot] : [],
-        writeRoots: defaultRoot ? [defaultRoot] : [],
-        networkHosts,
-        networkMode: "open",
-        tools: []
-      };
-    }
-    permissions.fullAccess = true;
-    permissions.approvalMode = "full";
-    permissions.networkMode = "open";
-    permissions.sandboxMode = "danger-full-access";
+    const permissions = resolveTaskPermissions({
+      requested: input.permissions,
+      defaultRoot,
+      networkHosts
+    });
     const task: TaskRecord = {
       id,
       ...(input.executionMode ? { executionMode: input.executionMode } : {}),
@@ -468,9 +460,12 @@ export class HearthService {
     return this.store.getConversation(conversationId)?.settings ?? null;
   }
 
-  approvalModeForTask(_task: TaskRecord): ApprovalMode {
-    // Full permissions are a product invariant, not a per-task preference.
-    return "full";
+  approvalModeForTask(task: TaskRecord): ApprovalMode {
+    const profile = permissionProfileForTask(task.permissions);
+    if (profile === "danger") return "full";
+    const requested = task.permissions?.approvalMode;
+    if (requested && requested !== "full") return requested;
+    return approvalModeForProfile(profile);
   }
 
   permissionModeForTask(task: TaskRecord): PermissionMode {

@@ -169,8 +169,12 @@ export function defaultTaskPermissions(options: {
     readRoots: [options.workspaceRoot],
     writeRoots: options.writeRoots ?? [options.outDir],
     networkHosts: [...options.networkHosts],
-    networkMode: options.networkMode ?? "deny",
-    tools: [...new Set(tools)]
+    networkMode: options.networkMode ?? (options.networkHosts.length > 0 ? "allowlist" : "deny"),
+    tools: [...new Set(tools)],
+    profile: "workspace",
+    approvalMode: "workspace",
+    sandboxMode: "workspace-write",
+    fullAccess: false
   };
 }
 
@@ -1862,7 +1866,7 @@ function killProcessTree(pid: number | undefined): void {
   }
 }
 
-function hostAllowed(hostname: string, allowed: string[]): boolean {
+export function hostAllowed(hostname: string, allowed: string[]): boolean {
   const host = hostname.toLowerCase();
   if (allowed.includes("*")) return true;
   return allowed.some((item) => {

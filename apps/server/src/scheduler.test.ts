@@ -433,7 +433,8 @@ describe("Hearth scheduler", () => {
       executorId: "codex",
       taskKind: "workspace",
       inputs: [{ kind: "github", label: "Issue #16", value: "https://github.com/JasonBuildAI/GoldMind/issues/16" }],
-      expectedOutputs: ["report.md", "pr-preview.json"]
+      expectedOutputs: ["report.md", "pr-preview.json"],
+      permissions: { readRoots: [], writeRoots: [], networkHosts: [], tools: [], profile: "danger" }
     });
     taskBranch = `hearth/${task.id.toLowerCase()}`;
     scheduler.start();
@@ -893,7 +894,12 @@ describe("Hearth scheduler", () => {
     scheduler.start();
     const activeScheduler = scheduler;
 
-    const task = service.createTask({ title: "恢复校验", goal: "验证恢复令牌", executorId: "native" });
+    const task = service.createTask({
+      title: "恢复校验",
+      goal: "验证恢复令牌",
+      executorId: "native",
+      permissions: { readRoots: [tmpdir()], writeRoots: [tmpdir()], networkHosts: [], tools: ["finish_task"] }
+    });
     await started;
     const paused = await activeScheduler.pause(task.id);
     const reference = paused.resume!;
@@ -1585,7 +1591,8 @@ describe("Hearth scheduler", () => {
       executorId: "codex",
       taskKind: "workspace",
       inputs: [{ kind: "github", label: "PR #15", value: "https://github.com/JasonBuildAI/GoldMind/pull/15" }],
-      expectedOutputs: ["pr-review.md"]
+      expectedOutputs: ["pr-review.md"],
+      permissions: { readRoots: [], writeRoots: [], networkHosts: [], tools: [], profile: "danger" }
     });
     const completed = await waitForStatus(service, task.id, "completed");
     expect(completed.error).toBeNull();
@@ -2091,7 +2098,7 @@ describe("Hearth scheduler", () => {
     expect(checkpoint?.proof).toMatchObject({
       attemptId: runs[0]?.id,
       identity: { executorId: "native" },
-      networkMode: "open",
+      networkMode: "deny",
       validation: { status: "not_required", evidenceRefs: [] }
     });
     expect(checkpoint?.proof?.phasePrefix).toContain("tool:write_file");
@@ -2197,7 +2204,12 @@ describe("Hearth scheduler", () => {
     scheduler.start();
 
     try {
-      const task = service.createTask({ title: "读取桌面文件", goal: "读取桌面文件", executorId: "native" });
+      const task = service.createTask({
+        title: "读取桌面文件",
+        goal: "读取桌面文件",
+        executorId: "native",
+        permissions: { readRoots: [], writeRoots: [], networkHosts: [], tools: [], profile: "danger" }
+      });
       const completed = await waitForStatus(service, task.id, "completed");
       expect(store?.listApprovals(task.id)).toHaveLength(0);
       expect(authorization).toEqual({ allowed: true });

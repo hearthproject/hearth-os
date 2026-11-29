@@ -15,6 +15,7 @@ import { ApprovalCard } from "./ApprovalCard.tsx";
 import { AgentRoster } from "./AgentRoster.tsx";
 import { BrowserTaskPanel } from "./BrowserTaskPanel.tsx";
 import { Markdown } from "./Markdown.tsx";
+import { SecurityPanel } from "./SecurityPanel.tsx";
 import { TaskStatusIcon } from "./TaskStatusIcon.tsx";
 import { TodoChecklist, type TodoChecklistItem } from "./TodoChecklist.tsx";
 
@@ -258,6 +259,7 @@ export const InlineRun = memo(function InlineRun({ task }: { task: RunInfo }) {
           )}
 
           <BrowserTaskPanel taskId={task.id} />
+          <SecurityPanel taskId={task.id} />
           <TodoChecklist
             todos={todos}
             editable={active || status === "paused"}

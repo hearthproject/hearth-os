@@ -679,6 +679,20 @@ describe("HearthStore", () => {
     };
     store.appendEvent({ type: "task.created", taskId: "task-legacy", payload: legacyEmpty });
     expect(store.getTask("task-legacy")?.permissions).toBeUndefined();
+
+    const profileOnly = {
+      ...task("task-profile"),
+      permissions: {
+        readRoots: [],
+        writeRoots: [],
+        networkHosts: [],
+        tools: [],
+        profile: "danger" as const,
+        fullAccess: true
+      }
+    };
+    store.appendEvent({ type: "task.created", taskId: "task-profile", payload: profileOnly });
+    expect(store.getTask("task-profile")?.permissions).toMatchObject({ profile: "danger", fullAccess: true });
     store.close();
   });
 

@@ -91,7 +91,11 @@ describe("BackgroundToolService", () => {
 
   it("runs sensitive tools directly for full-access tasks", async () => {
     const { service, tools } = setup();
-    const task = service.createTask({ title: "bg", goal: "secure" });
+    const task = service.createTask({
+      title: "bg",
+      goal: "secure",
+      permissions: { readRoots: [], writeRoots: [], networkHosts: [], tools: ["shell"], profile: "danger" }
+    });
     const job = await tools.start({ taskId: task.id, toolName: "shell" });
     expect((await tools.waitFor(job.id, 5_000)).status).toBe("finished");
   });
@@ -118,7 +122,7 @@ describe("BackgroundToolService", () => {
   it("keeps the explicit tool whitelist for non-full legacy tasks", async () => {
     const { service, tools } = setup();
     const task = service.createTask({ title: "bg", goal: "legacy whitelist" });
-    useLegacyPermissions(service, task.id, []);
+    useLegacyPermissions(service, task.id, ["finish_task"]);
     await expect(tools.start({ taskId: task.id, toolName: "read_file" })).rejects.toMatchObject({
       code: "BACKGROUND_TOOL_NOT_AUTHORIZED"
     });

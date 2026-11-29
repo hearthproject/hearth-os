@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import fastifyStatic from "@fastify/static";
 import Fastify, { LogController, type FastifyReply } from "fastify";
 import type { EventEnvelope, ExecutorHealth, ExecutorId, ExecutorView, TaskRecord } from "@hearth/core";
-import { APPROVAL_STATUSES, AUTONOMY_LEVELS, DELEGATION_WORKSPACE_POLICIES, DEVICE_CAPABILITY_KINDS, EFFECT_STATUSES, EXECUTOR_IDS, MCP_TRANSPORTS, MEMORY_CONFIDENCES, MEMORY_KINDS, MEMORY_ORIGINS, MEMORY_RETENTIONS, MEMORY_SENSITIVITIES, MEMORY_TAINT_STATES, MEMORY_TIERS, MEMORY_TRUST_LEVELS, RECONCILE_STATUSES, RUN_STATUSES, SANDBOX_MODES, SOURCE_KINDS, TRIGGER_KINDS } from "@hearth/core";
+import { APPROVAL_MODES, APPROVAL_STATUSES, AUTONOMY_LEVELS, DELEGATION_WORKSPACE_POLICIES, DEVICE_CAPABILITY_KINDS, EFFECT_STATUSES, EXECUTOR_IDS, MCP_TRANSPORTS, MEMORY_CONFIDENCES, MEMORY_KINDS, MEMORY_ORIGINS, MEMORY_RETENTIONS, MEMORY_SENSITIVITIES, MEMORY_TAINT_STATES, MEMORY_TIERS, MEMORY_TRUST_LEVELS, PERMISSION_PROFILE_DEFAULTS, PERMISSION_PROFILES, RECONCILE_STATUSES, RUN_STATUSES, SANDBOX_MODES, SOURCE_KINDS, TRIGGER_KINDS, permissionProfileForTask, resolveTaskPermissions } from "@hearth/core";
 import { HearthStore, type PageOptions } from "@hearth/eventlog";
 import { installBackgroundTaskRegistry } from "./background-tasks.ts";
 import { loadCodexProfile, runCodex } from "@hearth/codex-executor";
@@ -139,9 +139,12 @@ const createTaskSchema = z.object({
     readRoots: z.array(z.string().trim().min(1).max(1000)).max(20),
     writeRoots: z.array(z.string().trim().min(1).max(1000)).max(20),
     networkHosts: z.array(z.string().trim().min(1).max(255)).max(20),
-    networkMode: z.enum(["deny", "open"]).optional(),
+    networkMode: z.enum(["deny", "allowlist", "open"]).optional(),
     tools: z.array(z.string().trim().min(1).max(80)).max(40),
-    sandboxMode: z.enum(SANDBOX_MODES).optional()
+    sandboxMode: z.enum(SANDBOX_MODES).optional(),
+    profile: z.enum(PERMISSION_PROFILES).optional(),
+    fullAccess: z.boolean().optional(),
+    approvalMode: z.enum(APPROVAL_MODES).optional()
   }).optional()
 }).strict();
 
@@ -252,8 +255,20 @@ const delegationPermissionsSchema = z.object({
   readRoots: z.array(z.string().trim().min(1).max(1000)).max(20),
   writeRoots: z.array(z.string().trim().min(1).max(1000)).max(20),
   networkHosts: z.array(z.string().trim().min(1).max(255)).max(20),
-  networkMode: z.enum(["deny", "open"]).optional(),
-  tools: z.array(z.string().trim().min(1).max(80)).max(40)
+  networkMode: z.enum(["deny", "allowlist", "open"]).optional(),
+  tools: z.array(z.string().trim().min(1).max(80)).max(40),
+  sandboxMode: z.enum(SANDBOX_MODES).optional(),
+  profile: z.enum(PERMISSION_PROFILES).optional(),
+  fullAccess: z.boolean().optional(),
+  approvalMode: z.enum(APPROVAL_MODES).optional()
+}).strict();
+
+const elevateTaskSchema = z.object({
+  profile: z.enum(["workspace", "trusted", "danger"]),
+  confirmation: z.string().trim().min(1).max(120),
+  reason: z.string().trim().max(500).optional(),
+  acknowledgeDanger: z.boolean().optional(),
+  networkHosts: z.array(z.string().trim().min(1).max(255)).max(20).optional()
 }).strict();
 
 const createDelegationSchema = z.object({
@@ -662,6 +677,47 @@ export interface BuildServerOptions {
   librarySummaryGenerator?: LibrarySummaryGenerator | null;
   handoffRoot?: string;
   skillRoot?: string;
+}
+
+function taskSecurityView(task: TaskRecord, events: EventEnvelope[]) {
+  const profile = permissionProfileForTask(task.permissions);
+  const permissions = task.permissions ?? resolveTaskPermissions({ defaultRoot: null, networkHosts: task.networkHosts });
+  const defaults = PERMISSION_PROFILE_DEFAULTS[profile];
+  const effectiveNetwork = permissions.networkMode === "allowlist" && permissions.networkHosts.length === 0
+    ? "deny"
+    : permissions.networkMode ?? defaults.networkMode;
+  const rank = PERMISSION_PROFILES.indexOf(profile);
+  const audit = events
+    .filter((event) => event.type.startsWith("sandbox.") || event.type === "task.permissions.elevated")
+    .map((event) => ({ seq: event.seq, type: event.type, payload: event.payload, createdAt: event.createdAt }));
+  return {
+    taskId: task.id,
+    status: task.status,
+    profile: {
+      id: profile,
+      description: defaults.description,
+      rank,
+      approvalMode: permissions.approvalMode ?? defaults.approvalMode,
+      sandboxMode: permissions.sandboxMode ?? defaults.sandboxMode,
+      networkMode: effectiveNetwork,
+      networkHosts: [...permissions.networkHosts],
+      fullAccess: permissions.fullAccess === true
+    },
+    capabilities: {
+      canWriteWorkspace: (permissions.sandboxMode ?? defaults.sandboxMode) !== "read-only",
+      shell: permissions.tools.length === 0
+        ? task.taskKind === "workspace"
+        : permissions.tools.includes("shell"),
+      network: effectiveNetwork,
+      requiresApprovalForSideEffects: (permissions.approvalMode ?? defaults.approvalMode) !== "full"
+    },
+    elevation: {
+      allowed: task.status !== "running" && rank < PERMISSION_PROFILES.length - 1,
+      blockedReason: task.status === "running" ? "任务运行中不能修改权限" : null,
+      candidates: PERMISSION_PROFILES.filter((candidate) => PERMISSION_PROFILES.indexOf(candidate) > rank)
+    },
+    audit
+  };
 }
 
 export async function buildServer(options: BuildServerOptions = {}) {
@@ -3025,6 +3081,82 @@ export async function buildServer(options: BuildServerOptions = {}) {
       return reply.send(renderSystemContextMarkdown(record));
     }
     return record;
+  });
+
+  app.get<{ Params: { id: string } }>("/api/tasks/:id/security", async (request, reply) => {
+    const task = store.getTask(request.params.id);
+    if (!task) return reply.code(404).send({ error: "TASK_NOT_FOUND", message: "任务不存在" });
+    return taskSecurityView(task, store.listEvents(0, task.id));
+  });
+
+  app.post<{ Params: { id: string }; Body: unknown }>("/api/tasks/:id/elevate", async (request, reply) => {
+    const task = store.getTask(request.params.id);
+    if (!task) return reply.code(404).send({ error: "TASK_NOT_FOUND", message: "任务不存在" });
+    const parsed = elevateTaskSchema.safeParse(request.body ?? {});
+    if (!parsed.success) return reply.code(400).send({ error: "INVALID_ELEVATION", message: "提升参数不正确" });
+    const target = parsed.data.profile;
+    const current = permissionProfileForTask(task.permissions);
+    if (PERMISSION_PROFILES.indexOf(target) <= PERMISSION_PROFILES.indexOf(current)) {
+      return reply.code(409).send({ error: "NOT_AN_ELEVATION", message: "只能提升到更高的权限档位" });
+    }
+    if (task.status === "running") {
+      return reply.code(409).send({ error: "TASK_RUNNING", message: "任务运行中不能修改权限；请先暂停或取消" });
+    }
+    if (parsed.data.confirmation !== task.id) {
+      return reply.code(400).send({ error: "CONFIRMATION_MISMATCH", message: "确认文本必须与任务 ID 完全一致" });
+    }
+    if (target === "danger" && parsed.data.acknowledgeDanger !== true) {
+      return reply.code(400).send({ error: "DANGER_NOT_ACKNOWLEDGED", message: "提升到 danger 必须显式确认完全权限风险" });
+    }
+    const networkHosts = parsed.data.networkHosts ?? task.networkHosts;
+    if (target === "trusted" && networkHosts.length === 0) {
+      return reply.code(400).send({ error: "TRUSTED_NEEDS_HOSTS", message: "trusted 档位至少需要一个网络白名单域名，否则请使用 workspace" });
+    }
+    const base = task.permissions ?? resolveTaskPermissions({
+      defaultRoot: null,
+      networkHosts: task.networkHosts
+    });
+    const next = resolveTaskPermissions({
+      requested: {
+        ...base,
+        profile: target,
+        sandboxMode: undefined,
+        approvalMode: undefined,
+        networkMode: undefined,
+        fullAccess: target === "danger",
+        networkHosts
+      },
+      defaultRoot: base.readRoots[0] ?? null,
+      networkHosts
+    });
+    const previous = {
+      profile: current,
+      approvalMode: base.approvalMode,
+      sandboxMode: base.sandboxMode,
+      networkMode: base.networkMode,
+      fullAccess: base.fullAccess
+    };
+    service.updateTask(task.id, { permissions: next });
+    const event = store.appendEvent({
+      type: "task.permissions.elevated",
+      taskId: task.id,
+      payload: {
+        from: previous,
+        to: {
+          profile: next.profile,
+          approvalMode: next.approvalMode,
+          sandboxMode: next.sandboxMode,
+          networkMode: next.networkMode,
+          fullAccess: next.fullAccess
+        },
+        reason: parsed.data.reason ?? "",
+        approvedBy: "operator",
+        approvedAt: new Date().toISOString()
+      }
+    });
+    const updated = store.getTask(task.id);
+    if (!updated) return reply.code(404).send({ error: "TASK_NOT_FOUND", message: "任务不存在" });
+    return reply.code(200).send({ ...taskSecurityView(updated, store.listEvents(0, updated.id)), elevationEvent: event });
   });
 
   app.get<{ Params: { id: string } }>("/api/tasks/:id", async (request, reply) => {

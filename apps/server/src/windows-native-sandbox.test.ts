@@ -131,14 +131,30 @@ describe("WindowsNativeSandboxProvider", { timeout: 90_000 }, () => {
     }
   }, 90_000);
 
-  it.runIf(isWindows)("refuses net-allowlist instead of silently removing network access", async () => {
+  it.runIf(isWindows)("refuses an allowlist without an egress proxy instead of opening the network", async () => {
     const provider = new WindowsNativeSandboxProvider({ helperPath: process.execPath, probe: false });
     const policy = {
       ...policyFor("C:\\work", "C:\\temp"),
-      networkHosts: ["example.com"]
+      networkHosts: ["example.com"],
+      networkMode: "allowlist" as const
     };
     await expect(provider.confine({ argv: ["C:\\Windows\\System32\\cmd.exe", "/c", "exit 0"], cwd: policy.workspaceRoot, policy }))
-      .rejects.toThrow(/白名单/);
+      .rejects.toThrow(/egress proxy/);
+  });
+
+  it.runIf(isWindows)("passes --network allow and the proxy for an allowlist", async () => {
+    const provider = new WindowsNativeSandboxProvider({ helperPath: process.execPath, probe: false });
+    const policy = {
+      ...policyFor("C:\\work", "C:\\temp"),
+      networkHosts: ["example.com"],
+      networkMode: "allowlist" as const,
+      env: { ...policyFor("C:\\work", "C:\\temp").env, HTTPS_PROXY: "http://127.0.0.1:9000" }
+    };
+    const confined = await provider.confine({ argv: ["C:\\Windows\\System32\\cmd.exe", "/c", "exit 0"], cwd: policy.workspaceRoot, policy });
+    const networkIndex = confined.argv.indexOf("--network");
+    expect(confined.argv[networkIndex + 1]).toBe("allow");
+    expect(confined.networkEnforcement).toBe("proxy-partial");
+    expect(confined.env.HTTPS_PROXY).toBe("http://127.0.0.1:9000");
   });
 
   it.runIf(isWindows)("passes --network allow when the task explicitly opts into open networking", async () => {

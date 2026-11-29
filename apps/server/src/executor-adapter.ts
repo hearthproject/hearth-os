@@ -285,7 +285,7 @@ export class CodexExecutorAdapter implements ExecutorAdapter {
       prompt: input.prompt,
       signal: input.signal,
       networkAccessEnabled: planMode ? false : input.fullPermission || input.contextSettings.allowCodexNetwork,
-      sandboxMode: planMode ? "read-only" : "danger-full-access",
+      sandboxMode: planMode ? "read-only" : input.fullPermission ? "danger-full-access" : "workspace-write",
       approvalPolicy: "never",
       ...(input.mcpServers ? { mcpServers: input.mcpServers } : {}),
       ...(multiAgent ? { multiAgent } : {}),

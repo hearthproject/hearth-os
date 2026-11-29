@@ -1,4 +1,5 @@
 export * from "./types.ts";
+export * from "./permissions.ts";
 export * from "./constants.ts";
 export * from "./context-window.ts";
 export * from "./goal-state.ts";

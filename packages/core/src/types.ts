@@ -413,7 +413,10 @@ export interface TaskError {
   details?: TaskErrorDetail[];
 }
 
-export type TaskNetworkMode = "deny" | "open";
+export type TaskNetworkMode = "deny" | "allowlist" | "open";
+
+export const PERMISSION_PROFILES = ["read-only", "workspace", "trusted", "danger"] as const;
+export type PermissionProfile = (typeof PERMISSION_PROFILES)[number];
 
 export interface TaskPermissions {
   readRoots: string[];
@@ -425,6 +428,7 @@ export interface TaskPermissions {
   fullAccess?: boolean | undefined;
   approvalMode?: ApprovalMode | undefined;
   sandboxMode?: SandboxMode | undefined;
+  profile?: PermissionProfile | undefined;
 }
 
 export interface RunBudget {

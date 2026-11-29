@@ -4537,7 +4537,8 @@ export class HearthStore {
       case "execution.handoff.completed":
       case "execution.handoff.failed":
       case "security.kill-switch.updated":
-      case "security.audit": return;
+      case "security.audit":
+      case "task.permissions.elevated": return;
       default: throw new Error(`Unknown event type: ${event.type}`);
     }
   }
@@ -6193,7 +6194,14 @@ function normalizeTaskPermissions(raw: unknown): TaskRecord["permissions"] {
   const hasFullAccessSnapshot = parsed.fullAccess === true
     || parsed.approvalMode === "full"
     || parsed.sandboxMode === "danger-full-access";
-  if (!hasRoots && parsed.tools.length === 0 && !hasFullAccessSnapshot) return undefined;
+  // A profile or an explicit network/sandbox/approval choice is a real
+  // permission snapshot even when every root list is empty. Dropping it would
+  // silently downgrade a danger task to the workspace default on reload.
+  const hasPolicySnapshot = parsed.profile !== undefined
+    || parsed.networkMode !== undefined
+    || parsed.sandboxMode !== undefined
+    || parsed.approvalMode !== undefined;
+  if (!hasRoots && parsed.tools.length === 0 && !hasFullAccessSnapshot && !hasPolicySnapshot) return undefined;
   return parsed;
 }
 

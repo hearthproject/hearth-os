@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { PERMISSION_PROFILE_DEFAULTS, permissionProfileForTask } from "@hearth/core";
 import type {
   ArtifactRecord,
   ExecutorHealth,
@@ -442,16 +443,23 @@ export class GoalService {
         : null;
     const inputs: TaskInput[] = task.inputs.filter((item) => item.kind !== "workspace");
     if (workspaceRoot) inputs.push({ kind: "workspace", label: "工作目录", value: workspaceRoot });
+    const profile = permissionProfileForTask(task.permissions);
+    const profileDefaults = PERMISSION_PROFILE_DEFAULTS[profile];
     const permissions: TaskPermissions = {
       ...(task.permissions ?? {}),
       readRoots: workspaceRoot ? [workspaceRoot] : task.permissions?.readRoots ?? [],
       writeRoots: workspaceRoot ? [workspaceRoot] : task.permissions?.writeRoots ?? [],
       networkHosts: normalized.networkHosts,
-      networkMode: "open",
+      networkMode: profile === "danger"
+        ? "open"
+        : normalized.networkHosts.length > 0
+          ? "allowlist"
+          : profileDefaults.networkMode,
       tools: task.permissions?.tools ?? [],
-      fullAccess: true,
-      approvalMode: "full",
-      sandboxMode: "danger-full-access"
+      profile,
+      fullAccess: profile === "danger",
+      approvalMode: profileDefaults.approvalMode,
+      sandboxMode: profileDefaults.sandboxMode
     };
     const updatedTask = this.service.updateTask(task.id, {
       executorId: normalized.executorId,

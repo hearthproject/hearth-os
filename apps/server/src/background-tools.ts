@@ -69,10 +69,9 @@ export class BackgroundToolService {
     }
     const toolName = input.toolName.trim();
     if (!toolName) throw new BackgroundToolError("BACKGROUND_TOOL_NAME_REQUIRED", "必须指定工具名");
-    const fullAccess = task.permissions?.fullAccess === true
-      || task.permissions?.approvalMode === "full"
-      || task.permissions?.sandboxMode === "danger-full-access";
-    if (!fullAccess && task.permissions && !task.permissions.tools.includes(toolName)) {
+    const fullAccess = task.permissions?.fullAccess === true || task.permissions?.profile === "danger";
+    const hasExplicitToolList = task.permissions?.tools !== undefined && task.permissions.tools.length > 0;
+    if (!fullAccess && hasExplicitToolList && !task.permissions!.tools.includes(toolName)) {
       throw new BackgroundToolError("BACKGROUND_TOOL_NOT_AUTHORIZED", `任务未授权工具：${toolName}`, 403);
     }
     if (!fullAccess && !isBackgroundToolReadOnly(toolName) && !this.authorize) {

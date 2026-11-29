@@ -305,6 +305,33 @@ export interface TaskRecoveryView {
   checkpointSeq: number | null;
 }
 
+export interface TaskSecurityView {
+  taskId: string;
+  status: TaskStatus;
+  profile: {
+    id: "read-only" | "workspace" | "trusted" | "danger";
+    description: string;
+    rank: number;
+    approvalMode: "necessary" | "workspace" | "full";
+    sandboxMode: "read-only" | "workspace-write" | "danger-full-access";
+    networkMode: "deny" | "allowlist" | "open";
+    networkHosts: string[];
+    fullAccess: boolean;
+  };
+  capabilities: {
+    canWriteWorkspace: boolean;
+    shell: boolean;
+    network: "deny" | "allowlist" | "open";
+    requiresApprovalForSideEffects: boolean;
+  };
+  elevation: {
+    allowed: boolean;
+    blockedReason: string | null;
+    candidates: Array<"read-only" | "workspace" | "trusted" | "danger">;
+  };
+  audit: Array<{ seq: number; type: string; payload: Record<string, unknown>; createdAt: string }>;
+}
+
 export interface TaskView {
   task: TaskRecord;
   runs: RunRecord[];

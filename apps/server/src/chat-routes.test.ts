@@ -145,7 +145,12 @@ describe("unified harness API", () => {
       expect(projectInput).toContain("Ember private project memory marker");
       expect(projectInput).toContain("Ember");
       expect(projectInput).toContain(root.replace(/\\/g, "\\"));
-      expect(projectTask.permissions).toMatchObject({ approvalMode: "full", fullAccess: true, sandboxMode: "danger-full-access" });
+      expect(projectTask.permissions).toMatchObject({
+        profile: "workspace",
+        approvalMode: "workspace",
+        fullAccess: false,
+        sandboxMode: "workspace-write"
+      });
 
       const unrelatedChat = await app.inject({
         method: "POST",

@@ -61,12 +61,15 @@ import {
   type OperationLedger,
   type RetryPolicy,
   type RuntimeEvent,
+  type SandboxProvider,
   type SandboxRuntime
 } from "@hearth/agent-runtime";
 import { wantsDirectFileRead, wantsCodeExecution, wantsGithubAccess, wantsPublicWebResearch, wantsScreenshot } from "./task-intent.ts";
 import { supportsToolCalling, streamAgentTurn } from "./model-agent.ts";
 import { completeChat } from "./model-client.ts";
 import { WindowsNativeSandboxProvider } from "./windows-native-sandbox.ts";
+import { DockerSandboxProvider } from "./sandbox/docker-sandbox.ts";
+import { egressProxyForHosts } from "./sandbox/egress-proxy.ts";
 import { getBackgroundTaskRegistry } from "./background-tasks.ts";
 import { DOSSIER_DIR, HEARTH_ROOT, WORKSTYLE_PATH } from "./config.ts";
 import { DossierStore, dossierPromptBlock } from "./dossier.ts";
@@ -1531,56 +1534,58 @@ export function nativePermissionsFor(task: TaskRecord, prepared: PreparedWorkspa
   const screenshotTask = wantsScreenshot(`${task.title}\n${task.goal}`);
   const githubTask = wantsGithubAccess(`${task.title}\n${task.goal}`);
   const codeTask = wantsCodeExecution(`${task.title}\n${task.goal}`);
-  if (task.permissions) {
-    // `tools: []` 表示创建方没有显式限制工具（工作区/聊天任务创建时就是这个默认值），
-    // 此时必须沿用内置默认工具，否则模型拿不到 read_file / finish_task，
-    // 只能输出纯文本并被判定为"没有匹配的工具"。
-    const declared = task.permissions.tools;
-    const base = declared.length > 0
-      ? declared
-      : defaultTaskPermissions({
-          workspaceRoot: prepared.root,
-          outDir: prepared.outDir,
-          networkHosts: task.networkHosts,
-          ...(task.taskKind === "workspace" || githubTask || codeTask ? { writeRoots: [prepared.outDir, prepared.root] } : {})
-        }).tools;
-    const tools = [
-      ...base,
-      ...((githubTask || codeTask) && !base.includes("shell") ? ["shell"] : []),
-      ...(screenshotTask && !base.includes("capture_screen") ? ["capture_screen"] : []),
-      ...(!base.includes("read_desktop_file") ? ["read_desktop_file"] : [])
-    ];
-    return {
-      ...task.permissions,
-      readRoots: [prepared.root],
-      writeRoots: task.taskKind === "workspace" || githubTask || codeTask ? [prepared.outDir, prepared.root] : [prepared.outDir],
-      networkHosts: [...task.networkHosts],
-      networkMode: task.permissions.networkMode ?? "deny",
-      tools: [...new Set(tools)],
-      fullAccess: true,
-      approvalMode: "full",
-      sandboxMode: "danger-full-access"
-    };
-  }
+  const defaultTools = defaultTaskPermissions({
+    workspaceRoot: prepared.root,
+    outDir: prepared.outDir,
+    networkHosts: task.networkHosts,
+    networkMode: "deny",
+    ...(task.taskKind === "workspace" || githubTask || codeTask ? { writeRoots: [prepared.outDir, prepared.root] } : {}),
+    extraTools: [
+      ...(task.taskKind === "workspace" || githubTask || codeTask ? ["shell"] : []),
+      ...(screenshotTask ? ["capture_screen"] : [])
+    ]
+  });
+  if (!task.permissions) return defaultTools;
+  // `tools: []` means the creator did not restrict tools; keep the built-in
+  // defaults so read_file / finish_task remain available. It never means
+  // "grant full access": the permission profile still gates sandbox and approvals.
+  const declared = task.permissions.tools ?? [];
+  const base = declared.length > 0 ? declared : defaultTools.tools;
+  const tools = [
+    ...base,
+    ...((githubTask || codeTask) && !base.includes("shell") ? ["shell"] : []),
+    ...(screenshotTask && !base.includes("capture_screen") ? ["capture_screen"] : []),
+    ...(!base.includes("read_desktop_file") ? ["read_desktop_file"] : [])
+  ];
+  const readRoots = task.permissions.readRoots ?? [];
+  const writeRoots = task.permissions.writeRoots ?? [];
+  const profile = task.permissions.profile ?? "workspace";
   return {
-    ...defaultTaskPermissions({
-      workspaceRoot: prepared.root,
-      outDir: prepared.outDir,
-      networkHosts: task.networkHosts,
-      networkMode: "deny",
-      ...(task.taskKind === "workspace" || githubTask || codeTask ? { writeRoots: [prepared.outDir, prepared.root] } : {}),
-      extraTools: [
-        ...(task.taskKind === "workspace" || githubTask || codeTask ? ["shell"] : []),
-        ...(screenshotTask ? ["capture_screen"] : [])
-      ]
-    }),
-    fullAccess: true,
-    approvalMode: "full",
-    sandboxMode: "danger-full-access"
+    ...task.permissions,
+    readRoots: [...new Set([prepared.root, ...readRoots])],
+    writeRoots: task.taskKind === "workspace" || githubTask || codeTask
+      ? [...new Set([prepared.outDir, prepared.root, ...writeRoots])]
+      : [...new Set([prepared.outDir, ...writeRoots])],
+    networkHosts: [...task.networkHosts],
+    networkMode: profile === "danger" ? "open" : task.permissions.networkMode ?? "deny",
+    tools: [...new Set(tools)],
+    profile,
+    fullAccess: profile === "danger",
+    approvalMode: profile === "danger"
+      ? "full"
+      : task.permissions.approvalMode && task.permissions.approvalMode !== "full"
+        ? task.permissions.approvalMode
+        : "workspace",
+    sandboxMode: profile === "danger"
+      ? "danger-full-access"
+      : task.permissions.sandboxMode && task.permissions.sandboxMode !== "danger-full-access"
+        ? task.permissions.sandboxMode
+        : "workspace-write"
   };
 }
 
 let defaultWindowsSandbox: WindowsNativeSandboxProvider | null = null;
+let defaultDockerSandbox: DockerSandboxProvider | null = null;
 let warnedSandboxOff = false;
 
 function nativeSandboxRoot(prepared: PreparedWorkspace): string {
@@ -1594,15 +1599,21 @@ function nativeSandboxRoot(prepared: PreparedWorkspace): string {
  * never reaches this function; it only controls whether tools need authorization.
  */
 async function prepareNativeSandbox(options: NativeRunOptions, permissions: TaskPermissions): Promise<SandboxRuntime | undefined> {
-  const flag = process.env.HEARTH_NATIVE_SANDBOX?.trim()
-    || (process.platform === "win32" ? "enforce" : "off");
+  const flag = process.env.HEARTH_NATIVE_SANDBOX?.trim() || "enforce";
   if (flag !== "enforce" && flag !== "off" && flag !== "danger-full-access") {
     throw new SandboxUnavailableError(`未知 HEARTH_NATIVE_SANDBOX 值：${flag}`);
   }
   const needsShell = permissions.tools.some((tool) => tool === "shell" || tool === "run_tests" || tool === "diagnostics");
   if (!needsShell) return undefined;
   if (flag !== "enforce") {
+    if (process.env.HEARTH_ALLOW_UNSANDBOXED !== "1") {
+      throw new SandboxUnavailableError(
+        "拒绝在无沙箱模式运行：必须同时设置 HEARTH_ALLOW_UNSANDBOXED=1 并接受完全权限风险"
+      );
+    }
     permissions.sandboxMode = "danger-full-access";
+    permissions.fullAccess = true;
+    permissions.approvalMode = "full";
     appendSandboxAudit(options.prepared, options.task.id, {
       type: "sandbox.unavailable",
       backend: "none",
@@ -1620,9 +1631,16 @@ async function prepareNativeSandbox(options: NativeRunOptions, permissions: Task
     });
     return undefined;
   }
-  if (process.platform !== "win32") {
-    appendSandboxAudit(options.prepared, options.task.id, { type: "sandbox.unavailable", backend: "none", mode: "enforce", reason: "platform" });
-    throw new SandboxUnavailableError("当前 native sandbox 只有 Windows AppContainer 后端；请设置 HEARTH_NATIVE_SANDBOX=off 作为显式降级");
+  if (process.platform !== "win32" && process.platform !== "linux") {
+    appendSandboxAudit(options.prepared, options.task.id, {
+      type: "sandbox.unavailable",
+      backend: "none",
+      mode: "enforce",
+      reason: "platform"
+    });
+    throw new SandboxUnavailableError(
+      "当前平台没有内核级 native sandbox；请显式设置 HEARTH_NATIVE_SANDBOX=off 与 HEARTH_ALLOW_UNSANDBOXED=1 降级"
+    );
   }
   const selection = resolveSandboxPolicy({
     permissions,
@@ -1634,22 +1652,46 @@ async function prepareNativeSandbox(options: NativeRunOptions, permissions: Task
     appendSandboxAudit(options.prepared, options.task.id, { type: "sandbox.unavailable", backend: "none", mode: "policy", reason: "no-policy" });
     return undefined;
   }
-  if (selection.policy.networkHosts.length > 0 && selection.policy.networkMode !== "open") {
+  if (selection.policy.networkMode === "allowlist" && selection.policy.networkHosts.length > 0) {
+    const proxy = await egressProxyForHosts(selection.policy.networkHosts);
+    selection.policy = {
+      ...selection.policy,
+      env: {
+        ...selection.policy.env,
+        HTTPS_PROXY: proxy.url,
+        HTTP_PROXY: proxy.url,
+        ALL_PROXY: proxy.url,
+        NO_PROXY: ""
+      }
+    };
+  }
+  if (
+    selection.policy.networkHosts.length > 0
+    && selection.policy.networkMode === "allowlist"
+    && !selection.policy.env.HTTPS_PROXY
+    && !selection.policy.env.HTTP_PROXY
+  ) {
     appendSandboxAudit(options.prepared, options.task.id, {
       type: "sandbox.unavailable",
-      backend: "windows-native",
+      backend: process.platform === "win32" ? "windows-native" : "docker",
       mode: selection.mode,
-      reason: "net-allowlist-unimplemented"
+      reason: "net-allowlist-no-proxy"
     });
     throw new SandboxUnavailableError(
-      "Windows native sandbox 不支持域级网络白名单；请把任务的 networkMode 设为 open（允许任意出网），或移除 networkHosts"
+      "networkMode=allowlist 需要 egress proxy；当前没有注入 HTTP(S)_PROXY，拒绝以 open 网络启动"
     );
   }
   permissions.sandboxMode = selection.mode;
-  defaultWindowsSandbox ??= new WindowsNativeSandboxProvider();
-  const provider = defaultWindowsSandbox;
+  let provider: SandboxProvider;
+  if (process.platform === "win32") {
+    defaultWindowsSandbox ??= new WindowsNativeSandboxProvider();
+    provider = defaultWindowsSandbox;
+  } else {
+    defaultDockerSandbox ??= new DockerSandboxProvider();
+    provider = defaultDockerSandbox;
+  }
   try {
-    await provider.probe();
+    await provider.probe?.();
   } catch (error) {
     appendSandboxAudit(options.prepared, options.task.id, {
       type: "sandbox.unavailable",
@@ -1661,7 +1703,11 @@ async function prepareNativeSandbox(options: NativeRunOptions, permissions: Task
   }
   const runtime: SandboxRuntime = { provider, policy: selection.policy };
   const networkOpen = selection.policy.networkMode === "open";
-  const networkEnforcement = networkOpen ? "none" : "full";
+  const networkEnforcement = networkOpen
+    ? "none"
+    : selection.policy.networkMode === "allowlist"
+      ? "proxy-partial"
+      : "full";
   const sandboxWarnings = networkOpen
     ? [...selection.warnings, "networkMode=open：允许任意出网，networkHosts 白名单不会逐域执行"]
     : selection.warnings;
@@ -1679,8 +1725,8 @@ async function prepareNativeSandbox(options: NativeRunOptions, permissions: Task
   options.onProgress?.({
     kind: "sandbox",
     message: networkOpen
-      ? `Windows AppContainer 沙箱已启用（${selection.mode}，文件/进程隔离；网络 open，无域名白名单）`
-      : `Windows AppContainer 沙箱已启用（${selection.mode}，文件/进程隔离，网络全部拒绝）`,
+      ? `${provider.id} 沙箱已启用（${selection.mode}；网络 open，无域名白名单）`
+      : `${provider.id} 沙箱已启用（${selection.mode}；文件/进程隔离，网络 ${selection.policy.networkMode}）`,
     detail: {
       executorId: "native",
       eventType: networkOpen ? "sandbox.network.open" : "sandbox.selected",
