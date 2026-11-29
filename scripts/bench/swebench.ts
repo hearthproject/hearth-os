@@ -169,6 +169,8 @@ export async function main(): Promise<void> {
   console.log(JSON.stringify({ out: join(outDir, "swebench.json"), total: results.length }, null, 2));
 }
 
+function arg(name: string, fallback: string): string;
+function arg(name: string, fallback?: string): string | undefined;
 function arg(name: string, fallback?: string): string | undefined {
   const index = process.argv.indexOf(`--${name}`);
   return index >= 0 ? process.argv[index + 1] ?? fallback : fallback;

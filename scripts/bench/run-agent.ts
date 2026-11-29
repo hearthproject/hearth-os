@@ -7,6 +7,8 @@ import { streamAgentTurn } from "../../apps/server/src/model-agent.ts";
 import type { ModelSettings } from "../../apps/server/src/model-settings.ts";
 import type { ModelProtocol } from "../../packages/core/src/index.ts";
 
+function arg(name: string, fallback: string): string;
+function arg(name: string, fallback?: string): string | undefined;
 function arg(name: string, fallback?: string): string | undefined {
   const index = process.argv.indexOf(`--${name}`);
   return index >= 0 ? process.argv[index + 1] ?? fallback : fallback;
