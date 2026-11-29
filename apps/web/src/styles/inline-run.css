@@ -542,6 +542,29 @@
   color: var(--ink-secondary);
 }
 
+.inline-run-images {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.inline-run-image {
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  cursor: zoom-in;
+}
+
+.inline-run-image img {
+  display: block;
+  max-width: 220px;
+  max-height: 150px;
+  object-fit: cover;
+}
+
 .inline-run-question {
   display: flex;
   flex-direction: column;

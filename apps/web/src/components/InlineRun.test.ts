@@ -35,8 +35,7 @@ function labelEntries(events: EventEnvelope[], expectedOutputs: readonly string[
     .filter((entry) => entry.type === "label");
 }
 
-describe("collectEntries 交付物完整展示", () => {
-  it("第一次写 result.md 时自动展开并保留完整正文", () => {
+describe("collectEntries 交付物完整展示", () => {  it("第一次写 result.md 时自动展开并保留完整正文", () => {
     const content = "# 项目介绍\n\n" + "正文".repeat(50);
     const [entry] = labelEntries(writeEvent(1, "result.md", content));
     expect(entry?.type).toBe("label");
@@ -139,5 +138,22 @@ describe("collectEntries 错误可读性", () => {
       key: "err:err-1",
       text: "工具 shell 失败（TOOL_EXEC_FAILED）：permission denied"
     });
+  });
+
+  it("工具截图作为图片证据进入工具详情", () => {
+    const [entry] = labelEntries([
+      event(1, "img-start", { executorId: "native", eventType: "tool.started", title: "browser_screenshot" }),
+      event(2, "img-done", {
+        executorId: "native",
+        eventType: "tool.finished",
+        title: "browser_screenshot",
+        status: "completed",
+        images: [{ path: "D:/App/hearth-os/.hearth/tasks/task-1/output/page.png", alt: "网页截图" }]
+      })
+    ]);
+    if (entry?.type !== "label") return;
+    expect(entry.tools[0]?.images).toEqual([
+      { path: "D:/App/hearth-os/.hearth/tasks/task-1/output/page.png", alt: "网页截图" }
+    ]);
   });
 });

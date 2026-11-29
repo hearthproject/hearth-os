@@ -588,7 +588,9 @@ export const api = {
       { method: "POST", body: JSON.stringify({ destination }) }
     ),
   attachmentUrl: (attachmentId: string) =>
-    `/api/attachments/${encodeURIComponent(attachmentId)}`
+    `/api/attachments/${encodeURIComponent(attachmentId)}`,
+  toolImageUrl: (taskId: string, path: string) =>
+    `/api/tasks/${encodeURIComponent(taskId)}/tool-image?path=${encodeURIComponent(path)}`
 };
 
 async function streamExecutorBootstrap(

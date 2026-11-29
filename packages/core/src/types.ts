@@ -866,6 +866,7 @@ export interface TaskProgressDetail {
   text?: string;
   query?: string;
   paths?: string[];
+  images?: Array<{ path: string; alt?: string }>;
   truncated?: boolean;
   errorCode?: string;
   retryable?: boolean;

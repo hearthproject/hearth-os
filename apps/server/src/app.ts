@@ -2,7 +2,7 @@ import { TaskOverviewService } from "./task-overview.ts";
 import { randomUUID } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, dirname, isAbsolute, join, resolve } from "node:path";
+import { basename, dirname, extname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import fastifyStatic from "@fastify/static";
 import Fastify, { LogController, type FastifyReply } from "fastify";
@@ -3424,6 +3424,26 @@ export async function buildServer(options: BuildServerOptions = {}) {
       }
       return reply.code(500).send({ error: "APPROVAL_FAILED", message: error instanceof Error ? error.message : String(error) });
     }
+  });
+
+  // 工具结果图片预览：只允许读取任务输出目录内的图片，路径不能越界。
+  app.get<{ Params: { id: string }; Querystring: { path?: string } }>("/api/tasks/:id/tool-image", async (request, reply) => {
+    const task = store.getTask(request.params.id);
+    if (!task) return reply.code(404).send({ error: "TASK_NOT_FOUND", message: "任务不存在" });
+    const requested = typeof request.query.path === "string" ? request.query.path.trim() : "";
+    if (!requested) return reply.code(400).send({ error: "IMAGE_PATH_REQUIRED", message: "缺少图片路径" });
+    const outputRoot = resolve(task.outputDir);
+    const target = resolve(outputRoot, requested);
+    const mimeTypes: Record<string, string> = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif" };
+    const mimeType = mimeTypes[extname(target).toLowerCase()];
+    if (!mimeType) return reply.code(415).send({ error: "IMAGE_TYPE_UNSUPPORTED", message: "仅支持预览图片文件" });
+    if (!isPathInside(outputRoot, target) || !existsSync(target)) {
+      return reply.code(404).send({ error: "IMAGE_NOT_FOUND", message: "图片不存在或不在任务输出目录内" });
+    }
+    reply.header("content-type", mimeType);
+    reply.header("cache-control", "private, max-age=300");
+    reply.header("x-content-type-options", "nosniff");
+    return reply.send(readFileSync(target));
   });
 
   app.get<{ Params: { id: string; artifactId: string } }>("/api/tasks/:id/artifacts/:artifactId", async (request, reply) => {

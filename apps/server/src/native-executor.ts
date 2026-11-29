@@ -1398,6 +1398,11 @@ export function nativeProgressForEvent(event: RuntimeEvent): { kind: string; mes
   }
   if (event.type === "tool.finished") {
     const secrets = browserToolSecrets(event.call.name, event.call.arguments);
+    const images = event.result.isError
+      ? []
+      : (event.result.parts ?? [])
+        .flatMap((part) => part.type === "image" && part.path ? [{ path: part.path, ...(part.alt ? { alt: part.alt } : {}) }] : [])
+        .slice(0, 4);
     return {
       kind: "tool",
       message: event.result.isError
@@ -1410,6 +1415,7 @@ export function nativeProgressForEvent(event: RuntimeEvent): { kind: string; mes
         output: redactKnownSecrets(event.result.content, secrets),
         status: event.result.isError ? "failed" : "completed",
         durationMs: event.durationMs,
+        ...(images.length > 0 ? { images } : {}),
         ...(event.result.isError
           ? { errorCode: event.result.error?.code ?? "TOOL_EXEC_FAILED" }
           : event.result.error?.code ? { errorCode: event.result.error.code } : {}),

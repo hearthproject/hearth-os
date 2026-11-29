@@ -64,6 +64,8 @@ export interface ToolDetail {
   content?: string;
   /** 完整正文是 Markdown 文件时按渲染结果展示，而不是 raw text。 */
   markdown?: boolean;
+  /** 工具返回的图片（截图、PDF 页面），在详情里直接预览。 */
+  images?: Array<{ path: string; alt?: string }>;
   /** 本任务里第一次写这个交付物：默认展开完整内容 */
   autoExpand?: boolean;
 }
@@ -320,6 +322,24 @@ export const InlineRun = memo(function InlineRun({ task }: { task: RunInfo }) {
                           {tool.command && <pre className="inline-run-command">{tool.command}</pre>}
                           {tool.paths && tool.paths.length > 0 && (
                             <pre className="inline-run-command">{tool.paths.join("\n")}</pre>
+                          )}
+                          {tool.images && tool.images.length > 0 && (
+                            <div className="inline-run-images">
+                              {tool.images.map((image) => {
+                                const url = api.toolImageUrl(task.id, image.path);
+                                return (
+                                  <button
+                                    key={image.path}
+                                    type="button"
+                                    className="inline-run-image"
+                                    onClick={() => window.open(url, "_blank", "noopener,noreferrer")}
+                                    title={image.alt ?? image.path}
+                                  >
+                                    <img src={url} alt={image.alt ?? image.path.split(/[\\/]/).pop() ?? image.path} loading="lazy" />
+                                  </button>
+                                );
+                              })}
+                            </div>
                           )}
                           {tool.content !== undefined
                             ? tool.markdown
@@ -650,6 +670,7 @@ function mergeToolDetails(started: ToolDetail, finished: ToolDetail): ToolDetail
     ...(finished.status ? { status: finished.status } : {}),
     ...(finished.reason ? { reason: finished.reason } : {}),
     ...(finished.errorCode ? { errorCode: finished.errorCode } : {}),
+    ...(finished.images && finished.images.length > 0 ? { images: finished.images } : {}),
     ...(finished.durationMs !== undefined ? { durationMs: finished.durationMs } : {}),
     ...(finished.exitCode !== undefined ? { exitCode: finished.exitCode } : {})
   };
@@ -703,6 +724,7 @@ function toolFromProgress(
         ...(plan ? { content: plan, markdown: true, autoExpand: true } : {}),
         ...(detail.status === "failed" && detail.output ? { reason: firstLine(detail.output).slice(0, 160) } : {}),
         ...(detail.errorCode ? { errorCode: detail.errorCode } : {}),
+        ...(detail.images && detail.images.length > 0 ? { images: detail.images } : {}),
         ...(detail.output ? { output: detail.output } : {}),
         ...(detail.status ? { status: detail.status } : {}),
         ...(detail.durationMs !== undefined ? { durationMs: detail.durationMs } : {}),
