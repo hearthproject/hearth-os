@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, extname, isAbsolute, join, relative, resolve } from "node:path";
 import type { AgentTool, AgentToolContext, AgentToolResult } from "@hearth/agent-runtime";
+import { imagePartFromFile } from "@hearth/agent-runtime";
 import { redactBrowserUrl, takeoverLabel, type BrowserRecipeStep, type BrowserSessionManager, type BrowserTakeoverKind } from "./browser-session.ts";
 import type { BrowserSnapshot } from "./browser-snapshot.ts";
 import { BrowserError } from "./browser-service.ts";
@@ -336,7 +337,12 @@ class BrowserToolkit {
     mkdirSync(dir, { recursive: true });
     const path = join(dir, `page-${Date.now()}.png`);
     await tab.page.screenshot({ path, fullPage: args.fullPage === true });
-    return { content: `已保存网页截图：${relative(context.workspaceRoot, path).replaceAll("\\", "/")}`, metadata: { browserScreenshot: path } };
+    const part = imagePartFromFile(path, "网页截图");
+    return {
+      content: `已保存网页截图：${relative(context.workspaceRoot, path).replaceAll("\\", "/")}`,
+      ...(part ? { parts: [part] } : {}),
+      metadata: { browserScreenshot: path }
+    };
   }
 
   async upload(args: Record<string, unknown>, context: AgentToolContext): Promise<AgentToolResult> {

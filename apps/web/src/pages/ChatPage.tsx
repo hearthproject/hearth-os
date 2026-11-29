@@ -3076,7 +3076,7 @@ function isImageAttachment(attachment: Pick<ChatAttachment, "name" | "mimeType">
 }
 
 /** 图片附件直接给出缩略图，不再只显示文件名。 */
-function MessageAttachmentChip({
+export function MessageAttachmentChip({
   attachment,
   onPreview
 }: {
