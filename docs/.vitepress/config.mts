@@ -44,7 +44,8 @@ const zhDesignSidebar = [
       { text: '项目与工作区', link: '/design/projects' },
       { text: '委派、交接与沙箱', link: '/design/delegation-and-sandbox' },
       { text: '审批、接管与外部副作用', link: '/design/effects' },
-      { text: '运行环境与安全', link: '/design/safety' }
+      { text: '运行环境与安全', link: '/design/safety' },
+      { text: '威胁模型', link: '/security/threat-model' }
     ]
   },
   {

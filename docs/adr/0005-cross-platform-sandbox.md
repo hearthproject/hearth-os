@@ -9,7 +9,7 @@ Windows 有真实 AppContainer 沙箱，但 Linux / macOS 没有等价实现；�
 1. 平台矩阵：
    - Windows：AppContainer + 文件/网络/环境限制。
    - Linux：Docker provider，ro rootfs、workspace rw、tmpfs、pids/memory/cpus、network none 或 internal bridge + egress proxy。
-   - macOS：没有内核级实现时 fail-closed，必须显式 `HEARTH_NATIVE_SANDBOX=off` + 用户审批才能降级。
+   - macOS：没有内核级实现时 fail-closed，必须显式 `HEARTH_NATIVE_SANDBOX=off` + `HEARTH_ALLOW_UNSANDBOXED=1` 才能降级。
 2. 网络白名单用 egress proxy 实现 CONNECT allowlist；这是应用层代理，不宣称内核级。
 3. 不支持的能力返回 `SANDBOX_UNAVAILABLE`，不得静默 open。
 4. 每次决策写 `sandbox.audit`，Evidence 页可见。
