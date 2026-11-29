@@ -1,0 +1,113 @@
+{
+  "$schema": "https://biomejs.dev/schemas/2.6.9/schema.json",
+  "vcs": {
+    "enabled": true,
+    "clientKind": "git",
+    "useIgnoreFile": true,
+    "defaultBranch": "main"
+  },
+  "files": {
+    "includes": [
+      "apps/**",
+      "packages/**",
+      "scripts/**",
+      "tools/**",
+      "docs/.vitepress/**",
+      "*.ts",
+      "*.mjs",
+      "*.json",
+      "!**/.hearth/**",
+      "!**/.hearth-scratch/**",
+      "!**/.workbuddy/**",
+      "!**/.xhs_tmp/**",
+      "!**/work/**",
+      "!**/node_modules/**",
+      "!**/dist/**"
+    ]
+  },
+  "formatter": {
+    "enabled": true,
+    "indentStyle": "space",
+    "indentWidth": 2,
+    "lineWidth": 120,
+    "lineEnding": "lf"
+  },
+  "javascript": {
+    "formatter": {
+      "quoteStyle": "double",
+      "semicolons": "always",
+      "trailingCommas": "none",
+      "arrowParentheses": "always"
+    }
+  },
+  "json": {
+    "formatter": {
+      "indentWidth": 2,
+      "trailingCommas": "none"
+    }
+  },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "preset": "none",
+      "correctness": {
+        "noUnusedVariables": "warn",
+        "noUnusedImports": "warn",
+        "noUnreachable": "error",
+        "noConstAssign": "error",
+        "noSelfAssign": "error",
+        "noUnsafeOptionalChaining": "error",
+        "noUnusedFunctionParameters": "off",
+        "noUnusedPrivateClassMembers": "off",
+        "noVoidTypeReturn": "off",
+        "noInnerDeclarations": "off",
+        "noUnsafeFinally": "off"
+      },
+      "suspicious": {
+        "noAsyncPromiseExecutor": "error",
+        "noDoubleEquals": "error",
+        "noDuplicateCase": "error",
+        "noShadowRestrictedNames": "error",
+        "noDuplicateProperties": "error",
+        "noExplicitAny": "off",
+        "noImplicitAnyLet": "off",
+        "noControlCharactersInRegex": "off",
+        "useIterableCallbackReturn": "off",
+        "noAssignInExpressions": "off",
+        "noArrayIndexKey": "off",
+        "noConfusingVoidType": "off",
+        "useAwait": "off",
+        "noThenProperty": "off"
+      },
+      "style": {
+        "useConst": "warn",
+        "noNonNullAssertion": "off",
+        "noParameterAssign": "off",
+        "useNamingConvention": "off",
+        "useTemplate": "off",
+        "noInferrableTypes": "off",
+        "noDescendingSpecificity": "off"
+      },
+      "complexity": {
+        "noBannedTypes": "off",
+        "noExcessiveCognitiveComplexity": "off",
+        "useSimplifiedLogicExpression": "off",
+        "useOptionalChain": "off",
+        "noUselessLoneBlockStatements": "off",
+        "noUselessContinue": "off",
+        "noUselessSwitchCase": "off",
+        "useArrowFunction": "off",
+        "useLiteralKeys": "off"
+      },
+      "performance": {
+        "noBarrelFile": "off",
+        "noReExportAll": "off",
+        "useDomNodeTextContent": "off",
+        "noAccumulatingSpread": "off"
+      }
+    }
+  },
+  "assist": {
+    "enabled": false
+  }
+}

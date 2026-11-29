@@ -23,7 +23,7 @@ const COLORS = {
   greenSoft: "#E6F4EC"
 };
 
-function escape(value) {
+function escapeHtml(value) {
   return String(value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 }
 
@@ -31,24 +31,24 @@ function header(title, subtitle, width, height) {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" font-family="${FONT}">
 <rect width="${width}" height="${height}" fill="${COLORS.bg}"/>
 <rect x="0" y="0" width="${width}" height="7" fill="${COLORS.blue}"/>
-<text x="64" y="72" font-size="30" font-weight="700" fill="${COLORS.ink}">${escape(title)}</text>
-<text x="64" y="104" font-size="15" fill="${COLORS.muted}">${escape(subtitle)}</text>`;
+<text x="64" y="72" font-size="30" font-weight="700" fill="${COLORS.ink}">${escapeHtml(title)}</text>
+<text x="64" y="104" font-size="15" fill="${COLORS.muted}">${escapeHtml(subtitle)}</text>`;
 }
 
 function card(x, y, w, h, title, lines, tone = "blue", badge = "") {
   const fill = COLORS[`${tone}Soft`] ?? COLORS.blueSoft;
   const stroke = COLORS[tone] ?? COLORS.blue;
-  const lineHtml = lines.map((line, index) => `<text x="${x + 18}" y="${y + 62 + index * 21}" font-size="12.5" fill="${COLORS.body}">${escape(line)}</text>`).join("\n");
-  const badgeHtml = badge ? `<text x="${x + w - 14}" y="${y + 24}" font-size="10.5" font-family="${MONO}" fill="${COLORS.muted}" text-anchor="end">${escape(badge)}</text>` : "";
+  const lineHtml = lines.map((line, index) => `<text x="${x + 18}" y="${y + 62 + index * 21}" font-size="12.5" fill="${COLORS.body}">${escapeHtml(line)}</text>`).join("\n");
+  const badgeHtml = badge ? `<text x="${x + w - 14}" y="${y + 24}" font-size="10.5" font-family="${MONO}" fill="${COLORS.muted}" text-anchor="end">${escapeHtml(badge)}</text>` : "";
   return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="14" fill="${fill}" stroke="${stroke}" stroke-width="1.4"/>
-<text x="${x + 18}" y="${y + 30}" font-size="15" font-weight="700" fill="${COLORS.ink}">${escape(title)}</text>
+<text x="${x + 18}" y="${y + 30}" font-size="15" font-weight="700" fill="${COLORS.ink}">${escapeHtml(title)}</text>
 ${badgeHtml}
 ${lineHtml}`;
 }
 
 function band(x, y, w, h, label) {
   return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="18" fill="#FFFFFF" stroke="${COLORS.border}" stroke-width="1.2"/>
-<text x="${x + 22}" y="${y + 28}" font-size="12" font-family="${MONO}" fill="${COLORS.muted}">${escape(label)}</text>`;
+<text x="${x + 22}" y="${y + 28}" font-size="12" font-family="${MONO}" fill="${COLORS.muted}">${escapeHtml(label)}</text>`;
 }
 
 function downArrow(x, y, length, color = COLORS.blue) {
@@ -62,7 +62,7 @@ function rightArrow(x, y, length, color = COLORS.muted) {
 }
 
 function footer(width, height, text) {
-  return `<text x="64" y="${height - 34}" font-size="11" fill="${COLORS.muted}">${escape(text)}</text>
+  return `<text x="64" y="${height - 34}" font-size="11" fill="${COLORS.muted}">${escapeHtml(text)}</text>
 </svg>`;
 }
 
