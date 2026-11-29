@@ -175,6 +175,7 @@ const zhSidebar = {
       text: '评测与结果',
       items: [
         { text: '评测总览', link: '/evaluation/' },
+        { text: 'Wave 0 基线（2026-11-29）', link: '/evaluation/wave0-baseline' },
         {
           text: 'Native 30 题最终报告（2026-11-12）',
           link: '/evaluation/native-30-final-report-2026-11-12'
