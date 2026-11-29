@@ -6,6 +6,7 @@
 
 | 能力 | 证据等级 | 代码位置 | 测试/证据 | 已知限制 |
 | --- | --- | --- | --- | --- |
+| 全仓 TypeScript | implemented | `tsconfig.json`、`scripts/bench/swebench.ts` | `npm run typecheck`；SWE-bench 类型修复 `a0952ed3` | 无 |
 | Biome lint / format | implemented | `biome.json`、`package.json` | `npm run lint`、CI `ci.yml` | 保留既有 warning，不阻断 |
 | Knip 基线报告 | implemented | `knip.json`、`npm run knip` | `docs/evaluation/knip-baseline-2026-11-29.md` | 仅报告基线，Wave 8 才清零 |
 | 覆盖率阈值与 Web 测试 | implemented | `vitest.config.ts`、`vitest.web.config.ts` | `npm run coverage`、`npm run test:web` | 阈值按当前基线设定 |
@@ -58,23 +59,23 @@
 
 | 能力 | 证据等级 | 代码位置 | 测试/证据 | 已知限制 |
 | --- | --- | --- | --- | --- |
-| Merge pipeline | not_implemented | — | — | Wave 5 实施 |
-| Writer 成员 | not_implemented | `apps/server/src/agent-mode.ts` | Team v1 仅只读成员 | Wave 5 实施 |
-| 预算感知委派 | not_implemented | — | — | Wave 5 实施 |
-| Merge UI | not_implemented | — | — | Wave 5 实施 |
-| 三场景验收 | not_implemented | — | — | Wave 5 实施 |
-| Eval merge cases | not_implemented | — | — | Wave 5 实施 |
+| Merge pipeline | implemented | `apps/server/src/merge/merge.ts` | `merge.test.ts` 5 场景；`docs/evaluation/merge-conformance.md` | 验收在宿主执行；只支持单目标分支 |
+| Writer 成员 | implemented | `apps/server/src/agent-mode.ts`、`agent-profiles.ts` | `subagents.test.ts`；`implement` 走独立 Worktree | 写成员不可再委派；最多 4 并发 |
+| 预算感知委派 | implemented | `apps/server/src/delegation-budget.ts`、`subagents.ts` | `delegation-budget.test.ts`、`subagents.test.ts` | USD 需外部价格函数，否则标 `unpriced` |
+| Merge UI | implemented | `apps/web/src/components/MergePanel.tsx` | `MergePanel.render.test.tsx` | 无自动冲突解决，只显示回退结果 |
+| 三场景验收 | fixture_verified | `merge.test.ts` 三 writer 用例 | 2 合并、1 冲突、1 分支保留 | 用 Git 分支模拟成员，不是真实模型 |
+| Eval merge cases | fixture_verified | `hearth-eval` `MERGE01–03` | `merge-cases.test.ts` | 确定性 fixture model，不是真实 agent 轨迹 |
 
 ## Wave 6 — 观测、Worker、配额
 
 | 能力 | 证据等级 | 代码位置 | 测试/证据 | 已知限制 |
 | --- | --- | --- | --- | --- |
-| OpenTelemetry span | not_implemented | — | — | Wave 6 实施 |
-| Prometheus histograms | not_implemented | — | — | Wave 6 实施 |
-| 结构化日志 | not_implemented | — | — | Wave 6 实施 |
-| Trace query API | not_implemented | — | — | Wave 6 实施 |
-| Observability UI | not_implemented | — | — | Wave 6 实施 |
-| Worker registry / lease / dispatch | not_implemented | — | — | Wave 6 实施 |
-| Tenant token / quota | not_implemented | — | — | Wave 6 实施 |
-| 100 并发 soak | not_implemented | — | — | Wave 6 实施 |
-| Ops 文档 | not_implemented | — | — | Wave 6 实施 |
+| OpenTelemetry span | implemented | `apps/server/src/observability/tracing.ts`、`app.ts` native 包装 | `tracing.test.ts`；task/run/turn/model/tool 树 | 无 OTLP collector；Codex/DSH 无同类 span |
+| Prometheus histograms | implemented | `apps/server/src/observability/metrics.ts` | `metrics.test.ts`；`/api/metrics/prometheus` | sandbox/cost 未从所有路径自动记账 |
+| 结构化日志 | implemented | `apps/server/src/observability/logger.ts` | `logger.test.ts`；merge/worker 路由已接入 | 旧 console 调用尚未全部替换 |
+| Trace query API | implemented | `apps/server/src/app.ts` `/api/observability/*` | `observability-routes.test.ts` | 内存 exporter，重启清空 |
+| Observability UI | implemented | `apps/web/src/pages/ObservabilityPage.tsx` | `ObservabilityPage.render.test.tsx` | 无持久化历史与跨进程 trace |
+| Worker registry / lease / dispatch | implemented | `apps/server/src/workers/registry.ts`、HTTP 路由 | `registry.test.ts` 3 场景 | 单进程内存；无远程 worker 客户端 |
+| Tenant token / quota | implemented | `apps/server/src/tenants/quota.ts` | `quota.test.ts`、路由 token scope | 租户配额未接入 scheduler 的真实 run |
+| 100 并发 soak | fixture_verified | `scripts/soak-100.ts` | `npm run bench:soak`、`soak.test.ts`、`docs/evaluation/soak-100.md` | fake model/tools，非真实 provider |
+| Ops 文档 | implemented | `docs/ops/observability.md`、`docs/ops/capacity.md` | 与指标名/桶一致 | SLO 为内部目标，未做真实压测 |

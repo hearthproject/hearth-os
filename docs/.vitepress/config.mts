@@ -39,6 +39,7 @@ const zhDesignSidebar = [
       { text: '执行器与路由', link: '/design/executors' },
       { text: '原生 Agent Runtime', link: '/design/native-agent-runtime' },
       { text: '单 Agent 与团队模式', link: '/design/agent-modes' },
+      { text: 'Team v2 合并契约', link: '/design/team-merge' },
       { text: 'Windows 原生沙箱', link: '/design/sandbox' },
       { text: '编码 Harness', link: '/design/coding-harness' },
       { text: '项目与工作区', link: '/design/projects' },
@@ -185,6 +186,15 @@ const zhSidebar = {
           text: 'Native 30 题基线（2026-11-11）',
           link: '/evaluation/native-30-baseline-2026-11-11'
         }
+      ]
+    }
+  ],
+  '/ops/': [
+    {
+      text: '运维与观测',
+      items: [
+        { text: '可观测性、Worker 与配额', link: '/ops/observability' },
+        { text: '容量模型与 SLO', link: '/ops/capacity' }
       ]
     }
   ],
