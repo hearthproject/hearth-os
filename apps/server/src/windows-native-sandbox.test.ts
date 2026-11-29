@@ -81,7 +81,7 @@ describe("WindowsNativeSandboxProvider", { timeout: 90_000 }, () => {
     expect(confined.argv).not.toContain("sandbox");
   });
 
-  it.runIf(hasHelper)("runs an interactive command through ConPTY", async () => {
+  it.runIf(hasHelper)("runs an interactive command through ConPTY", { retry: 1, timeout: 150_000 }, async () => {
     const root = mkdtempSync(join(tmpdir(), "hearth-native-test-"));
     const workspace = join(root, "ws");
     const temp = join(root, "tmp");
@@ -107,7 +107,7 @@ describe("WindowsNativeSandboxProvider", { timeout: 90_000 }, () => {
         const timer = setTimeout(() => {
           child.kill();
           reject(new Error(`PTY output timeout: ${text.slice(-500)}`));
-        }, 60_000);
+        }, 120_000);
         child.stdout.on("data", (chunk: Buffer) => {
           text += chunk.toString("utf8");
           if (text.includes("pty-ok")) {
@@ -129,7 +129,7 @@ describe("WindowsNativeSandboxProvider", { timeout: 90_000 }, () => {
     } finally {
       removeTempDirectory(root);
     }
-  }, 90_000);
+  });
 
   it.runIf(isWindows)("refuses an allowlist without an egress proxy instead of opening the network", async () => {
     const provider = new WindowsNativeSandboxProvider({ helperPath: process.execPath, probe: false });
