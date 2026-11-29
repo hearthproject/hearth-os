@@ -538,6 +538,34 @@ describe("unified harness API", () => {
     await app.close();
   });
 
+  it("stores image attachments content-addressed and serves them as blobs", async () => {
+    const app = await buildServer({ store, serveWeb: false, modelSettingsPath: join(root, "settings.json"), attachmentRoot: join(root, "files") });
+    const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+    const upload = async (name: string) => {
+      const form = new FormData();
+      form.append("file", new Blob([Buffer.from(png, "base64")], { type: "image/png" }), name);
+      const request = new Request("http://localhost/api/attachments", { method: "POST", body: form });
+      return app.inject({
+        method: "POST",
+        url: "/api/attachments",
+        headers: { "content-type": request.headers.get("content-type") ?? "" },
+        payload: Buffer.from(await request.arrayBuffer())
+      });
+    };
+    const first = (await upload("a.png")).json().attachments[0];
+    const second = (await upload("b.png")).json().attachments[0];
+    expect(first.id).toMatch(/^[a-f0-9]{64}$/);
+    expect(second.id).toBe(first.id);
+    expect(fs.readdirSync(join(root, "files")).filter((file) => file.startsWith(first.id))).toHaveLength(1);
+    const blob = await app.inject({ method: "GET", url: `/api/blobs/${first.id}` });
+    expect(blob.statusCode).toBe(200);
+    expect(blob.headers["content-type"]).toContain("image/png");
+    expect(blob.headers["cache-control"]).toContain("immutable");
+    const missing = await app.inject({ method: "GET", url: "/api/blobs/not-a-sha" });
+    expect(missing.statusCode).toBe(404);
+    await app.close();
+  });
+
   it("serves uploaded attachments inline for preview without executing markup", async () => {
     const app = await buildServer({ store, serveWeb: false, modelSettingsPath: join(root, "settings.json"), attachmentRoot: join(root, "files") });
     const textForm = new FormData();

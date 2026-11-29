@@ -7,6 +7,7 @@ import { z } from "zod";
 import type { ChatAttachment, ChatMessageRecord, ContextUsageSnapshot, ExecutorHealth, ExecutorId, LibrarySearchHit, LocalProject, TaskRecord } from "@hearth/core";
 import { defaultConversationSettings, EXECUTOR_IDS, mergeConversationSettings } from "@hearth/core";
 import { loadCodexProfile, probeCodex, type CodexProfile } from "@hearth/codex-executor";
+import { BlobStore } from "./blob-store.ts";
 import { loadExecutorSettings, type ExecutorSettingsStore } from "./executor-settings.ts";
 import { executorName, resolveExecutorLocked } from "./executors.ts";
 import { executorHealth } from "./executor-runtime.ts";
@@ -160,6 +161,7 @@ export interface ChatRouteOptions {
 
 export async function registerChatRoutes(app: FastifyInstance, options: ChatRouteOptions): Promise<void> {
   const { service, modelSettingsPath, attachmentRoot, executorSettingsPath } = options;
+  const blobs = new BlobStore(attachmentRoot);
   const store = service.store;
   const executorSettings = (): ReturnType<typeof loadExecutorSettings> => options.executorSettingsStore?.load() ?? loadExecutorSettings(executorSettingsPath);
   const chatSettings = (): ModelSettings => {
@@ -453,12 +455,10 @@ export async function registerChatRoutes(app: FastifyInstance, options: ChatRout
     try {
       for await (const part of request.parts()) {
         if (part.type !== "file") continue;
-        const id = randomUUID();
         const name = part.filename || "未命名文件";
-        const extension = safeExtension(name);
         const buffer = await part.toBuffer();
-        writeFileSync(join(attachmentRoot, `${id}${extension}`), buffer);
-        files.push({ id, name: name.slice(0, 255), mimeType: part.mimetype || "application/octet-stream", bytes: buffer.byteLength });
+        const stored = blobs.save(buffer, name, part.mimetype || "application/octet-stream");
+        files.push({ id: stored.id, name: stored.name.slice(0, 255), mimeType: stored.mimeType, bytes: stored.bytes });
       }
     } catch (error) {
       if (isFileTooLarge(error)) return reply.code(413).send({ error: "FILE_TOO_LARGE", message: "单个文件不能超过 25 MB" });
@@ -469,18 +469,22 @@ export async function registerChatRoutes(app: FastifyInstance, options: ChatRout
   });
 
   app.get<{ Params: { id: string } }>("/api/attachments/:id", async (request, reply) => {
-    const path = findAttachmentPath(attachmentRoot, request.params.id);
-    if (!path) return reply.code(404).send({ error: "ATTACHMENT_NOT_FOUND", message: "附件不存在" });
-    try {
-      if (!statSync(path).isFile()) throw new Error("not a file");
-    } catch {
-      return reply.code(404).send({ error: "ATTACHMENT_NOT_FOUND", message: "附件不存在" });
-    }
-    reply.header("content-type", attachmentMimeType(path));
-    reply.header("content-disposition", `inline; filename*=UTF-8''${encodeURIComponent(basename(path))}`);
-    reply.header("x-content-type-options", "nosniff");
-    return reply.send(createReadStream(path));
+    return serveAttachment(request.params.id, reply);
   });
+
+  app.get<{ Params: { id: string } }>("/api/blobs/:id", async (request, reply) => {
+    return serveAttachment(request.params.id, reply);
+  });
+
+  function serveAttachment(id: string, reply: FastifyReply): unknown {
+    const blob = blobs.open(id);
+    if (!blob) return reply.code(404).send({ error: "ATTACHMENT_NOT_FOUND", message: "附件不存在" });
+    reply.header("content-type", blob.mimeType);
+    reply.header("content-disposition", `inline; filename*=UTF-8''${encodeURIComponent(basename(blob.path))}`);
+    reply.header("x-content-type-options", "nosniff");
+    reply.header("cache-control", "private, max-age=31536000, immutable");
+    return reply.send(createReadStream(blob.path));
+  }
 
   app.post("/api/chat", async (request, reply) => {
     const parsed = chatSchema.safeParse(request.body ?? {});
@@ -1105,7 +1109,7 @@ function finish(reply: FastifyReply, send: (event: string, data: unknown) => voi
 }
 
 function findAttachmentPath(root: string, id: string): string | null {
-  if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+  if (!/^(?:[0-9a-f]{64}|[0-9a-f-]{36})$/i.test(id)) return null;
   try {
     for (const name of readdirSync(root)) {
       if (name.startsWith(`${id}.`)) return join(root, name);
