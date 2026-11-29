@@ -7,8 +7,20 @@ export const CODING_RUN_BUDGET: RunBudget = {};
 
 export const GENERAL_RUN_BUDGET: RunBudget = {};
 
-export function withBudgetDefaults(budget: RunBudget | undefined, _defaults: RunBudget): RunBudget {
-  return { ...(budget ?? {}) };
+/**
+ * Benchmark runs get a hard wall-clock and token ceiling. The container image
+ * and task quota are the outer sandbox; these limits stop a looping agent from
+ * burning an entire suite budget on one task.
+ */
+export const BENCH_RUN_BUDGET: RunBudget = {
+  maxTurns: 60,
+  maxToolCalls: 160,
+  maxTokens: 240_000,
+  maxDurationMs: 30 * 60_000
+};
+
+export function withBudgetDefaults(budget: RunBudget | undefined, defaults: RunBudget): RunBudget {
+  return { ...defaults, ...(budget ?? {}) };
 }
 
 export function codingHarnessEnabled(): boolean {

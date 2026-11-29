@@ -95,15 +95,19 @@ export function environmentBlock(input: {
   git?: GitEnvironment;
   project?: string;
   permissions?: { network: string[]; writeRoots: string[] };
+  benchmark?: boolean;
 }): string {
-  const shell = detectShell();
-  const git = input.git ?? readGitEnvironment(input.cwd);
+  const shell = input.benchmark ? { kind: "bash" as const, executable: "bash", args: ["-lc"] } : detectShell();
+  const git = input.benchmark
+    ? { isRepository: false, root: null, branch: null, dirty: false, changedFiles: 0 }
+    : input.git ?? readGitEnvironment(input.cwd);
   const lines = [
     "<environment>",
     `cwd: ${input.cwd}`,
     `output_dir: ${input.outDir}`,
-    `platform: ${process.platform}`,
+    `platform: ${input.benchmark ? "linux" : process.platform}`,
     `shell: ${shellLabel(shell)}`,
+    ...(input.benchmark ? ["container: docker", "network: disabled"] : []),
     `date: ${new Date().toISOString().slice(0, 10)}`,
     `profile: ${input.profile}`,
     `mode: ${input.mode}`,
