@@ -2,6 +2,7 @@ export const pageLoaders = {
   library: () => import("../pages/LibraryPage.tsx"),
   schedules: () => import("../pages/SchedulesPage.tsx"),
   evidence: () => import("../pages/EvidencePage.tsx"),
+  observability: () => import("../pages/ObservabilityPage.tsx"),
   connections: () => import("../pages/ConnectionsPage.tsx"),
   settings: () => import("../pages/SettingsPage.tsx"),
   onboarding: () => import("../pages/OnboardingPage.tsx")
@@ -11,6 +12,7 @@ const PATH_LOADERS: Record<string, () => Promise<unknown>> = {
   "/library": pageLoaders.library,
   "/schedules": pageLoaders.schedules,
   "/evidence": pageLoaders.evidence,
+  "/observability": pageLoaders.observability,
   "/connections": pageLoaders.connections,
   "/settings": pageLoaders.settings,
   "/welcome": pageLoaders.onboarding

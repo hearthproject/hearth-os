@@ -42,6 +42,12 @@ import { BackupError, BackupService } from "./backups.ts";
 import { DelegationError, DelegationService, type CreateDelegationInput } from "./delegation.ts";
 import { executeEffect } from "./effects.ts";
 import { HearthScheduler, RecoveryReconcileRequiredError, resolveToolAction } from "./scheduler.ts";
+import { runNativeTask, type NativeRunOptions, type NativeRunResult } from "./native-executor.ts";
+import { ObservabilityService } from "./observability/tracing.ts";
+import { MetricsRegistry } from "./observability/metrics.ts";
+import { StructuredLogger } from "./observability/logger.ts";
+import { TenantError, TenantRegistry, type TenantScope } from "./tenants/quota.ts";
+import { WorkerRegistry } from "./workers/registry.ts";
 import { readSystemContext, renderSystemContextMarkdown } from "./system-context-registry.ts";
 import type { HostKernel } from "./host-kernel.ts";
 import { GitViewError, TaskGitService } from "./task-git.ts";
@@ -73,6 +79,7 @@ import { SupervisionService } from "./supervision.ts";
 import { verifyFirstTask } from "./onboarding-verify.ts";
 import { WorkstyleError, WorkstyleStore } from "./workstyle.ts";
 import { TaskWorktreeService, WorktreeError } from "./worktrees.ts";
+import { mergeWorktree, persistReceipt, worktreeDiff } from "./merge/merge.ts";
 import { BackgroundToolError, BackgroundToolService } from "./background-tools.ts";
 import { WebSearchError, WebSearchService } from "./web-search.ts";
 import { isBackgroundToolReadOnly, requiresToolApproval, toolApprovalSummary } from "./tool-policy.ts";
@@ -677,6 +684,11 @@ export interface BuildServerOptions {
   librarySummaryGenerator?: LibrarySummaryGenerator | null;
   handoffRoot?: string;
   skillRoot?: string;
+  nativeRunner?: (options: NativeRunOptions) => Promise<NativeRunResult>;
+  observability?: ObservabilityService;
+  metricsRegistry?: MetricsRegistry;
+  tenantRegistry?: TenantRegistry;
+  workerRegistry?: WorkerRegistry;
 }
 
 function taskSecurityView(task: TaskRecord, events: EventEnvelope[]) {
@@ -727,6 +739,12 @@ export async function buildServer(options: BuildServerOptions = {}) {
   backgroundTasks.recoverLost();
   const serverStartedAt = new Date().toISOString();
   const service = new HearthService(store);
+  const observability = options.observability ?? new ObservabilityService();
+  const metrics = options.metricsRegistry ?? new MetricsRegistry();
+  const tenants = options.tenantRegistry ?? new TenantRegistry();
+  const workers = options.workerRegistry ?? new WorkerRegistry();
+  const logger = new StructuredLogger({ traceId: () => observability.currentTraceId() });
+  const nativeRun = options.nativeRunner ?? runNativeTask;
   const worktrees = new TaskWorktreeService(store, { workspaceRoot: WORKSPACE_DIR });
   const taskGit = new TaskGitService({
     workspaceRoot: WORKSPACE_DIR,
@@ -1040,6 +1058,53 @@ export async function buildServer(options: BuildServerOptions = {}) {
         modelSettingsPath,
         modelSettingsForExecutor,
         deferStartup: true,
+        nativeRunner: (runOptions) => observability.withSpan(
+          "task",
+          { "hearth.task_id": runOptions.task.id },
+          async (taskSpan) => observability.withSpan(
+            "run",
+            { "hearth.run_id": runOptions.runId ?? "unknown", "hearth.task_id": runOptions.task.id },
+            async (runSpan) => {
+              let turnSpan: ReturnType<ObservabilityService["startSpan"]> | null = null;
+              try {
+                const result = await nativeRun({
+                  ...runOptions,
+                  onContextEvent: (event) => {
+                    if (event.type === "turn.started") {
+                      if (turnSpan) observability.endSpan(turnSpan);
+                      turnSpan = observability.startSpan("turn", { "hearth.turn": event.turn }, runSpan);
+                    } else if (event.type === "model.timing") {
+                      const span = observability.startSpan(
+                        "model",
+                        { "hearth.turn": event.turn, "hearth.duration_ms": event.durationMs, "hearth.tool_calls": event.toolCalls },
+                        turnSpan ?? runSpan
+                      );
+                      observability.endSpan(span);
+                      metrics.record("hearth_model_duration_ms", event.durationMs);
+                    } else if (event.type === "tool.finished") {
+                      const span = observability.startSpan(
+                        "tool",
+                        { "hearth.tool": event.call.name, "hearth.turn": event.turn, "hearth.duration_ms": event.durationMs },
+                        turnSpan ?? runSpan
+                      );
+                      observability.endSpan(span, event.result.isError ? new Error("tool failed") : undefined);
+                      metrics.record("hearth_tool_duration_ms", event.durationMs, { tool: event.call.name });
+                    }
+                    runOptions.onContextEvent?.(event);
+                  }
+                });
+                const usage = result.usage;
+                const tokens = (usage.inputTokens ?? 0) + (usage.outputTokens ?? 0);
+                if (tokens > 0) metrics.record("hearth_model_tokens", tokens);
+                return result;
+              } finally {
+                if (turnSpan) observability.endSpan(turnSpan);
+                metrics.record("hearth_queue_duration_ms", 0);
+                taskSpan.setAttribute("hearth.task_status", "completed");
+              }
+            }
+          )
+        ),
         codexRunner: (runOptions) => {
           const settings = executorSettingsStore.load();
           const codexPath = findCodexBinary(executorSettingsPath, executorRuntimeSettings(settings, "codex").executablePath);
@@ -3039,6 +3104,157 @@ export async function buildServer(options: BuildServerOptions = {}) {
     return contextMetricsPrometheus(contextMetrics(service));
   });
 
+  app.get<{ Querystring: { limit?: string; offset?: string; name?: string; since?: string } }>("/api/observability/traces", async (request, reply) => {
+    try {
+      tenants.authorize(request.headers.authorization, "observability:read");
+    } catch (error) {
+      if (error instanceof TenantError) return reply.code(error.statusCode).send({ error: error.code, message: error.message });
+      throw error;
+    }
+    const limit = Number.parseInt(request.query.limit ?? "50", 10);
+    const offset = Number.parseInt(request.query.offset ?? "0", 10);
+    return observability.listTraces({
+      limit: Number.isFinite(limit) ? limit : 50,
+      offset: Number.isFinite(offset) ? offset : 0,
+      ...(request.query.name ? { name: request.query.name } : {}),
+      ...(request.query.since ? { since: request.query.since } : {})
+    });
+  });
+
+  app.get("/api/observability/summary", async (request, reply) => {
+    try {
+      tenants.authorize(request.headers.authorization, "observability:read");
+    } catch (error) {
+      if (error instanceof TenantError) return reply.code(error.statusCode).send({ error: error.code, message: error.message });
+      throw error;
+    }
+    return { summary: observability.summary(), metrics: metrics.snapshot(), workers: workers.stats(), tenants: tenants.listTenants() };
+  });
+
+  app.get("/api/metrics/prometheus", async (request, reply) => {
+    try {
+      tenants.authorize(request.headers.authorization, "observability:read");
+    } catch (error) {
+      if (error instanceof TenantError) return reply.code(error.statusCode).send({ error: error.code, message: error.message });
+      throw error;
+    }
+    reply.header("cache-control", "no-store");
+    reply.type("text/plain; version=0.0.4; charset=utf-8");
+    return `${contextMetricsPrometheus(contextMetrics(service))}${metrics.render()}`;
+  });
+
+  app.get("/api/workers", async (request, reply) => {
+    try {
+      tenants.authorize(request.headers.authorization, "observability:read");
+    } catch (error) {
+      if (error instanceof TenantError) return reply.code(error.statusCode).send({ error: error.code, message: error.message });
+      throw error;
+    }
+    return { workers: workers.listWorkers(), jobs: workers.listJobs(), stats: workers.stats(), deadLetters: workers.deadLetterQueue() };
+  });
+
+  app.post<{ Body: { endpoint?: string; capacity?: number } }>("/api/workers", async (request, reply) => {
+    try {
+      tenants.authorize(request.headers.authorization, "workers:write");
+    } catch (error) {
+      if (error instanceof TenantError) return reply.code(error.statusCode).send({ error: error.code, message: error.message });
+      throw error;
+    }
+    const endpoint = request.body?.endpoint?.trim();
+    if (!endpoint) return reply.code(400).send({ error: "ENDPOINT_REQUIRED", message: "worker endpoint 不能为空" });
+    const worker = workers.register({ endpoint, ...(request.body?.capacity === undefined ? {} : { capacity: request.body.capacity }) });
+    logger.info("worker.registered", { workerId: worker.id, endpoint, capacity: worker.capacity });
+    return reply.code(201).send({ worker });
+  });
+
+  app.post<{ Params: { id: string } }>("/api/workers/:id/heartbeat", async (request, reply) => {
+    try {
+      tenants.authorize(request.headers.authorization, "workers:write");
+    } catch (error) {
+      if (error instanceof TenantError) return reply.code(error.statusCode).send({ error: error.code, message: error.message });
+      throw error;
+    }
+    try {
+      return { worker: workers.heartbeat(request.params.id) };
+    } catch (error) {
+      return reply.code(404).send({ error: "WORKER_NOT_FOUND", message: error instanceof Error ? error.message : String(error) });
+    }
+  });
+
+  app.post<{ Body: { taskId?: string; payload?: Record<string, unknown> } }>("/api/workers/jobs", async (request, reply) => {
+    try {
+      tenants.authorize(request.headers.authorization, "workers:write");
+    } catch (error) {
+      if (error instanceof TenantError) return reply.code(error.statusCode).send({ error: error.code, message: error.message });
+      throw error;
+    }
+    const taskId = request.body?.taskId?.trim();
+    if (!taskId) return reply.code(400).send({ error: "TASK_ID_REQUIRED", message: "taskId 不能为空" });
+    return reply.code(201).send({ job: workers.enqueue(taskId, request.body?.payload ?? {}) });
+  });
+
+  app.post<{ Body: { workerId?: string } }>("/api/workers/leases", async (request, reply) => {
+    try {
+      tenants.authorize(request.headers.authorization, "workers:write");
+    } catch (error) {
+      if (error instanceof TenantError) return reply.code(error.statusCode).send({ error: error.code, message: error.message });
+      throw error;
+    }
+    const lease = workers.lease(request.body?.workerId);
+    if (!lease) return reply.code(204).send();
+    return { lease, job: workers.job(lease.jobId) };
+  });
+
+  app.post<{ Params: { jobId: string }; Body: { fencingToken?: number; error?: string } }>("/api/workers/leases/:jobId/complete", async (request, reply) => {
+    try {
+      tenants.authorize(request.headers.authorization, "workers:write");
+    } catch (error) {
+      if (error instanceof TenantError) return reply.code(error.statusCode).send({ error: error.code, message: error.message });
+      throw error;
+    }
+    const lease = workers.leaseFor(request.params.jobId);
+    if (!lease) return reply.code(404).send({ error: "LEASE_NOT_FOUND", message: "租约不存在" });
+    if (request.body?.fencingToken !== lease.fencingToken) return reply.code(409).send({ error: "STALE_LEASE", message: "fencing token 不匹配" });
+    try {
+      if (request.body?.error) {
+        const job = workers.fail(lease, new Error(request.body.error));
+        return { job };
+      }
+      workers.complete(lease);
+      return { job: workers.job(request.params.jobId) };
+    } catch (error) {
+      return reply.code(409).send({ error: "STALE_LEASE", message: error instanceof Error ? error.message : String(error) });
+    }
+  });
+
+  app.get("/api/tenant/me", async (request, reply) => {
+    try {
+      const tenant = tenants.authorize(request.headers.authorization, "observability:read");
+      return { tenant, usage: tenants.usageFor(tenant.tenantId) };
+    } catch (error) {
+      if (error instanceof TenantError) return reply.code(error.statusCode).send({ error: error.code, message: error.message });
+      throw error;
+    }
+  });
+
+  app.post<{ Body: { tenantId?: string; scopes?: TenantScope[] } }>("/api/tenant/tokens", async (request, reply) => {
+    try {
+      tenants.authorize(request.headers.authorization, "admin");
+    } catch (error) {
+      if (error instanceof TenantError) return reply.code(error.statusCode).send({ error: error.code, message: error.message });
+      throw error;
+    }
+    const tenantId = request.body?.tenantId?.trim();
+    const scopes = request.body?.scopes?.filter((scope): scope is TenantScope => ["observability:read", "workers:write", "runs:write", "admin"].includes(scope));
+    if (!tenantId || !scopes?.length) return reply.code(400).send({ error: "TOKEN_INPUT_INVALID", message: "需要 tenantId 和 scopes" });
+    try {
+      return reply.code(201).send(tenants.issueToken(tenantId, scopes));
+    } catch (error) {
+      if (error instanceof TenantError) return reply.code(error.statusCode).send({ error: error.code, message: error.message });
+      throw error;
+    }
+  });
+
   app.patch("/api/context/settings", async (request, reply) => {
     const parsed = contextSettingsPatchSchema.safeParse(request.body ?? {});
     if (!parsed.success) {
@@ -3209,6 +3425,52 @@ export async function buildServer(options: BuildServerOptions = {}) {
   app.get<{ Params: { id: string } }>("/api/tasks/:id/worktree", async (request, reply) => {
     if (!store.getTask(request.params.id)) return reply.code(404).send({ error: "TASK_NOT_FOUND", message: "任务不存在" });
     return { worktree: worktrees.view(request.params.id) };
+  });
+
+  app.get<{ Params: { id: string } }>("/api/tasks/:id/merge/preview", async (request, reply) => {
+    if (!store.getTask(request.params.id)) return reply.code(404).send({ error: "TASK_NOT_FOUND", message: "任务不存在" });
+    const view = worktrees.view(request.params.id);
+    if (!view) return reply.code(404).send({ error: "WORKTREE_NOT_FOUND", message: "任务没有 Worktree" });
+    if (!view.available) return reply.code(409).send({ error: "WORKTREE_UNAVAILABLE", message: view.error ?? "Worktree 不可用" });
+    try {
+      const diff = worktreeDiff(view.path, view.baseSha);
+      return { worktree: view, ...diff };
+    } catch (error) {
+      return reply.code(409).send({ error: "MERGE_PREVIEW_FAILED", message: error instanceof Error ? error.message : String(error) });
+    }
+  });
+
+  app.post<{ Params: { id: string }; Body: { acceptance?: string[]; targetBranch?: string; strategy?: "merge" | "cherry-pick" } }>("/api/tasks/:id/merge", async (request, reply) => {
+    const task = store.getTask(request.params.id);
+    if (!task) return reply.code(404).send({ error: "TASK_NOT_FOUND", message: "任务不存在" });
+    const view = worktrees.view(request.params.id);
+    if (!view) return reply.code(404).send({ error: "WORKTREE_NOT_FOUND", message: "任务没有 Worktree" });
+    if (!view.available) return reply.code(409).send({ error: "WORKTREE_UNAVAILABLE", message: view.error ?? "Worktree 不可用" });
+    const project = store.getLocalProject(view.projectId);
+    if (!project) return reply.code(404).send({ error: "PROJECT_NOT_FOUND", message: "项目不存在" });
+    const acceptance = Array.isArray(request.body?.acceptance)
+      ? request.body.acceptance.filter((command): command is string => typeof command === "string" && command.trim().length > 0).slice(0, 8)
+      : [];
+    if (acceptance.some((command) => command.length > 500)) {
+      return reply.code(400).send({ error: "ACCEPTANCE_TOO_LONG", message: "验收命令过长" });
+    }
+    try {
+      const receipt = persistReceipt(mergeWorktree({
+        projectPath: project.path,
+        worktreePath: view.path,
+        branch: view.branch,
+        baseSha: view.baseSha,
+        targetBranch: request.body?.targetBranch || project.defaultBranch,
+        taskId: task.id,
+        acceptance,
+        ...(request.body?.strategy === "cherry-pick" ? { strategy: "cherry-pick" } : {}),
+        receiptDir: join(WORKSPACE_DIR, "merge-receipts")
+      }), join(WORKSPACE_DIR, "merge-receipts"));
+      logger.info("team.merge", { taskId: task.id, status: receipt.status, mergeCommit: receipt.mergeCommit });
+      return reply.code(200).send(receipt);
+    } catch (error) {
+      return reply.code(409).send({ error: "MERGE_FAILED", message: error instanceof Error ? error.message : String(error) });
+    }
   });
 
   app.delete<{ Params: { id: string } }>("/api/tasks/:id/worktree", async (request, reply) => {

@@ -12,11 +12,10 @@ import type {
 import type { SubagentType } from "@hearth/agent-runtime";
 
 /**
- * Team v1 deliberately exposes read-only member types only. Worktree writers
- * stay available to internal callers/tests but are not offered to the Lead until
- * an explicit integration/merge path exists.
+ * Team v2 exposes one write-capable member type. Writers run in an isolated
+ * worktree and only the Lead can accept and merge their commits.
  */
-export const TEAM_AGENT_TYPES: SubagentType[] = ["explore", "plan", "review"];
+export const TEAM_AGENT_TYPES: SubagentType[] = ["explore", "plan", "review", "implement"];
 
 /**
  * Canonical receipt expected from every Team member. The Lead can override it
@@ -161,16 +160,16 @@ export function agentModePrompt(resolution: AgentModeResolution): string {
     default:
       return [
         "## Agent 模式：team",
-        "你是 Lead，也是唯一对用户负责、唯一可以写入工作区的角色。团队成员只读，只能做调查、方案和审查。",
+        "你是 Lead，也是唯一对用户负责的角色。团队成员默认只读；最多一个 implement 成员可以在独立 Worktree 中写入，不能直接改目标分支。",
         "",
         "委派规则：",
         "- 只有任务确实能拆成 2 个以上独立子问题时才委派；拆不动就直接完成，并在最终答复里说明原因。",
-        "- 成员类型只用 explore / plan / review；不要请求写入型成员。",
+        "- 只读调查用 explore / plan / review；需要并行实现时最多派一个 implement，写成员不能再次委派。",
         "- 同时最多 4 个成员运行，整个任务累计最多 8 个；建议 2–4 个，不要为了凑人数而拆。",
         "- 每个成员必须收到自包含的目标、边界和输出契约；不要让成员依赖你脑中的上下文。",
         "- 能用 run_in_background 的独立调查优先并行发出，再用 agent_wait / agent_status 收口。",
         "- 成员返回的是 JSON 回执（status/summary/evidence/artifacts/unresolved）。必须核对 evidence 与文件路径后再采用；不能把成员结论直接当事实。",
-        "- 写入、最终验证和答复由你完成；成员没有写权限。",
+        "- 最终验收、合并、冲突回退和答复由你完成；implement 的改动必须经过 merge 流水线才能进入目标分支。",
         "- 如果计划里有对应步骤，委派时传 stepId，成功会自动把该步骤标为完成。",
         "- 成员失败时，重试、换人或者自己补做，不要把失败回执直接交给用户。"
       ].join("\n");

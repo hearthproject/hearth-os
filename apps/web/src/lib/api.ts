@@ -67,6 +67,10 @@ import type {
   TrashKind,
   TaskSecurityView,
   TaskView,
+  MergePreviewView,
+  MergeReceiptView,
+  TraceNodeView,
+  ObservabilitySummaryView,
   BackgroundToolJob,
   PlanView,
   PlanActionName
@@ -515,6 +519,18 @@ export const api = {
   tasks: () => request<{ tasks: TaskListItem[] }>("/api/tasks"),
   artifacts: () => request<{ artifacts: ArtifactListItem[] }>("/api/artifacts"),
   task: (id: string) => request<TaskView>(`/api/tasks/${encodeURIComponent(id)}`),
+  taskMergePreview: (id: string) =>
+    request<MergePreviewView>(`/api/tasks/${encodeURIComponent(id)}/merge/preview`),
+  taskMerge: (id: string, input: { acceptance?: string[]; targetBranch?: string; strategy?: "merge" | "cherry-pick" }) =>
+    request<MergeReceiptView>(`/api/tasks/${encodeURIComponent(id)}/merge`, {
+      method: "POST",
+      body: JSON.stringify(input)
+    }),
+  observabilitySummary: () => request<ObservabilitySummaryView>("/api/observability/summary"),
+  observabilityTraces: (params: { limit?: number; offset?: number; name?: string } = {}) =>
+    request<{ traces: TraceNodeView[]; total: number }>(
+      "/api/observability/traces" + query({ limit: params.limit, offset: params.offset, name: params.name })
+    ),
   taskSecurity: (id: string) => request<TaskSecurityView>(`/api/tasks/${encodeURIComponent(id)}/security`),
   elevateTask: (
     id: string,

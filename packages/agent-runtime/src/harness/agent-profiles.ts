@@ -1,7 +1,7 @@
 import type { RunBudget } from "@hearth/core";
 import type { HarnessMode } from "../types.ts";
 
-export type SubagentType = "explore" | "plan" | "review" | "general-purpose";
+export type SubagentType = "explore" | "plan" | "review" | "implement" | "general-purpose";
 
 export interface AgentProfile {
   type: SubagentType;
@@ -61,6 +61,15 @@ export const AGENT_PROFILES: Record<SubagentType, AgentProfile> = {
     isolation: "readonly",
     budget: {},
     outputContract: "Return findings sorted by severity, each with file:line and a suggested fix. Do not edit."
+  },
+  implement: {
+    type: "implement",
+    description: "Implement an isolated task in a worktree, run tests and commit. Never merge or push.",
+    tools: [],
+    mode: "build",
+    isolation: "worktree",
+    budget: {},
+    outputContract: "Return a summary, changed files, test results and the commit SHA. Do not merge or push."
   },
   "general-purpose": {
     type: "general-purpose",

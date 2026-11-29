@@ -436,6 +436,8 @@ export interface RunBudget {
   maxToolCalls?: number | undefined;
   maxTokens?: number | undefined;
   maxDurationMs?: number | undefined;
+  /** Optional USD cap evaluated by delegation callers after a run returns usage. */
+  maxUsd?: number | undefined;
 }
 
 export type BudgetDimension = "turns" | "toolCalls" | "tokens" | "duration";

@@ -25,6 +25,7 @@ import {
   type SubagentType
 } from "@hearth/agent-runtime";
 import { runNativeTask, type NativeRunOptions, type NativeRunResult } from "./native-executor.ts";
+import { evaluateDelegationBudget, type DelegationBudgetReceipt } from "./delegation-budget.ts";
 import type { ModelSettings } from "./model-settings.ts";
 import type { PreparedWorkspace } from "./workspace.ts";
 import type { TaskWorktreeService } from "./worktrees.ts";
@@ -63,6 +64,7 @@ export interface SubagentToolOptions {
   parentWorktree?: TaskWorktree | null;
   runner?: SubagentRunner | undefined;
   budget?: RunBudget | undefined;
+  costEstimator?: ((usage: RunUsage) => number | null) | undefined;
   maxSubagents?: number | undefined;
   depth?: number | undefined;
   compatibility?: boolean | undefined;
@@ -161,8 +163,17 @@ function createDispatchTool(options: SubagentToolOptions, compatibility: boolean
         const budget = {
           ...profile.budget,
           ...(parsed.maxTurns ? { maxTurns: narrow(profile.budget.maxTurns, parsed.maxTurns) } : {}),
+          ...(options.budget?.maxToolCalls !== undefined
+            ? { maxToolCalls: narrow(profile.budget.maxToolCalls, options.budget.maxToolCalls) }
+            : {}),
           ...(options.budget?.maxTokens !== undefined
             ? { maxTokens: narrow(profile.budget.maxTokens, options.budget.maxTokens) }
+            : {}),
+          ...(options.budget?.maxDurationMs !== undefined
+            ? { maxDurationMs: narrow(profile.budget.maxDurationMs, options.budget.maxDurationMs) }
+            : {}),
+          ...(options.budget?.maxUsd !== undefined
+            ? { maxUsd: narrow(profile.budget.maxUsd, options.budget.maxUsd) }
             : {})
         };
         const outputSchema = parsed.outputSchema ?? options.defaultOutputSchema;
@@ -330,6 +341,9 @@ async function executeAgentJob(input: {
     ...(options.manager ? { onProgress: () => options.manager!.progress(session.childId) } : {}),
     onCheckpoint: (checkpoint) => saveAgentCheckpoint(session.checkpointPath, checkpoint)
   });
+  if (result.status === "budget_exceeded") {
+    return finishPartialAgent(session, options, result, "预算耗尽，返回部分结果");
+  }
   if (result.status !== "completed") {
     const details = result.status === "waiting_input"
       ? `需要补充信息：${result.question ?? result.finalResponse}`
@@ -338,6 +352,10 @@ async function executeAgentJob(input: {
   }
 
   const usage = result.usage ?? zeroUsage();
+  const budgetReceipt = budgetFor(session, options, usage);
+  if (budgetReceipt.partial) {
+    return finishPartialAgent(session, options, result, `超出委派预算（${budgetReceipt.overruns.map((item) => item.dimension).join("、")}）`);
+  }
   const summary = result.finalResponse || "未返回总结";
   const structured = session.outputSchema ? parseStructuredOutput(session.outputSchema, summary) : undefined;
   const agentStatus = receiptStatus(structured);
@@ -479,6 +497,81 @@ async function executeAgentJob(input: {
 }
 
 /** Reads the member's own receipt status; defaults to completed only on a valid receipt. */
+function budgetFor(
+  session: ManagedAgentSession,
+  options: SubagentToolOptions,
+  usage: RunUsage
+): DelegationBudgetReceipt {
+  let costUsd: number | null = null;
+  if (options.costEstimator) {
+    try {
+      costUsd = options.costEstimator(usage);
+    } catch {
+      costUsd = null;
+    }
+  }
+  return evaluateDelegationBudget({
+    budget: session.budget,
+    usage,
+    durationMs: Math.max(0, Date.now() - new Date(session.childTask.createdAt).getTime()),
+    costUsd
+  });
+}
+
+/** Returns a partial receipt instead of throwing, so the parent can keep scheduling. */
+function finishPartialAgent(
+  session: ManagedAgentSession,
+  options: SubagentToolOptions,
+  result: NativeRunResult,
+  reason: string
+): AgentToolResult {
+  const usage = result.usage ?? zeroUsage();
+  const budget = budgetFor(session, options, usage);
+  const summary = result.finalResponse.trim() || reason;
+  const reportPath = writeAgentReport(session, {
+    status: "blocked",
+    summary: `${reason}。${summary}`,
+    usage,
+    budget,
+    ...(session.worktree ? { branch: session.worktree.branch } : {})
+  });
+  appendTranscript(session.transcriptPath, {
+    at: new Date().toISOString(),
+    event: "blocked",
+    agentId: session.childId,
+    type: session.type,
+    summary,
+    usage,
+    budget,
+    ...(session.worktree ? { branch: session.worktree.branch } : {}),
+    reportPath,
+    messages: result.messages ?? []
+  });
+  return {
+    content: [
+      `agentId: ${session.childId}`,
+      "status: blocked",
+      `type: ${session.type}`,
+      `summary: ${reason}。${summary}`,
+      `budget: ${JSON.stringify(budget)}`,
+      ...(session.worktree ? [`branch: ${session.worktree.branch}`, "部分结果未提交、未合并；Worktree 保留供 Lead 检查。"] : []),
+      `transcript: ${session.transcriptPath}`,
+      `report: ${reportPath}`
+    ].join("\n"),
+    usage,
+    metadata: {
+      agentId: session.childId,
+      subagentType: session.type,
+      agentStatus: "blocked",
+      budget,
+      ...(session.worktree ? { branch: session.worktree.branch } : {}),
+      transcriptPath: session.transcriptPath,
+      reportPath
+    }
+  };
+}
+
+/** Reads the member's own receipt status; defaults to completed only on a valid receipt. */
 function receiptStatus(structured: unknown): "completed" | "blocked" | "failed" {
   if (!structured || typeof structured !== "object" || Array.isArray(structured)) return "completed";
   const status = (structured as Record<string, unknown>).status;
@@ -494,6 +587,7 @@ function writeAgentReport(session: ManagedAgentSession, report: {
   structured?: unknown;
   branch?: string;
   commit?: string;
+  budget?: DelegationBudgetReceipt;
 }): string {
   const path = join(dirname(session.transcriptPath), "report.json");
   const startedAt = session.childTask.createdAt;
@@ -515,6 +609,7 @@ function writeAgentReport(session: ManagedAgentSession, report: {
     ...(report.error ? { error: report.error } : {}),
     ...(report.branch ? { branch: report.branch } : {}),
     ...(report.commit ? { commit: report.commit } : {}),
+    ...(report.budget ? { budget: report.budget } : {}),
     transcript: session.transcriptPath,
     checkpoint: session.checkpointPath
   };
@@ -672,11 +767,11 @@ function childTaskRecord(input: {
 function agentDefinition(allowedTypes: SubagentType[]): AgentTool["definition"] {
   return {
     name: "agent",
-    description: "Start a typed subagent with its own context. Team v1 exposes read-only types (explore/plan/review); the Lead is the only writer. A subagent may delegate one more level when capacity allows. The final answer must be a JSON receipt when a schema is supplied.",
+    description: "Start a typed subagent with its own context. Team v2 exposes read-only types (explore/plan/review) and one isolated writer (implement); the Lead accepts and merges writer commits. A subagent may delegate one more level when capacity allows. The final answer must be a JSON receipt when a schema is supplied.",
     parameters: {
       type: "object",
       properties: {
-        subagent_type: { type: "string", enum: allowedTypes, description: "explore locates code, plan designs steps, review checks a diff; all members are read-only in Team v1" },
+        subagent_type: { type: "string", enum: allowedTypes, description: "explore locates code, plan designs steps, review checks a diff, implement writes in an isolated worktree and commits; only the Lead can merge" },
         description: { type: "string", description: "3-8 word label shown to the parent and UI" },
         prompt: { type: "string", description: "Self-contained task; the child cannot see the parent conversation. Include boundaries, deliverables and evidence requirements." },
         stepId: { type: "string", description: "Optional plan step id this member owns; completing the member marks the step completed" },

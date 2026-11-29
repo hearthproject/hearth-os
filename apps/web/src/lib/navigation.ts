@@ -1,4 +1,4 @@
-import { CalendarClock, Library, Link2, MessageCircle, ScrollText, Settings2, type LucideIcon } from "lucide-react";
+import { Activity, CalendarClock, Library, Link2, MessageCircle, ScrollText, Settings2, type LucideIcon } from "lucide-react";
 
 export type NavPlacement = "main" | "more" | "footer";
 
@@ -17,6 +17,7 @@ export const NAV_ITEMS: NavItem[] = [
   { id: "library", label: "资料库", path: "/library", icon: Library, placement: "main", keywords: ["资料", "文件", "记忆", "技能", "搜索", "library", "memory", "knowledge", "交接", "handoff", "context", "上下文"] },
   { id: "schedules", label: "定时任务", path: "/schedules", icon: CalendarClock, placement: "more", keywords: ["定时", "周期", "schedule"] },
   { id: "evidence", label: "证据与策略", path: "/evidence", icon: ScrollText, placement: "more", keywords: ["证据", "来源", "provenance", "manifest", "replay", "policy", "策略", "成本", "降级", "variant", "变体", "evidence"] },
+  { id: "observability", label: "可观测性", path: "/observability", icon: Activity, placement: "more", keywords: ["观测", "trace", "span", "延迟", "latency", "token", "成本", "worker", "队列", "配额", "metrics"] },
   { id: "connections", label: "连接微信", path: "/connections", icon: Link2, placement: "more", keywords: ["微信", "连接", "IM", "wechat", "connection"] },
   { id: "settings", label: "设置", path: "/settings", icon: Settings2, placement: "footer", keywords: ["设置", "配置", "settings"] }
 ];

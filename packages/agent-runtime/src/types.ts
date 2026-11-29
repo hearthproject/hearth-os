@@ -132,6 +132,7 @@ export interface AgentToolMetadata {
   transcriptPath?: string;
   reportPath?: string;
   structured?: unknown;
+  budget?: unknown;
   exposedTools?: string[];
   matched?: boolean;
   timedOut?: boolean;

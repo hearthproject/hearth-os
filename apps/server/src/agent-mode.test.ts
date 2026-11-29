@@ -69,17 +69,18 @@ describe("agent mode", () => {
     expect(agentModePrompt(resolution)).toContain("团队请求未生效");
   });
 
-  it("only exposes read-only member types in Team v1", () => {
-    expect(TEAM_AGENT_TYPES).toEqual(["explore", "plan", "review"]);
+  it("exposes read-only types plus one isolated writer in Team v2", () => {
+    expect(TEAM_AGENT_TYPES).toEqual(["explore", "plan", "review", "implement"]);
     expect(TEAM_AGENT_TYPES).not.toContain("general-purpose");
   });
 
   it("describes delegation rules for native team mode and a single-agent boundary otherwise", () => {
     const team = agentModePrompt(resolveAgentMode("team", "native", { capability: hearthCapability }));
     expect(team).toContain("explore / plan / review");
+    expect(team).toContain("implement");
     expect(team).toContain("同时最多 4 个");
     expect(team).toContain("累计最多 8 个");
-    expect(team).toContain("唯一可以写入");
+    expect(team).toContain("合并");
 
     const single = agentModePrompt(resolveAgentMode(undefined, "native", { capability: hearthCapability }));
     expect(single).toContain("单智能体模式");

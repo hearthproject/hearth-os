@@ -13,6 +13,7 @@ import { formatDuration } from "../lib/format.ts";
 import type { TaskProgressDetail, TaskStatus, TaskView } from "../lib/types.ts";
 import { ApprovalCard } from "./ApprovalCard.tsx";
 import { AgentRoster } from "./AgentRoster.tsx";
+import { MergePanel } from "./MergePanel.tsx";
 import { BrowserTaskPanel } from "./BrowserTaskPanel.tsx";
 import { Markdown } from "./Markdown.tsx";
 import { SecurityPanel } from "./SecurityPanel.tsx";
@@ -272,6 +273,7 @@ export const InlineRun = memo(function InlineRun({ task }: { task: RunInfo }) {
             <p className="inline-run-error">清单保存失败：{(todosMutation.error as Error | null)?.message ?? "请重试"}</p>
           )}
           <AgentRoster events={view?.events ?? []} />
+          <MergePanel taskId={task.id} active={active} />
 
           {entries.length === 0 && active && (
             <p className="inline-run-muted"><Loader2 size={12} className="spin" /> 正在准备执行…</p>

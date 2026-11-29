@@ -32,6 +32,7 @@
     "bench:report": "tsx scripts/bench/report.ts",
     "bench:swebench": "tsx scripts/bench/swebench.ts",
     "bench:fixture": "tsx scripts/bench/fixture.ts",
+    "bench:soak": "tsx scripts/soak-100.ts",
     "bench:build": "node scripts/build-bench.mjs",
     "bench:harbor-test": "python -m unittest integrations.harbor.test_hearth_agent -v",
     "agent:run": "tsx scripts/bench/run-agent.ts",

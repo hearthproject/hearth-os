@@ -12,6 +12,7 @@
 @import "./task-detail.css";
 @import "./task-process.css";
 @import "./task-extras.css";
+@import "./merge.css";
 @import "./task-git.css";
 @import "./task-turns.css";
 @import "./dossier.css";
@@ -26,5 +27,6 @@
 @import "./evidence.css";
 @import "./approvals.css";
 @import "./security.css";
+@import "./observability.css";
 @import "./overlays.css";
 @import "./motion.css";

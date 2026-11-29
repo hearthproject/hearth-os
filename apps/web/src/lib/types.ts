@@ -949,3 +949,61 @@ export interface WechatQrStatusView {
   accountId: string | null;
   message: string | null;
 }
+export interface MergePreviewView {
+  head: string;
+  diffStat: string;
+  files: Array<{ status: string; path: string }>;
+  worktree: import("@hearth/core").TaskWorktreeView;
+}
+
+export interface MergeReceiptView {
+  id: string;
+  branch: string;
+  baseSha: string;
+  targetBranch: string;
+  status: "merged" | "conflict" | "acceptance_failed" | "dirty_worktree" | "dirty_target" | "nothing_to_merge" | "failed";
+  diffStat: string;
+  files: Array<{ status: string; path: string }>;
+  acceptance: Array<{ command: string; ok: boolean; exitCode: number | null; stdout: string; stderr: string; durationMs: number }>;
+  conflictedFiles: string[];
+  mergeCommit: string | null;
+  rolledBack: boolean;
+  message: string;
+  createdAt: string;
+  receiptPath: string | null;
+}
+export interface TraceNodeView {
+  traceId: string;
+  spanId: string;
+  parentSpanId: string | null;
+  name: string;
+  startTime: string;
+  durationMs: number;
+  status: "ok" | "error";
+  attributes: Record<string, string | number | boolean>;
+  children: TraceNodeView[];
+}
+
+export interface ObservabilitySummaryView {
+  summary: {
+    spans: number;
+    traces: number;
+    errorSpans: number;
+    errorRate: number;
+    p50DurationMs: number;
+    p95DurationMs: number;
+    recent: Array<{ traceId: string; root: string; startTime: string; durationMs: number; spanCount: number }>;
+  };
+  metrics: {
+    modelP50Ms: number;
+    modelP95Ms: number;
+    toolP50Ms: number;
+    toolP95Ms: number;
+    tokens: number;
+    costUsd: number;
+    schedulerFailures: number;
+    samples: number;
+  };
+  workers: { workers: number; activeWorkers: number; queued: number; leased: number; completed: number; deadLetters: number; leases: number };
+  tenants: Array<{ id: string; name: string; quota: { maxConcurrency: number; maxTokensPerDay: number; maxUsdPerDay: number } }>;
+}
