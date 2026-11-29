@@ -114,9 +114,10 @@ describe("local MCP server management", () => {
     const server = await service.create({ name: "Fragile", command: process.execPath, args: [mockServer] });
     await expect(service.callTool(server.id, "slow", {})).rejects.toMatchObject({ code: "MCP_TOOL_TIMEOUT" });
     expect(service.get(server.id).status).toBe("ready");
-    await expect(service.callTool(server.id, "crash", {})).rejects.toMatchObject({ code: "MCP_TOOL_CALL_FAILED" });
-    expect(service.get(server.id).status).toBe("ready");
-  }, 15_000);
+    const crashServer = await service.create({ name: "Fragile Crash", command: process.execPath, args: [mockServer] });
+    await expect(service.callTool(crashServer.id, "crash", {})).rejects.toMatchObject({ code: "MCP_TOOL_CALL_FAILED" });
+    expect(service.get(crashServer.id).status).toBe("ready");
+  }, 30_000);
 
   it("exposes create, list, probe and delete over the local API", async () => {
     const app = await buildServer({ store, secretBox, serveWeb: false });

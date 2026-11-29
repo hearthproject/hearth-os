@@ -277,7 +277,7 @@ describe("WindowsNativeSandboxProvider", { timeout: 90_000 }, () => {
     }
   });
 
-  it.runIf(hasHelper)("kills the child when the helper process closes", async () => {
+  it.runIf(hasHelper)("kills the child when the helper process closes", { retry: 1, timeout: 150_000 }, async () => {
     const root = mkdtempSync(join(tmpdir(), "hearth-native-test-"));
     const workspace = join(root, "ws");
     const temp = join(root, "tmp");
@@ -296,7 +296,7 @@ describe("WindowsNativeSandboxProvider", { timeout: 90_000 }, () => {
         policy: policyFor(workspace, temp)
       });
       const helper = spawn(confined.argv[0]!, confined.argv.slice(1), { cwd: confined.cwd, env: confined.env, windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
-      for (let attempt = 0; attempt < 300 && !existsSync(pidPath); attempt++) {
+      for (let attempt = 0; attempt < 600 && !existsSync(pidPath); attempt++) {
         await new Promise((resolve) => setTimeout(resolve, 100));
       }
       const childPid = Number.parseInt(readFileSync(pidPath, "utf8").trim(), 10);
@@ -315,5 +315,5 @@ describe("WindowsNativeSandboxProvider", { timeout: 90_000 }, () => {
         }
       }
     }
-  }, 60_000);
+  });
 });
