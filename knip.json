@@ -1,11 +1,11 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "rules": {
-    "files": "off",
-    "exports": "off",
-    "types": "off",
-    "duplicates": "off",
-    "enumMembers": "off",
+    "files": "warn",
+    "exports": "warn",
+    "types": "warn",
+    "duplicates": "warn",
+    "enumMembers": "warn",
     "dependencies": "warn",
     "devDependencies": "warn",
     "optionalPeerDependencies": "warn",
