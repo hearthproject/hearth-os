@@ -141,7 +141,7 @@ export async function runInstance(input: {
 }
 
 export async function main(): Promise<void> {
-  const dataset = resolve(arg("dataset", ""));
+  const dataset = resolve(arg("dataset") ?? "");
   const repoSource = resolve(required("repo-dir"));
   const outDir = resolve(required("out"));
   const maxTasks = Math.max(1, Number(arg("max-tasks", "0")) || Number.MAX_SAFE_INTEGER);
