@@ -1,11 +1,12 @@
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+
 import { join, dirname } from "node:path";
 import { Ajv } from "ajv";
 import type { AgentMode, RunBudget, RunUsage, TaskPermissions, TaskRecord, TaskWorktree } from "@hearth/core";
 import {
+  hearthTempDir,
   zeroUsage,
   agentProfile,
   finishActiveWork,
@@ -126,7 +127,7 @@ function createDispatchTool(options: SubagentToolOptions, compatibility: boolean
       if (profile.isolation === "worktree" && !options.task.projectId) throw new Error("general-purpose 子代理只能用于本地项目任务");
 
       const safeParent = options.task.id.replace(/[^A-Za-z0-9._-]/g, "-") || "task";
-      const evidenceRoot = options.evidenceRoot ?? join(tmpdir(), "hearth-subagents", safeParent);
+      const evidenceRoot = options.evidenceRoot ?? join(hearthTempDir(), "hearth-subagents", safeParent);
       const evidenceDir = join(evidenceRoot, childId);
       const transcriptPath = join(evidenceDir, "transcript.jsonl");
       const checkpointPath = join(evidenceDir, "checkpoint.json");

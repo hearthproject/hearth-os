@@ -173,11 +173,22 @@ function safeSessionSegment(sessionId: string): string {
   return sessionId.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 80) || "session";
 }
 
+export function hearthTempDir(): string {
+  const override = process.env.HEARTH_TEMP_DIR?.trim();
+  const dir = override ? resolve(override) : tmpdir();
+  mkdirSync(dir, { recursive: true });
+  return dir;
+}
+
 export function sandboxTempBase(): string {
-  if (process.platform === "win32" && process.env.LOCALAPPDATA) {
-    return join(process.env.LOCALAPPDATA, "Temp");
-  }
-  return tmpdir();
+  const override = process.env.HEARTH_TEMP_DIR?.trim();
+  const dir = override
+    ? resolve(override)
+    : process.platform === "win32" && process.env.LOCALAPPDATA
+      ? join(process.env.LOCALAPPDATA, "Temp")
+      : tmpdir();
+  mkdirSync(dir, { recursive: true });
+  return dir;
 }
 
 export function resolveSandboxPolicy(input: SandboxResolveInput): SandboxSelection {

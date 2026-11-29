@@ -1,5 +1,5 @@
 import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync, mkdirSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { hearthTempDir } from "@hearth/agent-runtime";
 import { join } from "node:path";
 import type { Dirent } from "node:fs";
 import type { TaskRecord } from "@hearth/core";
@@ -27,7 +27,7 @@ export async function verifyFirstTask(
   signal?: AbortSignal,
   runner: VerificationRunner = runNativeTask
 ): Promise<OnboardingVerification> {
-  const root = mkdtempSync(join(tmpdir(), "hearth-onboarding-"));
+  const root = mkdtempSync(join(hearthTempDir(), "hearth-onboarding-"));
   const outDir = join(root, ".hearth-out");
   mkdirSync(outDir, { recursive: true });
   writeFileSync(join(root, "hello.txt"), "hello\n", "utf8");

@@ -14,7 +14,7 @@ import {
   rmSync,
   writeFileSync
 } from "node:fs";
-import { tmpdir } from "node:os";
+import { hearthTempDir } from "@hearth/agent-runtime";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { BackupRecord } from "@hearth/core";
@@ -164,7 +164,7 @@ export class BackupService {
     mkdirSync(this.backupRoot, { recursive: true });
     const createdAt = this.clock().toISOString();
     const id = randomUUID();
-    const snapshotPath = join(tmpdir(), `hearth-backup-${id}.sqlite`);
+    const snapshotPath = join(hearthTempDir(), `hearth-backup-${id}.sqlite`);
     try {
       this.service.store.db.exec(`VACUUM INTO '${escapeSqlString(snapshotPath)}'`);
       const database = readFileSync(snapshotPath);
@@ -271,7 +271,7 @@ export class BackupService {
       throw new BackupError("BACKUP_CHECKSUM_MISMATCH", "备份数据库校验失败", 409);
     }
 
-    const candidatePath = join(tmpdir(), `hearth-restore-${randomUUID()}.sqlite`);
+    const candidatePath = join(hearthTempDir(), `hearth-restore-${randomUUID()}.sqlite`);
     let candidate: HearthStore | null = null;
     try {
       writeFileSync(candidatePath, database, { mode: 0o600 });

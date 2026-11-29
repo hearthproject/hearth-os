@@ -1,5 +1,5 @@
 import { mkdtempSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { hearthTempDir } from "@hearth/agent-runtime";
 import { dirname, join } from "node:path";
 import { loadCodexProfile, probeCodex, type CodexProfile } from "@hearth/codex-executor";
 import { runDeepSeekHarness } from "@hearth/deepseek-executor";
@@ -212,7 +212,7 @@ async function runRealProbe(
       return verifyProbeText(result.content);
     }
     if (!options.modelSettings) return { ok: false, error: "DeepSeek Harness 还没有绑定模型", code: "EXECUTOR_UNCONFIGURED" };
-    const root = mkdtempSync(join(tmpdir(), "hearth-probe-dsh-"));
+    const root = mkdtempSync(join(hearthTempDir(), "hearth-probe-dsh-"));
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {

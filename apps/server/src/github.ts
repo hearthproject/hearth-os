@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { hearthTempDir } from "@hearth/agent-runtime";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import type { EffectRecord } from "@hearth/core";
@@ -301,7 +301,7 @@ async function publishPullRequest(effect: EffectRecord, run: CommandRunner): Pro
   const existing = await findOpenPullRequest(repo, branch, run);
   if (existing) return { ...existing, headSha: expectedCommit, idempotent: true };
 
-  const bodyPath = join(tmpdir(), `.hearth-pr-body-${effect.id}.md`);
+  const bodyPath = join(hearthTempDir(), `.hearth-pr-body-${effect.id}.md`);
   try {
     writeFileSync(bodyPath, `${body}\n`, "utf8");
     const created = await run("gh", ["pr", "create", "--repo", repo, "--base", base, "--head", branch, "--title", title, "--body-file", bodyPath], { cwd: repoPath });
@@ -337,7 +337,7 @@ async function postPullRequestComment(effect: EffectRecord, run: CommandRunner):
   const existing = details.comments?.find((comment) => comment.body?.includes(marker));
   if (existing) return { url: details.url, pull, commentUrl: existing.url ?? null, idempotent: true };
 
-  const bodyPath = join(tmpdir(), `.hearth-pr-comment-${effect.id}.md`);
+  const bodyPath = join(hearthTempDir(), `.hearth-pr-comment-${effect.id}.md`);
   try {
     writeFileSync(bodyPath, markedBody, "utf8");
     await run("gh", ["pr", "comment", String(pull), "--repo", repo, "--body-file", bodyPath]);
