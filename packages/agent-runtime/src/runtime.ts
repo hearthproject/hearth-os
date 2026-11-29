@@ -1710,7 +1710,7 @@ function operationResources(call: AgentToolCall, result: AgentToolResult): Opera
 }
 
 const READ_ONLY_TOOL_NAMES = new Set([
-  "read_file", "list_files", "search_text", "glob", "grep", "read_document", "fetch_url", "capture_screen", "stat_file", "read_tool_output"
+  "read_file", "list_files", "search_text", "glob", "grep", "read_document", "render_pdf_page", "fetch_url", "capture_screen", "stat_file", "read_tool_output"
 ]);
 
 const LOCAL_WRITE_TOOL_NAMES = new Set([
@@ -1729,6 +1729,7 @@ const TOOL_TIMEOUT_DEFAULTS: Record<string, number> = {
   capture_screen: 60_000,
   read_file: 30_000,
   read_document: 60_000,
+  render_pdf_page: 60_000,
   read_tool_output: 30_000,
   list_files: 30_000,
   search_text: 30_000,

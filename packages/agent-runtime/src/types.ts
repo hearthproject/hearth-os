@@ -149,6 +149,10 @@ export interface AgentToolMetadata {
   browserTabs?: Array<{ id: string; url: string }>;
   browserTabId?: string;
   browserScreenshot?: string;
+  pdfPage?: number;
+  pdfPageCount?: number;
+  imageWidth?: number;
+  imageHeight?: number;
   browserDownload?: string;
   browserEvidence?: Record<string, string | null>;
   browserTakeover?: boolean;

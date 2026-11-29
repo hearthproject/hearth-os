@@ -16,6 +16,7 @@ export interface AgentProfile {
 const READ_TOOLS = [
   "read_file",
   "read_document",
+  "render_pdf_page",
   "list_files",
   "search_text",
   "glob",

@@ -28,7 +28,7 @@ export const TASK_PROFILES: Record<TaskProfileId, TaskProfile> = {
     maxGoalRounds: 256,
     workflow: true,
     directTools: [
-      "read_file", "read_document", "list_files", "search_text", "glob", "grep",
+      "read_file", "read_document", "render_pdf_page", "list_files", "search_text", "glob", "grep",
       "write_file", "edit_file", "apply_patch", "shell", "shell_output", "shell_wait", "shell_kill",
       "todo_write", "todo_read", "submit_plan", "run_tests", "diagnostics", "finish_task", "ask_user"
     ],
@@ -44,7 +44,7 @@ export const TASK_PROFILES: Record<TaskProfileId, TaskProfile> = {
     maxGoalRounds: 256,
     workflow: true,
     directTools: [
-      "read_file", "read_desktop_file", "read_document", "list_files", "search_text",
+      "read_file", "read_desktop_file", "read_document", "render_pdf_page", "list_files", "search_text",
       "glob", "grep", "write_file", "write_document", "fetch_url", "todo_write", "todo_read", "submit_plan", "ask_user", "finish_task"
     ],
     deferRemaining: true,
@@ -62,7 +62,7 @@ export const TASK_PROFILES: Record<TaskProfileId, TaskProfile> = {
     maxGoalRounds: 256,
     workflow: true,
     directTools: [
-      "read_file", "read_desktop_file", "read_document", "list_files", "search_text",
+      "read_file", "read_desktop_file", "read_document", "render_pdf_page", "list_files", "search_text",
       "glob", "grep", "write_file", "write_document", "write_spreadsheet", "shell",
       "capture_screen", "todo_write", "todo_read", "submit_plan", "ask_user", "finish_task"
     ],
@@ -81,7 +81,7 @@ export const TASK_PROFILES: Record<TaskProfileId, TaskProfile> = {
     maxGoalRounds: 256,
     workflow: false,
     directTools: [
-      "read_file", "read_desktop_file", "read_document", "list_files", "search_text",
+      "read_file", "read_desktop_file", "read_document", "render_pdf_page", "list_files", "search_text",
       "glob", "grep", "shell", "shell_output", "shell_wait", "capture_screen", "fetch_url", "todo_write", "todo_read", "submit_plan",
       "ask_user", "finish_task"
     ],
@@ -100,7 +100,7 @@ export const TASK_PROFILES: Record<TaskProfileId, TaskProfile> = {
     maxGoalRounds: 256,
     workflow: false,
     directTools: [
-      "read_file", "read_desktop_file", "read_document", "list_files", "search_text",
+      "read_file", "read_desktop_file", "read_document", "render_pdf_page", "list_files", "search_text",
       "glob", "grep", "write_file", "write_document", "write_spreadsheet", "edit_file",
       "shell", "fetch_url", "todo_write", "todo_read", "submit_plan", "ask_user", "finish_task"
     ],

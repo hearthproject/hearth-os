@@ -427,3 +427,49 @@ export async function extractMarkdown(html: string, baseUrl: string): Promise<{ 
   const markdown = turndown.turndown(body).replace(/\n{3,}/g, "\n\n").replace(/[ \t]+\n/g, "\n").trim();
   return { title: title || "未命名网页", markdown };
 }
+
+export interface PdfPageImage {
+  buffer: Buffer;
+  width: number;
+  height: number;
+  pageNumber: number;
+  pageCount: number;
+}
+
+/**
+ * Render one PDF page to PNG. Scanned PDFs have no text layer, so this is the
+ * only way a vision model can actually read them. The width is capped to keep
+ * a single page around the same token budget as a normal screenshot.
+ */
+export async function renderPdfPage(bytes: Uint8Array, requestedPage = 1, maxWidth = 1_440): Promise<PdfPageImage> {
+  const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+  const canvas = await import("@napi-rs/canvas");
+  const assets = process.env.HEARTH_PDF_ASSETS;
+  const cMapUrl = pdfAssetUrl(assets, "cmaps");
+  const standardFontDataUrl = pdfAssetUrl(assets, "standard_fonts");
+  const wasmUrl = pdfAssetUrl(assets, "wasm");
+  const loading = pdfjs.getDocument({
+    data: new Uint8Array(bytes),
+    disableFontFace: true,
+    useWorkerFetch: false,
+    ...(cMapUrl ? { cMapUrl } : {}),
+    ...(standardFontDataUrl ? { standardFontDataUrl } : {}),
+    ...(wasmUrl ? { wasmUrl } : {})
+  });
+  const document = await loading.promise;
+  try {
+    if (document.numPages < 1) throw new Error("PDF 没有页面");
+    const pageNumber = Math.min(document.numPages, Math.max(1, Math.floor(requestedPage)));
+    const page = await document.getPage(pageNumber);
+    const base = page.getViewport({ scale: 1 });
+    const scale = Math.min(2, Math.max(0.5, maxWidth / base.width));
+    const viewport = page.getViewport({ scale });
+    const target = canvas.createCanvas(Math.ceil(viewport.width), Math.ceil(viewport.height));
+    const context = target.getContext("2d");
+    await page.render({ canvasContext: context as never, viewport, canvas: target as never }).promise;
+    const buffer = Buffer.from(await target.encode("png"));
+    return { buffer, width: target.width, height: target.height, pageNumber, pageCount: document.numPages };
+  } finally {
+    await loading.destroy();
+  }
+}

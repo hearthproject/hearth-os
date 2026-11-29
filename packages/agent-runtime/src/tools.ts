@@ -8,7 +8,7 @@ import { RE2JS } from "re2js";
 import type { TaskNetworkMode, TaskPermissions } from "@hearth/core";
 import type { DocumentBlockInput, SpreadsheetSheetInput } from "./documents.ts";
 import type { AgentTool, AgentToolContext, AgentToolResult } from "./types.ts";
-import { imagePartFromFile } from "./image-parts.ts";
+import { imagePartFromBuffer, imagePartFromFile } from "./image-parts.ts";
 import { fetchWebSnapshot } from "./web-fetch.ts";
 import { applyEdit, findEditMatch, normalizeFile, restoreFile } from "./harness/edit-match.ts";
 import { omissionPlaceholderError } from "./harness/omission.ts";
@@ -39,7 +39,7 @@ const SKIP_DIRS = new Set([".git", "node_modules", "dist", "build", "coverage", 
 
 //模型能使用的工具和实现
 export function createBuiltinTools(): AgentTool[] {
-  const tools = [readFileTool, readDesktopFileTool, readToolOutputTool, readDocumentTool, listFilesTool, searchTextTool, globTool, grepTool, writeFileTool, writeSpreadsheetTool, writeDocumentTool, editFileTool, applyPatchTool, shellTool, shellInputTool, shellResizeTool, shellOutputTool, shellWaitTool, shellKillTool, todoWriteTool, todoReadTool, runTestsTool, diagnosticsTool, submitPlanTool, rewindTool, rewindTurnTool, captureScreenTool, fetchUrlTool, askUserTool, finishTaskTool, ...createMemoryTools(), ...createGoalTools()];
+  const tools = [readFileTool, readDesktopFileTool, readToolOutputTool, readDocumentTool, renderPdfPageTool, listFilesTool, searchTextTool, globTool, grepTool, writeFileTool, writeSpreadsheetTool, writeDocumentTool, editFileTool, applyPatchTool, shellTool, shellInputTool, shellResizeTool, shellOutputTool, shellWaitTool, shellKillTool, todoWriteTool, todoReadTool, runTestsTool, diagnosticsTool, submitPlanTool, rewindTool, rewindTurnTool, captureScreenTool, fetchUrlTool, askUserTool, finishTaskTool, ...createMemoryTools(), ...createGoalTools()];
   return [...tools, createWorkflowTool(tools)];
 }
 
@@ -152,6 +152,7 @@ export function defaultTaskPermissions(options: {
     "read_file",
     "read_desktop_file",
     "read_document",
+    "render_pdf_page",
     "list_files",
     "search_text",
     "glob",
@@ -395,6 +396,45 @@ const readDocumentTool: AgentTool = {
       : extracted.markdown;
     const gaps = extracted.coverage.gaps.length > 0 ? `\n覆盖缺口：${extracted.coverage.gaps.join("；")}` : "";
     return { content: `文档：${extracted.title ?? basename(target)}${gaps}\n\n${markdown}` };
+  }
+};
+
+const renderPdfPageTool: AgentTool = {
+  definition: {
+    name: "render_pdf_page",
+    description: "把 PDF 的某一页渲染成 PNG 图片，适合扫描件、表格和图表。返回图片和页码信息。",
+    executionMode: "parallel",
+    parameters: {
+      type: "object",
+      properties: {
+        path: { type: "string", description: "PDF 文件路径，相对于工作区根目录" },
+        page: { type: "number", description: "页码，从 1 开始，默认 1" },
+        maxWidth: { type: "number", description: "渲染最大宽度，默认 1440，最大 2048" }
+      },
+      required: ["path"],
+      additionalProperties: false
+    }
+  },
+  async execute(input, context) {
+    const args = objectArgs(input);
+    const path = stringArg(args, "path");
+    const target = resolveSafe(path, context.workspaceRoot, context.permissions.readRoots, context.permissions.fullAccess ?? false);
+    assertReadable(target, context.permissions.readRoots, context.permissions.fullAccess ?? false);
+    if (!existsSync(target)) throw new Error(`文件不存在：${path}`);
+    if (extname(target).toLowerCase() !== ".pdf") throw new Error(`不是 PDF 文件：${path}`);
+    const stat = lstatSync(target);
+    if (!stat.isFile()) throw new Error(`不是普通文件：${path}`);
+    if (stat.size > MAX_DOCUMENT_BYTES) throw new Error(`PDF 过大，最大支持 ${MAX_DOCUMENT_BYTES / 1024 / 1024}MB：${path}`);
+    const page = Math.max(1, intArg(args, "page", 1));
+    const maxWidth = Math.min(2_048, Math.max(480, intArg(args, "maxWidth", 1_440)));
+    const { renderPdfPage } = await import("./documents.ts");
+    const rendered = await renderPdfPage(readFileSync(target), page, maxWidth);
+    const part = imagePartFromBuffer(rendered.buffer, "image/png", `PDF 第 ${rendered.pageNumber} 页`);
+    return {
+      content: `PDF 第 ${rendered.pageNumber}/${rendered.pageCount} 页已渲染：${rendered.width}×${rendered.height}px`,
+      parts: [part],
+      metadata: { pdfPage: rendered.pageNumber, pdfPageCount: rendered.pageCount, imageWidth: rendered.width, imageHeight: rendered.height }
+    };
   }
 };
 

@@ -102,3 +102,17 @@ export function imagePartFromFile(path: string, alt?: string): AgentContentPart 
     tokens: metadata.tokens
   };
 }
+
+/** Build a model-visible image part for in-memory bytes, such as a rendered PDF page. */
+export function imagePartFromBuffer(buffer: Buffer, mediaType: string, alt?: string): AgentContentPart {
+  const { width, height } = imageDimensions(buffer, mediaType);
+  return {
+    type: "image",
+    mediaType,
+    data: buffer.toString("base64"),
+    ...(alt ? { alt } : {}),
+    ...(width ? { width } : {}),
+    ...(height ? { height } : {}),
+    tokens: estimateImageTokens(width, height)
+  };
+}

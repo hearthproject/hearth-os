@@ -5,6 +5,7 @@ const READ_ONLY_TOOLS = new Set([
   "read_file",
   "read_desktop_file",
   "read_document",
+  "render_pdf_page",
   "read_tool_output",
   "list_files",
   "search_text",
