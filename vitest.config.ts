@@ -20,7 +20,13 @@ export default defineConfig({
         "**/*.d.ts",
         "apps/desktop-tauri/**",
         "**/node_modules/**"
-      ]
+      ],
+      thresholds: {
+        statements: 64,
+        branches: 67,
+        functions: 75,
+        lines: 64
+      }
     }
   }
 });
