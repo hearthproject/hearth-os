@@ -64,6 +64,9 @@ jobs:
         timeout-minutes: 12
         run: npm run coverage 2>&1 | tee test.log
 
+      - name: Merge integration tests
+        run: npm run test:merge 2>&1 | tee merge-test.log
+
       - name: Web component tests
         run: npm run test:web 2>&1 | tee test-web.log
 
@@ -126,6 +129,11 @@ jobs:
 
       - name: Typecheck
         run: npm run typecheck
+
+      - name: Merge integration tests
+        run: |
+          npm run test:merge 2>&1 | Tee-Object -FilePath merge-test.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Cargo check (updater feature)
         run: cargo check --manifest-path apps/desktop-tauri/src-tauri/Cargo.toml --features updater

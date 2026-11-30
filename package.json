@@ -17,6 +17,7 @@
     "test:web": "vitest run --config vitest.web.config.ts",
     "test:sandbox": "vitest run --config vitest.sandbox.config.ts",
     "pretest:sandbox": "npm run build -w @hearth/agent-runtime",
+    "test:merge": "vitest run --config vitest.merge.config.ts",
     "test:watch": "vitest",
     "coverage": "vitest run --coverage",
     "lint": "biome lint .",

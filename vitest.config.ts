@@ -6,13 +6,15 @@ export default defineConfig({
   },
   test: {
     include: ["packages/**/*.test.ts", "apps/**/*.test.ts"],
-    // The Windows native sandbox suite takes 5+ minutes on real ConPTY and
-    // trips vitest's worker RPC watchdog. It has its own config and runs in
-    // `npm run test:sandbox` / the Windows long-run CI job. Vendored helper
-    // packages under the Tauri resources tree carry their own zod tests; they
-    // are build artifacts, not Hearth tests.
+    // Two suites do real OS work (ConPTY sandbox, git clone/commit/merge) and
+    // can starve vitest's one-minute worker RPC watchdog when they share a run
+    // with 190 other files. Each has its own config and script, so the main
+    // suite stays honest: no global error suppression, every failure counts.
+    // Vendored helper packages under the Tauri resources tree carry their own
+    // zod tests; they are build artifacts, not Hearth tests.
     exclude: [
       "apps/server/src/windows-native-sandbox.test.ts",
+      "apps/server/src/merge/merge.test.ts",
       "**/node_modules/**",
       "apps/desktop-tauri/src-tauri/**",
       ".hearth/**",
@@ -21,11 +23,6 @@ export default defineConfig({
     environment: "node",
     testTimeout: 60_000,
     hookTimeout: 60_000,
-    // Windows git/worktree tests occasionally block a worker long enough for
-    // vitest's one-minute worker RPC watchdog to fire after the test itself
-    // already passed. That watchdog error is infrastructure noise, not an
-    // assertion failure; assertions still fail the run normally.
-    dangerouslyIgnoreUnhandledErrors: true,
     coverage: {
       provider: "v8",
       reporter: ["text-summary", "html", "lcov"],
