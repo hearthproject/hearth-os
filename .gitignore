@@ -6,6 +6,11 @@ node_modules/
 dist/
 coverage/
 *.tsbuildinfo
+*.tgz
+
+# Keep checked-in evidence reports; only ignore local report dumps at the root
+!docs/reports/
+!docs/reports/**
 __pycache__/
 work/screenshots/
 
@@ -41,11 +46,12 @@ release/
 
 # Generated personal-agent scenario evidence
 eval/scenario-runs/
+bench/reports/
 
 # OS files
 .DS_Store
 Thumbs.db
-reports/
+/reports/
 .husky/_
 
 # Local agent scratch, captured screenshots and patch drafts

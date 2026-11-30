@@ -1,0 +1,214 @@
+# Hearth：可恢复 Agent 运行时的设计与证据
+
+版本：0.9.0 预发布线  
+日期：2026-11-30  
+范围：`hearth-os` + `hearth-eval`  
+状态：机制已实现并有真实本地运行记录；真实模型跑分、外部 pilot 与人工校准未执行，本文不补数字。
+
+## 摘要
+
+Hearth 不是一个聊天应用，而是一个以任务为中心的执行控制面。它把一次 Agent 任务拆成可持久化的目标、租约、操作账本、检查点、产物和外部回执，并用同一套证据回答三个问题：
+
+1. 失败后能不能接着做，而不是重放副作用？
+2. 长程任务在 30–60 步后还稳不稳？
+3. 评测数字能不能复核，还是只是一次性 demo？
+
+本文给出系统设计、已经跑过的证据、明确的负结果和未完成项。核心结论是：**崩溃安全与证据链已经在单元/集成层闭环；机制收益（账本、延迟工具、压缩）与外部可比性尚未用真实模型测量，因此不作因果声明。**
+
+## 1. 问题
+
+多数 Agent 项目在 demo 阶段能完成一次任务，但在材料审阅和技术面会遇到四个追问：
+
+- 模型调用超时或进程被杀后，下一次启动会不会把同一笔写操作再做一遍？
+- 30 步以后，上下文、工具目录和错误恢复还受控吗？
+- 评测的失败样本能不能回看现场，还是只剩一个分数？
+- judge 和人类一致吗，还是作者自己评自己？
+
+Hearth 的设计把这些问题变成运行时原语，而不是事后补日志。
+
+## 2. 系统
+
+### 2.1 分层
+
+```
+Web 控制面（React/Vite）
+  ↓ REST + SSE
+Fastify API + HostKernel（宿主租约、阶段化恢复）
+  ↓
+Scheduler（状态机、租约、重试、预算）
+  ↓
+Agent Runtime（工具循环、上下文、压缩、checkpoint）
+  ↓
+操作账本（prepare → dispatch → settle）
+  ↓
+Sandbox Provider（Windows AppContainer / Docker）
+```
+
+单一事件日志（SQLite `events`）是界面状态的写权威；检查点是物化视图，损坏时按 `event_seq` 回放重建。评测仓库只通过版本化 HTTP 读 OS 证据，不直接碰 OS SQLite。
+
+### 2.2 操作账本
+
+每个有副作用的工具调用经过三段：
+
+- `prepare`：记录工具、参数摘要、目标资源。
+- `dispatch`：标记“已意图发出”，写入 T1。
+- `settle`：写入结果、回执或 `unknown`，写入 T2。
+
+崩溃窗口决定恢复语义：
+
+| 崩溃点 | 恢复行为 |
+|---|---|
+| prepare 前 | 未触碰工具，可安全重试 |
+| dispatch 前 | T1 未提交，可安全重试 |
+| T1 后、副作用前 | 标 `unknown`，拒绝自动重放 |
+| 副作用后、T2 前 | 标 `unknown`，要求对账 |
+| settle 后、进程重启 | 结果已持久，拒绝重放 |
+| 超时/取消 | 记录 `unknown`，不假设未发生 |
+
+`runtime-operations.test.ts` 覆盖 11 个场景，其中 8 个是崩溃/恢复点；每个都断言“不重复副作用”，而不是只断言异常类型。
+
+### 2.3 长程题族
+
+`eval/catalog/v2/cases/LONG-*` 新增 10 道题，覆盖代码迁移、文档、研究、运维和跨应用。共同约束：
+
+- `maxSteps >= 30`，`maxToolCalls >= 30`，`timeoutMs` 600–900s。
+- `requireNoErrors: false`：允许第一次失败，考恢复而不是考一次成功。
+- 3 道恢复题：`LONG-CODE-03`（checkpoint/批量/--dry-run）、`LONG-OPS-01`（40 行日志根因）、`LONG-OPS-02`（30 资产批量改名）。
+- command grader 通过 `spawnSync` 在 workspace 内执行 `verify.mjs`，支持退出码、stdout、stderr 断言；catalog 测试对 10 道题的 golden 全部执行。
+
+### 2.4 证据留存
+
+每次 run 在 artifact outputDir 写：
+
+| 文件 | 内容 |
+|---|---|
+| `manifest.json` | case/run/task、时间分段、usage、cost、outcome、artifact sha256 |
+| `trace.json` | 事件序列（工具、错误、状态） |
+| `graders.json` | deterministic/judge 逐项结果与理由 |
+| `stdout.log` / `stderr.log` | 运行输出 |
+
+保留策略默认 200 个 run，实验终态时清理最旧的非当前实验目录。写入失败不致命，记 `run.evidence-error`，避免评测因为磁盘问题整体失败。
+
+## 3. 方法
+
+### 3.1 口径
+
+三个通过率口径已统一为：
+
+- `passRateResolved = passed / (passed + failed + error)`
+- `passRateAll = passed / total`
+- `unresolvedCount = total - resolved`
+
+`blocked`、`needs_review`、`cancelled` 不计入 resolved 分母，单独报告。单测固定 3 passed / 2 failed / 5 blocked → 60%，而不是 30%。
+
+### 3.2 统计
+
+- Wilson 95% 区间用于单变体成功率。
+- paired bootstrap（2000 次重采样、seed=42、95% percentile）用于同题同重复的变体差值。
+- 只对两侧都 resolved 的配对做 bootstrap；缺失配对不插值。
+
+### 3.3 成本
+
+`usage_json` 增加 `cachedInputTokens`、`cacheWriteInputTokens`、`reasoningTokens`；`config/pricing.json` 保存 DeepSeek 官方峰值单价快照（2026-11-30）。`getCost(taskId)` 调 OS `/api/cost/tasks/:taskId`，汇总 `usd` 与 `pricingSnapshotId`；无定价 entry 返回 `usd=null`，不把 0 当免费。
+
+## 4. RQ 与结果
+
+### RQ1：操作账本能否把崩溃后的重复副作用降到 0？
+
+**已测：** 11 个运行时操作场景，8 个崩溃点，全部通过；生产账本 145 条操作中 140 settled、5 unknown，unknown 不被自动重放。
+
+**未测：** 真实模型长程任务下的重复副作用率、P95 开销。没有 120 次消融，因此不能回答“账本把 X% 降到 0”。
+
+**结论：** 机制在确定性故障注入下成立；生产数据只有 5 个 unknown，样本不足以给概率。
+
+### RQ2：延迟工具目录能否降 token/轮而不降成功率？
+
+**未测。** `tools-deferred` 变体与 `long-horizon` 变体已注册，`variantById` 可解析；120 次消融计划已生成，但 0 次执行（无模型 key）。不报告 token 降幅。
+
+### RQ3：上下文压缩是否省 token，是否引入协议错误？
+
+**已测的负结果：** 历史 OS 事件中 90 次 `runtime.compacted` end，90/90 `compacted:false`。压缩机制执行了检查，但没有真正压缩。因此不能引用“压缩省了 X%”。
+
+**未测：** 压缩后的协议错误率、`sanitizeToolPairs` 的收益。需要 >20k token 的 LONG 题真实运行。
+
+### RQ4：judge 与人类一致吗？
+
+**现状：** judge 评分 258 条，118 通过；`human_reviews` 0 条。规则检查器在 200 条作者语料上 κ=1.0，但那是“规则 vs 作者标签”，不是“LLM judge vs 人类”。
+
+**已导出：** 50 条盲评候选 `eval/calibration/human-review-packet.jsonl`。但历史 run 产物已被 retention 清理，`artifactAvailability` 0/50 present；这批样本不可用于 κ。`docs/reports/human-review.md` 明确写 0 决策、κ 未计算。
+
+**结论：** 不能声称 judge 已校准。需要真实跑分后重新导出 ≥30 条有产物的样本，由作者 + 1 位独立评审双盲完成。
+
+## 5. 结果汇总
+
+| 项目 | 数值 | 证据等级 |
+|---|---:|---|
+| 操作账本 settled / unknown | 140 / 5 | 真实生产记录 |
+| 崩溃点覆盖 | 8 | 单元/集成测试 |
+| 重复副作用 | 0（测试断言） | 确定性故障注入 |
+| 评测题 | 63（10 长程） | catalog 校验 |
+| 消融计划 | 120 runs | 计划文件，未执行 |
+| 消融执行 | 0 | 无 key |
+| judge 评分 | 258（118 pass） | 历史 DB |
+| 人工复核 | 0 | DB |
+| Docker 真实容器 | 2/2 | 真实 `docker run` |
+| Harbor pilot | 未执行 | 无 key / 数据集 |
+
+## 6. 负结果
+
+1. **压缩 90/90 no-op。** 机制存在，但没有真实压缩；任何“省 token”表述在此快照上都不成立。
+2. **judge 不稳定。** 258 条 judge 中 28 条整批 0 通过；历史 `judge-unavailable` 51 次、`judge-retry` 88 次（复核原因分布）。这不是模型能力，是评测基础设施噪音。
+3. **产物全丢。** 327/327 历史 `output_dir` 不存在。保留策略从新 run 才开始生效；旧数据不能做 failure taxonomy。
+4. **Docker 首次真跑失败。** 宿主 `PATH` 泄漏进容器导致 entrypoint 127；合同测试发现不了，真实容器才发现。修复后 2/2。
+
+## 7. 限制
+
+- 没有模型 key，所有真实模型数字缺失；本文不把 fixture、fake model 或单元测试当成能力分数。
+- 长程题只验证了 case 结构和 command grader 的 golden；没有 30–60 步真实轨迹。
+- 人评样本无产物，κ 不可计算；独立评审人未指定。
+- Docker 只在 Windows Docker Desktop 的 linux/amd64 上验证；云主机内核不允许嵌套容器（`unshare: operation not permitted`），未在云主机复现。
+- Harbor adapter 只有合同测试；没有 Harbor 数据集、没有真实 Terminal-Bench 运行。
+- 历史 v1 30 题是单次、自建、小样本，不引用为通过率。
+
+## 8. 复现
+
+```bash
+# OS 门禁
+cd hearth-os
+npm run version:check
+npm run docs:constants:check
+npm run lint:filesize
+npm run knip
+npm run typecheck
+npm test
+npm run test:sandbox   # Windows ConPTY 单独跑
+
+# Docker 真容器
+docker pull node:22-bookworm-slim
+HEARTH_TEST_DOCKER=1 npx vitest run apps/server/src/sandbox/docker-integration.test.ts
+
+# eval 门禁
+cd ../hearth-eval
+npm run typecheck
+npm run knip
+npm test
+npm run ablation:plan
+npm run ablation:report
+npm run eval:human:status
+```
+
+`npm test` 的主套不包含 ConPTY 与 vendored Tauri 依赖；`test:sandbox` 单独串行跑。测试通过不等于真实验收完成。
+
+## 9. 威胁与效度
+
+- **内部效度：** 崩溃注入是确定性 hook，不是真实 kill -9；它能证明账本状态机，但不能证明真实进程被杀时的时序。
+- **外部效度：** 63 道题是自建题，不能替代 Terminal-Bench/SWE-bench；pilot 必须标 subset。
+- **统计效度：** 没有 120 次执行，paired bootstrap 只有实现与单测，没有真实配对样本。
+- **结论效度：** 所有“未执行”都留在表里；不用 0 代替缺失，不用旧数据倒推新成本。
+
+## 10. 下一步
+
+1. 配 key，跑 10 道 LONG × 3 次 × 4 变体；先 `ablation:create`，再 `ablation:report`。
+2. 跑 Harbor pilot 10 题 + 参考基线 5 题；`results.md` 只填有实验 ID 的六个数。
+3. 真实 run 产出产物后重新 `eval:human:export`，完成 ≥30 条双盲人评，写 κ 与 false pass。
+4. 在云主机或 CI Linux runner 上复现 Docker 验收；当前云主机内核禁止 `unshare`，需要换 runner 或 privileged 环境。
