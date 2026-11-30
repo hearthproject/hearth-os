@@ -53,6 +53,7 @@ import type { HostKernel } from "./host-kernel.ts";
 import { GitViewError, TaskGitService } from "./task-git.ts";
 import { TaskLeaseService } from "./leases.ts";
 import { attachVerification, readTaskTurns, rewindTaskTurn, TaskRewindError } from "./task-history.ts";
+import { HearthTempDirError } from "@hearth/agent-runtime";
 import { SandboxError, SandboxService } from "./sandbox.ts";
 import { SecurityError, SecurityService } from "./security.ts";
 import { ContextService } from "./context.ts";
@@ -138,6 +139,10 @@ export interface BuildServerOptions {
 export async function buildServer(options: BuildServerOptions = {}) {
   const ownsStore = !options.store;
   const store = options.store ?? new HearthStore(DB_PATH);
+  const persistedTempDir = store.getSetting("runtime.tempDir")?.trim();
+  if (persistedTempDir && !process.env.HEARTH_TEMP_DIR?.trim()) {
+    process.env.HEARTH_TEMP_DIR = persistedTempDir;
+  }
   const backgroundTasks = installBackgroundTaskRegistry(store);
   backgroundTasks.recoverLost();
   const serverStartedAt = new Date().toISOString();
@@ -696,6 +701,14 @@ export async function buildServer(options: BuildServerOptions = {}) {
   });
 
   app.setErrorHandler((error, request, reply) => {
+    if (error instanceof HearthTempDirError) {
+      request.log.error({ err: error, tempDir: error.tempDir }, "hearth temp dir unavailable");
+      return reply.code(503).send({
+        error: "HEARTH_TEMP_DIR_UNAVAILABLE",
+        message: error.message,
+        tempDir: error.tempDir
+      });
+    }
     request.log.error(error);
     reply.code(500).send({ error: "INTERNAL_ERROR", message: "Hearth 处理请求时遇到问题" });
   });

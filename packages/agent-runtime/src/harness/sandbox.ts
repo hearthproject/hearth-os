@@ -173,10 +173,27 @@ function safeSessionSegment(sessionId: string): string {
   return sessionId.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 80) || "session";
 }
 
+export class HearthTempDirError extends Error {
+  readonly code = "HEARTH_TEMP_DIR_UNAVAILABLE";
+  readonly tempDir: string;
+
+  constructor(tempDir: string, cause: unknown) {
+    const reason = cause instanceof Error ? cause.message : String(cause);
+    super(`临时目录不可用：${tempDir}。${reason}`);
+    this.name = "HearthTempDirError";
+    this.tempDir = tempDir;
+    this.cause = cause;
+  }
+}
+
 export function hearthTempDir(): string {
   const override = process.env.HEARTH_TEMP_DIR?.trim();
   const dir = override ? resolve(override) : tmpdir();
-  mkdirSync(dir, { recursive: true });
+  try {
+    mkdirSync(dir, { recursive: true });
+  } catch (cause) {
+    throw new HearthTempDirError(dir, cause);
+  }
   return dir;
 }
 
@@ -187,7 +204,11 @@ export function sandboxTempBase(): string {
     : process.platform === "win32" && process.env.LOCALAPPDATA
       ? join(process.env.LOCALAPPDATA, "Temp")
       : tmpdir();
-  mkdirSync(dir, { recursive: true });
+  try {
+    mkdirSync(dir, { recursive: true });
+  } catch (cause) {
+    throw new HearthTempDirError(dir, cause);
+  }
   return dir;
 }
 

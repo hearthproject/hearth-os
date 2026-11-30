@@ -63,6 +63,19 @@ function StorageSection() {
   const storageQuery = useQuery({ queryKey: ["settingsStorage"], queryFn: api.settingsStorage });
   const storage = storageQuery.data;
   const [copyState, setCopyState] = useState<"idle" | "ok" | "error">("idle");
+  const [tempDirInput, setTempDirInput] = useState("");
+  const [tempDirEditing, setTempDirEditing] = useState(false);
+  const [tempDirNotice, setTempDirNotice] = useState<Notice>(null);
+  const queryClient = useQueryClient();
+  const saveTempDir = useMutation({
+    mutationFn: (path: string | null) => api.updateTempDir(path),
+    onSuccess: () => {
+      setTempDirNotice({ tone: "ok", text: "临时目录设置已更新。" });
+      setTempDirEditing(false);
+      void queryClient.invalidateQueries({ queryKey: ["settingsStorage"] });
+    },
+    onError: (error) => setTempDirNotice({ tone: "error", text: error instanceof Error ? error.message : "更新临时目录失败" })
+  });
 
   async function copyDataDir() {
     if (!storage) return;
@@ -94,6 +107,32 @@ function StorageSection() {
           <div className="data-path">
             <FolderTree size={14} />
             <code>{storage.dataDir}</code>
+          </div>
+
+          <div className="data-advanced-block" style={{ marginTop: 12 }}>
+            <h4>临时目录</h4>
+            <p className="data-note">
+              运行时临时文件目录。当前生效：<code>{storage.tempDir?.effective ?? "系统默认"}</code>
+              {storage.tempDir?.source ? `（来源：${storage.tempDir.source}）` : ""}
+            </p>
+            {storage.tempDir?.unavailable && <p className="form-error" role="alert">{storage.tempDir.unavailable.message}</p>}
+            {tempDirNotice && <p className={tempDirNotice.tone === "error" ? "form-error" : "data-note"}>{tempDirNotice.text}</p>}
+            {tempDirEditing ? (
+              <div className="project-path-row" style={{ marginTop: 8 }}>
+                <input value={tempDirInput} onChange={(e) => setTempDirInput(e.target.value)} placeholder="D:\hearth-tmp（留空恢复默认）" spellCheck={false} />
+                <button type="button" className="primary-button compact" disabled={saveTempDir.isPending} onClick={() => void saveTempDir.mutateAsync(tempDirInput.trim() || null)}>
+                  {saveTempDir.isPending ? "保存中…" : "保存"}
+                </button>
+                <button type="button" className="ghost-button compact" disabled={saveTempDir.isPending} onClick={() => { setTempDirEditing(false); setTempDirNotice(null); }}>取消</button>
+              </div>
+            ) : (
+              <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+                <button type="button" className="ghost-button compact" onClick={() => { setTempDirInput(storage.tempDir?.configured ?? ""); setTempDirEditing(true); setTempDirNotice(null); }}>修改临时目录</button>
+                {storage.tempDir?.configured && (
+                  <button type="button" className="ghost-button compact" disabled={saveTempDir.isPending} onClick={() => void saveTempDir.mutateAsync(null)}>恢复默认</button>
+                )}
+              </div>
+            )}
           </div>
 
           <details className="data-disclosure">

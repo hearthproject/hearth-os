@@ -53,6 +53,7 @@ import type { HostKernel } from "../host-kernel.ts";
 import { GitViewError, TaskGitService } from "../task-git.ts";
 import { TaskLeaseService } from "../leases.ts";
 import { attachVerification, readTaskTurns, rewindTaskTurn, TaskRewindError } from "../task-history.ts";
+import { HearthTempDirError, hearthTempDir } from "@hearth/agent-runtime";
 import { SandboxError, SandboxService } from "../sandbox.ts";
 import { SecurityError, SecurityService } from "../security.ts";
 import { ContextService } from "../context.ts";
@@ -527,9 +528,34 @@ export async function registerRoutesA(app: FastifyInstance, ctx: RouteContext): 
     }
   });
 
+  const TEMP_DIR_SETTING_KEY = "runtime.tempDir";
+  const tempDirStatus = () => {
+    const configured = store.getSetting(TEMP_DIR_SETTING_KEY) ?? process.env.HEARTH_TEMP_DIR?.trim() ?? null;
+    const envConfigured = process.env.HEARTH_TEMP_DIR?.trim() ?? null;
+    let effective = "";
+    let unavailable: { path: string; message: string } | null = null;
+    try {
+      effective = hearthTempDir();
+    } catch (error) {
+      if (error instanceof HearthTempDirError) {
+        effective = error.tempDir;
+        unavailable = { path: error.tempDir, message: error.message };
+      } else {
+        throw error;
+      }
+    }
+    return {
+      configured,
+      effective,
+      source: store.getSetting(TEMP_DIR_SETTING_KEY) ? "setting" : envConfigured ? "env" : "default",
+      unavailable
+    };
+  };
+
   app.get("/api/settings/storage", async () => ({
     dataDir: options.dataDir ?? DATA_DIR,
     schemaVersion: store.getAppMeta().schemaVersion,
+    tempDir: tempDirStatus(),
     paths: {
       database: options.dbPath ?? DB_PATH,
       executors: EXECUTOR_HOME_DIR,
@@ -547,6 +573,34 @@ export async function registerRoutesA(app: FastifyInstance, ctx: RouteContext): 
     startupMigrations: settingsMigrations,
     lastPrune: readStoragePruneReport()
   }));
+
+  app.get("/api/settings/temp-dir", async () => tempDirStatus());
+
+  app.put("/api/settings/temp-dir", async (request, reply) => {
+    const body = request.body as { path?: unknown } | null;
+    const raw = typeof body?.path === "string" ? body.path.trim() : "";
+    if (!raw) {
+      store.deleteSetting(TEMP_DIR_SETTING_KEY);
+      delete process.env.HEARTH_TEMP_DIR;
+      return tempDirStatus();
+    }
+    const resolved = resolve(raw);
+    try {
+      mkdirSync(resolved, { recursive: true });
+      writeFileSync(join(resolved, ".hearth-tempdir-write-test"), "ok");
+      rmSync(join(resolved, ".hearth-tempdir-write-test"), { force: true });
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      return reply.code(400).send({
+        error: "HEARTH_TEMP_DIR_INVALID",
+        message: `所选临时目录不可用：${reason}`,
+        tempDir: resolved
+      });
+    }
+    store.setSetting(TEMP_DIR_SETTING_KEY, resolved);
+    process.env.HEARTH_TEMP_DIR = resolved;
+    return tempDirStatus();
+  });
 
   app.post("/api/model-profiles", async (request, reply) => {
     const parsed = createModelProfileSchema.safeParse(request.body ?? {});

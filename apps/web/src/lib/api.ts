@@ -49,6 +49,7 @@ import type {
   OnboardingSnapshot,
   OnboardingVerificationView,
   SettingsStorageResponse,
+  TempDirSettings,
   ScheduleInput,
   ScheduleRecord,
   ScheduleRunRecord,
@@ -152,6 +153,10 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
   if (!response.ok) {
     const message = typeof body === "object" && body && "message" in body ? String(body.message) : `请求失败（${response.status}）`;
     const code = typeof body === "object" && body && "error" in body ? String(body.error) : null;
+    const tempDir = typeof body === "object" && body && "tempDir" in body ? String(body.tempDir) : null;
+    if (code === "HEARTH_TEMP_DIR_UNAVAILABLE" && typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("hearth:temp-dir-unavailable", { detail: { message, tempDir } }));
+    }
     throw new ApiError(message, response.status, code);
   }
   return body as T;
@@ -327,6 +332,11 @@ export const api = {
   bootstrapExecutorStream: (id: ExecutorId, handlers: ExecutorBootstrapStreamHandlers = {}) =>
     streamExecutorBootstrap(id, handlers),
   settingsStorage: () => request<SettingsStorageResponse>("/api/settings/storage"),
+  tempDirSettings: () => request<TempDirSettings>("/api/settings/temp-dir"),
+  updateTempDir: (path: string | null) => request<TempDirSettings>("/api/settings/temp-dir", {
+    method: "PUT",
+    body: JSON.stringify({ path })
+  }),
   saveModelSettings: (input: {
     providerId?: string;
     providerName?: string;

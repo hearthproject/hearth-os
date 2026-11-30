@@ -262,9 +262,17 @@ export interface ModelRegistryResponse extends ModelRegistryView {
   chatConfigured: boolean;
 }
 
+export interface TempDirSettings {
+  configured: string | null;
+  effective: string;
+  source: "setting" | "env" | "default";
+  unavailable: { path: string; message: string } | null;
+}
+
 export interface SettingsStorageResponse {
   dataDir: string;
   schemaVersion: number;
+  tempDir?: TempDirSettings;
   paths: {
     database: string;
     executors: string;

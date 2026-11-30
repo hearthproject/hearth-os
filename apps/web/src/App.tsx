@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { AppShell } from "./components/AppShell.tsx";
 import { NotificationCenter } from "./components/NotificationCenter.tsx";
+import { TempDirModal } from "./components/TempDirModal.tsx";
 import { api, subscribeToEvents } from "./lib/api.ts";
 import { pageLoaders } from "./lib/route-loaders.ts";
 import type { EventEnvelope, TaskView } from "./lib/types.ts";
@@ -22,6 +23,7 @@ export default function App() {
     <>
       <EventBridge />
       <NotificationCenter />
+      <TempDirModal />
       <FirstRunGate>
         <Routes>
           <Route path="welcome" element={<Suspended><OnboardingPage /></Suspended>} />

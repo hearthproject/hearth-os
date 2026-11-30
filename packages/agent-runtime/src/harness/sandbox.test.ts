@@ -1,13 +1,15 @@
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   buildChildEnv,
   canonicalPath,
+  hearthTempDir,
   pathWithin,
   resolveSandboxPolicy,
-  runnerFailed
+  runnerFailed,
+  sandboxTempBase
 } from "./sandbox.ts";
 
 const roots: string[] = [];
@@ -125,5 +127,36 @@ describe("sandbox policy", () => {
   it("classifies runner failure separately from command failure", () => {
     expect(runnerFailed("windows-acl-run: SetNamedSecurityInfoW failed", 127, [{ allowedExitCodes: [127], fatalSignatures: ["windows-acl-run: "] }])).toBe(true);
     expect(runnerFailed("Access is denied.", 1, [{ allowedExitCodes: [127], fatalSignatures: ["windows-acl-run: "] }])).toBe(false);
+  });
+});
+
+describe("hearth temp dir override", () => {
+  const original = process.env.HEARTH_TEMP_DIR;
+
+  afterEach(() => {
+    if (original === undefined) delete process.env.HEARTH_TEMP_DIR;
+    else process.env.HEARTH_TEMP_DIR = original;
+  });
+
+  it("hearthTempDir() uses HEARTH_TEMP_DIR and creates it", () => {
+    const base = workspace();
+    const dir = join(base, "custom-temp", "nested");
+    process.env.HEARTH_TEMP_DIR = dir;
+    const resolved = hearthTempDir();
+    expect(resolved).toBe(resolve(dir));
+    expect(pathWithin(base, resolved)).toBe(true);
+  });
+
+  it("sandboxTempBase() uses HEARTH_TEMP_DIR override", () => {
+    const base = workspace();
+    const dir = join(base, "sandbox-temp");
+    process.env.HEARTH_TEMP_DIR = dir;
+    expect(sandboxTempBase()).toBe(resolve(dir));
+  });
+
+  it("falls back to os.tmpdir() when HEARTH_TEMP_DIR is unset", () => {
+    delete process.env.HEARTH_TEMP_DIR;
+    const dir = hearthTempDir();
+    expect(canonicalPath(dir)).toBe(canonicalPath(tmpdir()));
   });
 });
