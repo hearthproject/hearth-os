@@ -88,7 +88,7 @@ describe("local MCP server management", () => {
     // call budget on a loaded CI runner. Keep the production timeout small in
     // the dedicated timeout test below; here the behavior under test is
     // validation, redaction and truncation.
-    const service = new McpServerService({ store, secretBox, timeoutMs: 10_000 });
+    const service = new McpServerService({ store, secretBox, timeoutMs: 20_000 });
     const server = await service.create({
       name: "Callable",
       command: process.execPath,
@@ -113,16 +113,19 @@ describe("local MCP server management", () => {
       code: "MCP_ARGUMENTS_INVALID"
     });
     expect(JSON.stringify(await service.callTool(server.id, "echo", { text: "safe" }))).not.toContain("call-secret-value");
-  }, 15_000);
+  }, 45_000);
 
   it("isolates a call timeout and a crash during tool execution", async () => {
-    const server = await service.create({ name: "Fragile", command: process.execPath, args: [mockServer] });
-    await expect(service.callTool(server.id, "slow", {})).rejects.toMatchObject({ code: "MCP_TOOL_TIMEOUT" });
-    expect(service.get(server.id).status).toBe("ready");
-    const crashServer = await service.create({ name: "Fragile Crash", command: process.execPath, args: [mockServer] });
-    await expect(service.callTool(crashServer.id, "crash", {})).rejects.toMatchObject({ code: "MCP_TOOL_CALL_FAILED" });
-    expect(service.get(crashServer.id).status).toBe("ready");
-  }, 30_000);
+    const slowService = new McpServerService({ store, secretBox, timeoutMs: 2_000 });
+    const slowServer = await slowService.create({ name: "Slow", command: process.execPath, args: [mockServer] });
+    await expect(slowService.callTool(slowServer.id, "slow", {})).rejects.toMatchObject({ code: "MCP_TOOL_TIMEOUT" });
+    expect(slowService.get(slowServer.id).status).toBe("ready");
+
+    const crashService = new McpServerService({ store, secretBox, timeoutMs: 15_000 });
+    const crashServer = await crashService.create({ name: "Fragile Crash", command: process.execPath, args: [mockServer] });
+    await expect(crashService.callTool(crashServer.id, "crash", {})).rejects.toMatchObject({ code: "MCP_TOOL_CALL_FAILED" });
+    expect(crashService.get(crashServer.id).status).toBe("ready");
+  }, 45_000);
 
   it("exposes create, list, probe and delete over the local API", async () => {
     const app = await buildServer({ store, secretBox, serveWeb: false });
