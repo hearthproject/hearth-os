@@ -291,6 +291,8 @@ Codex 执行器优先使用统一模型绑定；没有绑定时读取现有的 `
 
 长期运行可以用 `npm run storage:prune` 回收旧 run 与未被引用的工具输出：默认只预演并打印计划，`--apply` 才实际删除；保留期、活跃 run、未结算操作和 checkpoint 引用都会 pin 住对象。设置页的数据分区会显示最近一次回收路径。
 
+运行时临时文件（备份快照/恢复候选、执行器探针、GitHub PR body/comment、onboarding 验证等）默认使用系统临时目录；可通过 `HEARTH_TEMP_DIR` 覆盖到其他目录（如非系统盘），目录不存在时会自动创建。
+
 ## 📁 目录结构
 
 ```text
