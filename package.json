@@ -15,7 +15,7 @@
     "start": "npm run start -w @hearth/server",
     "test": "vitest run",
     "test:web": "vitest run --config vitest.web.config.ts",
-    "test:sandbox": "vitest run apps/server/src/windows-native-sandbox.test.ts",
+    "test:sandbox": "vitest run --config vitest.sandbox.config.ts",
     "test:watch": "vitest",
     "coverage": "vitest run --coverage",
     "lint": "biome lint .",

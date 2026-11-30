@@ -6,6 +6,10 @@ export default defineConfig({
   },
   test: {
     include: ["packages/**/*.test.ts", "apps/**/*.test.ts"],
+    // The Windows native sandbox suite takes 5+ minutes on real ConPTY and
+    // trips vitest's worker RPC watchdog. It has its own config and runs in
+    // `npm run test:sandbox` / the Windows long-run CI job.
+    exclude: ["apps/server/src/windows-native-sandbox.test.ts"],
     environment: "node",
     testTimeout: 60_000,
     hookTimeout: 60_000,
