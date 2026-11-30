@@ -250,17 +250,16 @@ export class ModelRegistry {
       const allowedProtocols = EXECUTOR_MODEL_PROTOCOLS[executorId];
       const effectiveProtocol = profile ? binding.protocolOverride ?? profile.protocol : null;
       const effectiveModel = profile ? binding.modelOverride ?? profile.model : null;
+      const localEndpoint = Boolean(profile && isLocalModelEndpoint(profile.baseUrl));
       const issue = !profile
         ? null
         : !allowedProtocols.includes(effectiveProtocol as ModelProtocol)
           ? `${executorName(executorId)} 不支持 ${effectiveProtocol} 协议`
-          : profile.isLocal
-            ? "本地模型不进入统一模型管理"
-            : !profile.baseUrl || !profile.model
-              ? "模型档案缺少服务地址或模型名"
-              : !profile.hasApiKey
-                ? "模型档案缺少 API Key"
-                : null;
+          : !profile.baseUrl || !profile.model
+            ? "模型档案缺少服务地址或模型名"
+            : !profile.hasApiKey && !localEndpoint
+              ? "模型档案缺少 API Key"
+              : null;
       return {
         ...binding,
         profile,
@@ -279,7 +278,6 @@ export class ModelRegistry {
     const profileId = patch.profileId !== undefined ? patch.profileId : current?.profileId ?? null;
     const profile = profileId ? this.store.getModelProfile(profileId) : null;
     if (profileId && !profile) throw new ModelRegistryError("MODEL_PROFILE_NOT_FOUND", "找不到这个模型档案");
-    if (profile?.isLocal) throw new ModelRegistryError("LOCAL_MODEL_NOT_MANAGED", "本地模型不进入统一模型管理");
     const protocolOverride = patch.protocolOverride !== undefined
       ? patch.protocolOverride
       : current?.protocolOverride ?? null;
@@ -305,7 +303,7 @@ export class ModelRegistry {
     const allowed = EXECUTOR_MODEL_PROTOCOLS[executorId];
     const current = this.bindingViews().find((binding) => binding.executorId === executorId);
     if (current?.available) return current;
-    const profiles = this.listProfiles().filter((profile) => profile.hasApiKey && !profile.isLocal);
+    const profiles = this.listProfiles().filter((profile) => (profile.hasApiKey || isLocalModelEndpoint(profile.baseUrl)) && !profile.isLocal);
     const chatId = this.chatProfileId();
     const chatProfile = chatId ? profiles.find((profile) => profile.id === chatId) ?? null : null;
     const direct = (chatProfile && allowed.includes(chatProfile.protocol) ? chatProfile : null)
@@ -319,7 +317,7 @@ export class ModelRegistry {
         modelOverride: null
       });
     }
-    throw new ModelRegistryError("NO_COMPATIBLE_MODEL", `${executorName(executorId)} 没有可用的模型档案，请先配置模型和 API Key`);
+    throw new ModelRegistryError("NO_COMPATIBLE_MODEL", `${executorName(executorId)} 没有可用的模型档案，请先配置模型（本地 Ollama 等端点可不填 API Key）`);
   }
 
   settingsForExecutor(executorId: ExecutorId): ModelSettings | null {
@@ -410,7 +408,7 @@ export class ModelRegistry {
   }
 
   importLegacy(settings: ModelSettings): ModelProfileView | null {
-    if (!settings.baseUrl || !settings.model || isLocalModelEndpoint(settings.baseUrl)) return null;
+    if (!settings.baseUrl || !settings.model) return null;
     const existing = this.store.listModelProfiles().find((profile) =>
       profile.providerId === settings.providerId
       && profile.baseUrl === settings.baseUrl
@@ -461,9 +459,6 @@ export class ModelRegistry {
   private normalizeProfile(record: ModelProfileRecord): ModelProfileRecord {
     if (!record.name.trim()) throw new ModelRegistryError("INVALID_MODEL_PROFILE", "请填写模型档案名称");
     if (!record.baseUrl) throw new ModelRegistryError("INVALID_MODEL_PROFILE", "请填写服务地址");
-    if (isLocalModelEndpoint(record.baseUrl)) {
-      throw new ModelRegistryError("LOCAL_MODEL_NOT_MANAGED", "本地模型不进入统一模型管理；请直接在本地工具中使用");
-    }
     return {
       ...record,
       name: record.name.trim(),

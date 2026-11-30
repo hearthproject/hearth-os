@@ -181,9 +181,25 @@ export function assertConfigured(settings: ModelSettings): void {
   if (!settings.model) throw new ModelClientError("MODEL_NOT_CONFIGURED", "还没有填写模型名称");
 }
 
+function isLocalModelEndpoint(baseUrl: string): boolean {
+  try {
+    const hostname = new URL(baseUrl).hostname.toLowerCase();
+    if (hostname === "localhost" || hostname === "::1" || hostname.endsWith(".local")) return true;
+    if (/^127\.\d+\.\d+\.\d+$/.test(hostname)) return true;
+    if (/^10\.\d+\.\d+\.\d+$/.test(hostname)) return true;
+    if (/^192\.168\.\d+\.\d+$/.test(hostname)) return true;
+    const m = hostname.match(/^172\.(\d+)\.\d+\.\d+$/);
+    if (m) { const n = Number(m[1]); if (n >= 16 && n <= 31) return true; }
+    if (hostname.startsWith("fe80:") || hostname.startsWith("fc") || hostname.startsWith("fd")) return true;
+  } catch { /* ignore */ }
+  return false;
+}
+
 function assertConnection(settings: ModelSettings): void {
   if (!settings.baseUrl) throw new ModelClientError("MODEL_NOT_CONFIGURED", "还没有填写模型服务地址");
-  if (!settings.apiKey) throw new ModelClientError("MODEL_NOT_CONFIGURED", "还没有填写 API Key");
+  if (!settings.apiKey && !isLocalModelEndpoint(settings.baseUrl)) {
+    throw new ModelClientError("MODEL_NOT_CONFIGURED", "还没有填写 API Key");
+  }
 }
 
 export function protocolOf(settings: ModelSettings): ModelProtocol {
@@ -620,28 +636,31 @@ export function geminiUrl(settings: ModelSettings, stream: boolean): string {
 }
 
 export function bearerHeaders(settings: ModelSettings): Record<string, string> {
-  return {
+  const headers: Record<string, string> = {
     "content-type": "application/json",
-    authorization: `Bearer ${settings.apiKey}`,
     "user-agent": "Hearth/0.1"
   };
+  if (settings.apiKey) headers.authorization = `Bearer ${settings.apiKey}`;
+  return headers;
 }
 
 export function anthropicHeaders(settings: ModelSettings): Record<string, string> {
-  return {
+  const headers: Record<string, string> = {
     "content-type": "application/json",
-    "x-api-key": settings.apiKey,
     "anthropic-version": "2023-06-01",
     "user-agent": "Hearth/0.1"
   };
+  if (settings.apiKey) headers["x-api-key"] = settings.apiKey;
+  return headers;
 }
 
 export function geminiHeaders(settings: ModelSettings): Record<string, string> {
-  return {
+  const headers: Record<string, string> = {
     "content-type": "application/json",
-    "x-goog-api-key": settings.apiKey,
     "user-agent": "Hearth/0.1"
   };
+  if (settings.apiKey) headers["x-goog-api-key"] = settings.apiKey;
+  return headers;
 }
 
 export function withTimeout(signal: AbortSignal | undefined, timeoutMs: number): AbortSignal {

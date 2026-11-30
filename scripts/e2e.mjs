@@ -743,17 +743,18 @@ async function main() {
     }
   });
 
-  await runTest(page, "rejects local model endpoints with a client error", async () => {
+  await runTest(page, "accepts local OpenAI-compatible endpoints such as Ollama", async () => {
     const response = await api(baseUrl, "/api/model-settings", {
       method: "PUT",
       body: JSON.stringify({
-        providerName: "Local",
+        providerName: "Ollama",
         baseUrl: "http://127.0.0.1:11434/v1",
-        model: "qwen"
+        model: "qwen3:8b"
       })
     });
-    assert.equal(response.status, 400);
-    assert.equal(response.body.error, "LOCAL_MODEL_NOT_MANAGED");
+    assert.equal(response.status, 200, response.text);
+    assert.equal(response.body.settings?.baseUrl, "http://127.0.0.1:11434/v1");
+    assert.equal(response.body.settings?.model, "qwen3:8b");
   });
 
   await runTest(page, "persists the DeepSeek Harness executor and retires task deep links", async () => {

@@ -37,15 +37,17 @@ describe("model registry protocol constraints", () => {
     expect(binding.available).toBe(true);
   });
 
-  it("rejects local model endpoints from the unified registry", () => {
+  it("allows local OpenAI-compatible endpoints such as Ollama", () => {
     const registry = setup();
-    expect(() => registry.createProfile({
+    const profile = registry.createProfile({
       name: "Ollama",
       protocol: "openai-chat",
       baseUrl: "http://127.0.0.1:11434/v1",
-      model: "qwen",
+      model: "qwen3:8b",
       apiKey: ""
-    })).toThrow(/本地模型/);
+    });
+    expect(profile.baseUrl).toBe("http://127.0.0.1:11434/v1");
+    expect(profile.model).toBe("qwen3:8b");
   });
 
   it("allows DeepSeek Harness to bind chat, responses, and Anthropic profiles", () => {

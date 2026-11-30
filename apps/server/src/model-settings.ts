@@ -90,6 +90,14 @@ export const MODEL_PRESETS: ModelProviderPreset[] = [
     note: "Gemini generateContent API。"
   },
   {
+    id: "ollama",
+    name: "Ollama",
+    protocol: "openai-chat",
+    baseUrl: "http://127.0.0.1:11434/v1",
+    models: [],
+    note: "本地 Ollama OpenAI 兼容接口。默认无需 API Key；如你的代理要求鉴权，可填写任意非空值。"
+  },
+  {
     id: "custom",
     name: "自定义服务",
     protocol: "openai-chat",
@@ -205,8 +213,22 @@ export function viewModelSettings(settings: ModelSettings): ModelSettingsView {
   };
 }
 
+function isLocalModelEndpoint(baseUrl: string): boolean {
+  try {
+    const hostname = new URL(baseUrl).hostname.toLowerCase();
+    if (hostname === "localhost" || hostname === "::1" || hostname.endsWith(".local")) return true;
+    if (/^127\.\d+\.\d+\.\d+$/.test(hostname)) return true;
+    if (/^10\.\d+\.\d+\.\d+$/.test(hostname)) return true;
+    if (/^192\.168\.\d+\.\d+$/.test(hostname)) return true;
+    const m = hostname.match(/^172\.(\d+)\.\d+\.\d+$/);
+    if (m) { const n = Number(m[1]); if (n >= 16 && n <= 31) return true; }
+    if (hostname.startsWith("fe80:") || hostname.startsWith("fc") || hostname.startsWith("fd")) return true;
+  } catch { /* ignore */ }
+  return false;
+}
+
 export function chatModelConfigured(settings: ModelSettings): boolean {
-  return Boolean(settings.baseUrl && settings.model && settings.apiKey);
+  return Boolean(settings.baseUrl && settings.model && (settings.apiKey || isLocalModelEndpoint(settings.baseUrl)));
 }
 
 function presetFor(id: string): ModelProviderPreset | undefined {

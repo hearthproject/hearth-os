@@ -208,7 +208,7 @@ describe("unified harness API", () => {
     await app.close();
   });
 
-  it("rejects local model endpoints with a 400 instead of a server error", async () => {
+  it("accepts local OpenAI-compatible endpoints such as Ollama", async () => {
     const app = await buildServer({
       store,
       serveWeb: false,
@@ -220,14 +220,14 @@ describe("unified harness API", () => {
       method: "PUT",
       url: "/api/model-settings",
       payload: {
-        providerName: "Local",
+        providerName: "Ollama",
         baseUrl: "http://127.0.0.1:11434/v1",
-        model: "qwen"
+        model: "qwen3:8b"
       }
     });
-    expect(response.statusCode).toBe(400);
-    expect(response.json().error).toBe("LOCAL_MODEL_NOT_MANAGED");
-    expect(response.json().message).toContain("本地模型");
+    expect(response.statusCode).toBe(200);
+    expect(response.json().settings.baseUrl).toBe("http://127.0.0.1:11434/v1");
+    expect(response.json().settings.model).toBe("qwen3:8b");
     await app.close();
   });
 
