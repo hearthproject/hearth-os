@@ -21,19 +21,19 @@ describe("runShellSession abort", () => {
     const root = tempDir();
     const marker = join(root, "late.txt");
     const controller = new AbortController();
-    const command = `node -e "setTimeout(()=>require('fs').writeFileSync(process.argv[1],'late'),1500)" "${marker}"`;
-    setTimeout(() => controller.abort(), 100);
+    const command = `node -e "setTimeout(()=>require('fs').writeFileSync(process.argv[1],'late'),2500)" "${marker}"`;
+    setTimeout(() => controller.abort(), 300);
     const result = await runShellSession({
       command,
       cwd: root,
       outDir: root,
-      timeoutMs: 2_000,
+      timeoutMs: 3_000,
       unsafeNoSandbox: true,
       signal: controller.signal
     });
     expect(result.aborted).toBe(true);
     expect(result.running).toBe(false);
-    await new Promise((resolve) => setTimeout(resolve, 1_700));
+    await new Promise((resolve) => setTimeout(resolve, 3_000));
     expect(() => rmSync(marker, { force: false })).toThrow();
   });
 });
