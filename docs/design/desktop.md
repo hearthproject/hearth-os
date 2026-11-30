@@ -1,4 +1,4 @@
-# Hearth Windows 桌面版 v0.3.4（Tauri）
+# Hearth Windows 桌面版 v0.9.0（Tauri）
 
 桌面版只有一套实现：Tauri 2 外壳 + 官方 Node 运行时 + 原来的 Fastify / React / SQLite 应用。目标是把仓库里的完整应用打成可双击运行的程序，同时继续使用现有数据，不牺牲任何已有功能。
 
@@ -25,8 +25,8 @@ npm run tauri:build
 
 产物：
 
-- `release/Hearth_0.3.4_x64-setup.exe`：NSIS 按用户安装，免 UAC，带开始菜单快捷方式。
-- 0.3.4 安装包与便携 zip 同步发布到 [GitHub Releases](https://github.com/hearthproject/hearth-os/releases)（Pre-release），附 SHA256 校验和。
+- `release/Hearth_0.9.0_x64-setup.exe`：NSIS 按用户安装，免 UAC，带开始菜单快捷方式。
+- 0.9.0 安装包与便携 zip 同步发布到 [GitHub Releases](https://github.com/hearthproject/hearth-os/releases)（Pre-release），附 SHA256 校验和。
 - 安装目录：`%LOCALAPPDATA%\Programs\Hearth`，刻意与数据目录 `%LOCALAPPDATA%\Hearth` 分开。
 - WebView2 使用在线 bootstrapper；Windows 10/11 通常已自带运行时，不额外占安装体积。
 
@@ -44,9 +44,9 @@ npm run tauri:build
 | Tauri 主程序 | 7.8 MiB |
 | `hearth-native.exe` / helper / 许可证 / 第三方声明 | 0.3 MiB |
 | **合计** | **约 131 MiB** |
-| NSIS 安装包 | 30.5 MiB |
+| NSIS 安装包 | 30.3 MiB |
 
-不计入安装体积：`.hearth` 业务数据（当前约 1.03 GB）、系统共享的 WebView2 运行时、每应用 WebView2 缓存 `%LOCALAPPDATA%\ai.hearth.os`（约 80 MiB，可安全清理）。
+不计入安装体积：`.hearth` 业务数据（以本机实际数据目录为准）、系统共享的 WebView2 运行时、每应用 WebView2 缓存 `%LOCALAPPDATA%\ai.hearth.os`（约 80 MiB，可安全清理）。
 
 进一步压缩的边界：不修改官方 Node（不做 small-icu、UPX、按需下载），不删除 npm，不删除 PDF cMaps / 标准字体 / wasm，也不把浏览器自动化或 Windows ACL sandbox 改成运行时下载。
 

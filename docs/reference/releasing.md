@@ -1,6 +1,6 @@
 # 构建、签名与发版
 
-桌面版是 Tauri 应用，服务端、Web 产物和原生沙箱 helper 随安装包一起分发。发布分三步：构建、签名、整理产物。当前 0.3.4 只完成构建与整理，自动更新签名仍未配置。
+桌面版是 Tauri 应用，服务端、Web 产物和原生沙箱 helper 随安装包一起分发。发布分三步：构建、签名、整理产物。当前 0.9.0 只完成构建与整理，自动更新签名仍未配置。
 
 ## 1. 构建
 
@@ -12,7 +12,7 @@ npm run release:build
 
 没有签名环境变量时，脚本会打印一条警告并生成**不带自动更新**的普通安装包。它不会生成一个签名无效、装上就无法更新的坏包。
 
-0.3.4 的实际产物：`Hearth_0.3.4_x64-setup.exe` 30.5 MiB、`Hearth-0.3.4-portable.zip` 47.2 MiB，已作为 GitHub Pre-release 发布并附 SHA256 校验和。
+0.9.0 的实际产物：`Hearth_0.9.0_x64-setup.exe` 30.3 MiB、`Hearth-0.9.0-portable.zip` 46.6 MiB，已作为 GitHub Pre-release 发布并附 SHA256 校验和。
 
 ## 2. 自动更新签名
 
@@ -60,4 +60,4 @@ npm run release:prepare -- --skip-build
 
 ## 当前缺口
 
-0.3.4 没有 `TAURI_SIGNING_PRIVATE_KEY`、`HEARTH_UPDATER_PUBKEY` 和 `HEARTH_UPDATER_ENDPOINT`，所以不会生成 `.sig` 或 `latest.json`，客户端也没有可用的更新源。Windows Authenticode、干净机卸载重装和企业策略检查同样未验收；发布前检查中的后三项仍是人工留空项。
+0.9.0 没有 `TAURI_SIGNING_PRIVATE_KEY`、`HEARTH_UPDATER_PUBKEY` 和 `HEARTH_UPDATER_ENDPOINT`，所以不会生成 `.sig` 或 `latest.json`，客户端也没有可用的更新源。Windows Authenticode、干净机卸载重装和企业策略检查同样未验收；发布前检查中的后三项仍是人工留空项。
