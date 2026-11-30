@@ -179,6 +179,22 @@ export class PricingRegistry {
     }
     const cacheWrite = Math.max(0, input.usage.cacheWriteInputTokens ?? 0);
     const cached = Math.max(0, input.usage.cachedInputTokens ?? 0);
+    // A missing cache rate is not a zero rate: billing those tokens at $0 would
+    // understate a real invoice. Refuse to price until the operator fills it.
+    const missingRates: string[] = [];
+    if (cached > 0 && row.cachedInputPerMTok === null) missingRates.push("cached_input");
+    if (cacheWrite > 0 && row.cacheWritePerMTok === null) missingRates.push("cache_write");
+    if (missingRates.length > 0) {
+      return {
+        priced: false,
+        currency: "USD",
+        usd: 0,
+        snapshotId: this.snapshot.id,
+        pricingVersion: this.snapshot.version,
+        components: [],
+        unpricedReason: `pricing_incomplete: ${input.providerId ?? "*"}/${input.modelId} missing ${missingRates.join(",")}`
+      };
+    }
     const billableInput = Math.max(0, input.usage.inputTokens - cached - cacheWrite);
     const output = Math.max(0, input.usage.outputTokens);
     const reasoning = Math.max(0, input.usage.reasoningOutputTokens ?? 0);

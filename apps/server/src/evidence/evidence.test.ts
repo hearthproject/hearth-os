@@ -386,6 +386,22 @@ describe("pricing and cost", () => {
     expect(unpriced.unpricedReason).toContain("pricing_missing");
   });
 
+  it("refuses to price cached tokens when the cache rate is missing", () => {
+    const registry = new PricingRegistry({
+      rows: [{
+        providerId: "p1", modelPattern: "model-b", inputPerMTok: 2, cachedInputPerMTok: null, cacheWritePerMTok: 3,
+        outputPerMTok: 10, reasoningPerMTok: 10, source: "test", asOf: "2026-11-01"
+      }]
+    });
+    const estimate = registry.estimate({
+      providerId: "p1", modelId: "model-b",
+      usage: { inputTokens: 1_000_000, cachedInputTokens: 200_000, outputTokens: 100_000 }
+    });
+    expect(estimate.priced).toBe(false);
+    expect(estimate.usd).toBe(0);
+    expect(estimate.unpricedReason).toContain("cached_input");
+  });
+
   it("ships a vendor price list so a fresh install is not unpriced", () => {
     const registry = new PricingRegistry({
       fallbackPath: join(process.cwd(), "config", "pricing.json")
