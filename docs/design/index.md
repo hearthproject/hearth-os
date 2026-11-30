@@ -63,18 +63,21 @@ TypeScript 是语言，Node.js 是运行时，两者不是同一层，也不是�
 
 ## 模块地图与关键边界
 
-下面二十二个模块是并列阅读的设计取舍说明。它们共同覆盖从用户入口到长期运行的全部产品判断，不按代码目录组织。想知道“代码现在实际怎么拼起来”，请转到[代码架构说明](/architecture/)；设计页回答“为什么这样设计”，架构页回答“当前实现是什么”。
+下面三十三个模块是并列阅读的设计取舍说明。它们共同覆盖从用户入口到长期运行的全部产品判断，不按代码目录组织。想知道“代码现在实际怎么拼起来”，请转到[代码架构说明](/architecture/)；设计页回答“为什么这样设计”，架构页回答“当前实现是什么”。
 
 | 模块 | 先解决什么 |
 |---|---|
 | [入口与交互](/design/experience) | 让用户知道系统在做什么、什么时候需要自己、结果在哪里 |
 | [任务与持久执行](/design/tasks) | 让工作跨重启、休眠和失败继续，并且可以验证和恢复 |
 | [计划模式](/design/plans) | 先只读调查并产出可批准方案，批准后才进入全权限执行 |
+| [计划与任务清单](/design/plan-tracking) | 计划步骤与 todo 清单如何同步状态，并在失败时保留原因 |
 | [目标模式](/design/goals) | 用一个锚点任务承载跨轮次、可恢复、独立验收的持久目标 |
 | [控制面与授权](/design/control) | 判断什么时候观察、建议、执行或停下，并把权限收在明确范围内 |
 | [执行器与路由](/design/executors) | 用不同专长完成不同工作，而不是把所有事情交给一个万能模型 |
 | [原生 Agent Runtime](/design/native-agent-runtime) | 自建通用执行内核，统一模型协议、工具面、压缩、委派、Worktree、MCP、预算和检查点 |
 | [单 Agent 与团队模式](/design/agent-modes) | 用会话级开关选择单人或团队编排，团队只读、证据可审计 |
+| [执行器原生团队模式](/design/executor-team-modes) | 同一团队开关下，Codex 与 DSH 使用各自原生团队能力，Hearth 只做宿主与能力门控 |
+| [Team v2 合并契约](/design/team-merge) | 多写者分支如何验收、合并、回退并留下回执 |
 | [Windows 原生沙箱](/design/sandbox) | 用 AppContainer、ACL、Job Object 与网络 deny/open 限制 shell 的真实影响 |
 | [编码 Harness](/design/coding-harness) | 让编码任务有命令策略、逐轮快照、hooks 和可核对的完成断言 |
 | [项目与工作区](/design/projects) | 把任意本地文件夹变成项目：Git 用隔离 Worktree，非 Git 原地执行并给出改动清单 |
@@ -82,11 +85,17 @@ TypeScript 是语言，Node.js 是运行时，两者不是同一层，也不是�
 | [审批、接管与外部副作用](/design/effects) | 让发送、写入、删除、发布等动作可预览、可授权、可对账 |
 | [运行环境与安全](/design/safety) | 用隔离、最小权限和凭据代理限制真实世界的影响 |
 | [存储与上下文架构](/design/storage) | 用 SQLite 事件日志、内容 blob 和任务级上下文统一保存事实、模型绑定和交接水位 |
+| [Store 边界与迁移](/design/store-boundaries) | `HearthStore` 如何收敛为 repository + migration 结构，同时保留兼容 API |
 | [个人上下文](/design/personal-context) | 用个人本体、Context Pack 和记忆召回决定 Agent 知道什么 |
 | [记忆](/design/memory) | 积累背景，但保持可纠正、可遗忘、可导出 |
+| [工具与记忆运行时](/design/tool-memory-runtime) | 工具元数据、延迟目录、token 预算与记忆召回如何协同 |
 | [资料库与检索](/design/knowledge) | 用本地 SQLite 统一管理记忆、任务、来源、技能和文件，并把同一套检索工具交给三个执行器 |
+| [上下文压缩](/design/context-compaction) | 长任务内何时压缩、预留多少缓冲，以及压缩后如何写检查点 |
+| [对话上下文压缩](/design/conversation-context) | 跨任务聊天历史如何压成共享摘要，并避免丢消息与错序 |
 | [浏览器自动化](/design/browser) | 用日常 Chrome Extension 或受管 Chrome 完成网页任务，支持用户接管、会话延续、证据和输入脱敏 |
+| [多模态内容](/design/multimodal) | 图片、PDF 与截图如何作为 content parts 进入消息、工具结果与压缩账本 |
 | [评估与成本](/design/evaluation) | 用真实任务证明可靠性和成本，而不是用演示证明能力 |
+| [可观测性](/design/observability) | task/run/turn/model/tool 树、Prometheus 指标与 trace 查询产品边界 |
 | [数据、备份与运维](/design/operations) | 备份、恢复、维护、存储回收、诊断和全局停止都收在本机控制面 |
 | [Windows 桌面版](/design/desktop) | 把完整应用装进 Tauri 壳，处理内置 Node、托盘、数据目录与首次启动 |
 | [桌面版压缩实录](/design/desktop-compression) | 记录从 Electron 到约 131 MiB 的每一步体积变化、取舍与使用前提 |

@@ -19,7 +19,7 @@ hero:
 <nav class="home-quicklinks" aria-label="文档入口">
   <a href="#产品界面">
     <span class="home-quicklinks__label">产品界面</span>
-    <span class="home-quicklinks__meta">聊天、资料库、Context 与执行器</span>
+    <span class="home-quicklinks__meta">聊天、资料库、交接与执行器</span>
   </a>
   <a href="/hearth-os/architecture/">
     <span class="home-quicklinks__label">代码架构</span>
@@ -112,7 +112,7 @@ Hearth 不是另一个聊天壳，也不是只服务于代码的 Agent。它是�
 <DocCardGrid :columns="2" :items="[
   {
     title: '交付与进度',
-    text: '第一阶段 MVP 已验收；0.3.4 把运行时、沙箱与恢复链收紧成可核对的闭环，真实用户与长期运行验收仍在进行。',
+    text: '0.9.0 完成 Harness 六项能力、Wave 7–10 与 0.9.0 安装包验收；真实模型跑分、更新签名与干净机卸载重装仍在进行。',
     link: '/delivery/status',
     meta: 'Current status'
   },
@@ -133,5 +133,11 @@ Hearth 不是另一个聊天壳，也不是只服务于代码的 Agent。它是�
     text: 'Windows AppContainer 的文件、进程与网络边界，fail-closed 规则，以及它明确不承诺的部分。',
     link: '/design/sandbox',
     meta: 'Sandbox boundary'
+  },
+  {
+    title: '证据与能力矩阵',
+    text: 'Wave 0–9 的能力等级、代码位置、测试证据与已知限制；没有真实数据的能力只标 real_run_pending。',
+    link: '/evidence/capability-matrix',
+    meta: 'Evidence first'
   }
 ]" />

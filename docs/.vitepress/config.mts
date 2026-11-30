@@ -8,6 +8,7 @@ const zhNav = [
   { text: '交付路线', link: '/delivery/', activeMatch: '^/delivery/' },
   { text: '调研', link: '/research/执行器工具与提示词边界调研', activeMatch: '^/research/' },
   { text: '评测', link: '/evaluation/', activeMatch: '^/evaluation/' },
+  { text: '证据', link: '/evidence/capability-matrix', activeMatch: '^/evidence/' },
   { text: '开发日志', link: '/log/day-08', activeMatch: '^/log/' },
   { text: '附录', link: '/reference/', activeMatch: '^/reference/' }
 ]
@@ -29,6 +30,7 @@ const zhDesignSidebar = [
       { text: '入口与交互', link: '/design/experience' },
       { text: '任务与持久执行', link: '/design/tasks' },
       { text: '计划模式', link: '/design/plans' },
+      { text: '计划与任务清单', link: '/design/plan-tracking' },
       { text: '目标模式', link: '/design/goals' }
     ]
   },
@@ -39,6 +41,7 @@ const zhDesignSidebar = [
       { text: '执行器与路由', link: '/design/executors' },
       { text: '原生 Agent Runtime', link: '/design/native-agent-runtime' },
       { text: '单 Agent 与团队模式', link: '/design/agent-modes' },
+      { text: '执行器原生团队模式', link: '/design/executor-team-modes' },
       { text: 'Team v2 合并契约', link: '/design/team-merge' },
       { text: 'Windows 原生沙箱', link: '/design/sandbox' },
       { text: '编码 Harness', link: '/design/coding-harness' },
@@ -53,11 +56,17 @@ const zhDesignSidebar = [
     text: '上下文与长期运行',
     items: [
       { text: '存储与上下文架构', link: '/design/storage' },
+      { text: 'Store 边界与迁移', link: '/design/store-boundaries' },
       { text: '个人上下文', link: '/design/personal-context' },
       { text: '记忆', link: '/design/memory' },
       { text: '工具与记忆运行时', link: '/design/tool-memory-runtime' },
+      { text: '资料库与检索', link: '/design/knowledge' },
+      { text: '上下文压缩', link: '/design/context-compaction' },
+      { text: '对话上下文压缩', link: '/design/conversation-context' },
+      { text: '多模态内容', link: '/design/multimodal' },
       { text: '浏览器自动化', link: '/design/browser' },
       { text: '评估与成本', link: '/design/evaluation' },
+      { text: '可观测性', link: '/design/observability' },
       { text: '数据、备份与运维', link: '/design/operations' },
       { text: 'Windows 桌面版', link: '/design/desktop' },
       { text: '桌面版压缩实录', link: '/design/desktop-compression' },
@@ -188,6 +197,28 @@ const zhSidebar = {
           link: '/evaluation/native-30-baseline-2026-11-11'
         }
       ]
+    },
+    {
+      text: '专项验证',
+      items: [
+        { text: '安全沙箱 conformance', link: '/evaluation/sandbox-conformance' },
+        { text: '多模态端到端', link: '/evaluation/multimodal-e2e' },
+        { text: 'Merge conformance', link: '/evaluation/merge-conformance' },
+        { text: 'Soak 100', link: '/evaluation/soak-100' },
+        { text: '工具选择', link: '/evaluation/tool-selection' },
+        { text: '记忆 A/B', link: '/evaluation/memory-ab' },
+        { text: 'Knip 基线', link: '/evaluation/knip-baseline-2026-11-29' },
+        { text: '上下文指标 Prometheus 冒烟', link: '/evaluation/context-metrics-prometheus-smoke-2026-11-28' }
+      ]
+    },
+    {
+      text: '长跑记录',
+      items: [
+        { text: 'Harness 长跑 2026-11-20', link: '/evaluation/harness-longrun-2026-11-20' },
+        { text: 'Harness 长跑 2026-11-21', link: '/evaluation/harness-longrun-2026-11-21' },
+        { text: 'Harness 长跑 2026-11-23', link: '/evaluation/harness-longrun-2026-11-23' },
+        { text: 'Harness 长跑 2026-11-25', link: '/evaluation/harness-longrun-2026-11-25' }
+      ]
     }
   ],
   '/ops/': [
@@ -196,6 +227,26 @@ const zhSidebar = {
       items: [
         { text: '可观测性、Worker 与配额', link: '/ops/observability' },
         { text: '容量模型与 SLO', link: '/ops/capacity' }
+      ]
+    }
+  ],
+  '/evidence/': [
+    {
+      text: '证据与能力矩阵',
+      items: [
+        { text: '能力矩阵', link: '/evidence/capability-matrix' },
+        { text: '证据索引', link: '/evidence/' },
+        { text: 'Wave 0–4 执行记录', link: '/evidence/2026-11-29-wave-0-4' },
+        { text: 'Wave 5–6 验证快照', link: '/evidence/2026-11-29-wave-5-6-verification' }
+      ]
+    }
+  ],
+  '/releases/': [
+    {
+      text: '发布',
+      items: [
+        { text: '0.9.0 发布说明', link: '/releases/0.9.0' },
+        { text: '安装验收', link: '/releases/install-acceptance' }
       ]
     }
   ],
