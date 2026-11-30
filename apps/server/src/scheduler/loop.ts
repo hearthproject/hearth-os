@@ -137,11 +137,12 @@ function abortableSleep(ms: number, signal: AbortSignal): Promise<void> {
 }
 import { hashStable, stableJson, pruneRunCheckpointFiles, digestWorkspace, policyPermissionMode, applyDegradationBudget, dshApprovalMetadata, effectForActionClass, policyActionForTool, policyActionFromResolved, dshToolApprovalSummary, approvalArguments, errorCode, resolveToolAction, patchFileTargets, errorMessage, expectedOutputsForTask, isTerminalStatus, clipText, safeStringify, budgetDimensionLabel, formatBudgetValue, inheritPreviousOutput } from "./helpers.ts";
 import type { SchedulerHost } from "./host.ts";
+import { getResourcePressure } from "../resource-pressure.ts";
 
 export async function loop(host: SchedulerHost): Promise<void> {
     while (!host.stopped) {
       try {
-        const started = host.scheduleAvailable();
+        const started = await host.scheduleAvailable();
         if (started === 0) await host.waitForWake();
       } catch (error) {
         console.error("[scheduler] scheduling failed:", error);
@@ -154,7 +155,7 @@ export function executorSettings(host: SchedulerHost): ExecutorSettings {
     return host.staticExecutorSettings ?? host.executorSettingsProvider?.() ?? loadExecutorSettings(host.executorSettingsPath);
 }
 
-export function scheduleAvailable(host: SchedulerHost): number {
+export async function scheduleAvailable(host: SchedulerHost): Promise<number> {
     if (host.stopped) return 0;
     const settings = host.executorSettings();
     const queued = host.service.store.listTasks().filter((task: any) =>
@@ -163,6 +164,28 @@ export function scheduleAvailable(host: SchedulerHost): number {
       && !host.activeByExecutor.get(resolveExecutorId(task))?.has(task.id)
     );
     queued.sort((left: any, right: any) => left.createdAt.localeCompare(right.createdAt));
+
+    const pressure = await getResourcePressure();
+    if (pressure.pressured) {
+      const message = `系统繁忙，当前资源水位过高，请稍后重试（${pressure.reasons.join("；")}）`;
+      for (const task of queued) {
+        if (task.error?.kind === "resource_pressure" && task.status === "recoverable") continue;
+        host.service.updateTask(task.id, {
+          status: "recoverable",
+          currentRunId: task.currentRunId,
+          nextAction: "系统资源紧张，稍后重试",
+          error: {
+            kind: "resource_pressure",
+            message,
+            recoverable: true,
+            guidance: "等待 CPU/GPU 资源回落后重试，或调大 HEARTH_CPU_PRESSURE_PERCENT / HEARTH_GPU_PRESSURE_PERCENT 阈值。"
+          }
+        }, task.currentRunId ?? undefined);
+      }
+      if (queued.length > 0) console.warn(`[scheduler] backpressure: ${message}`);
+      return 0;
+    }
+
     // A chat conversation is a single timeline: never run two of its tasks at
     // the same time, even when a different executor would otherwise allow it.
     const activeConversations = new Set<string>();
