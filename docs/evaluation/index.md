@@ -18,7 +18,7 @@ outline: [2, 3]
 - `eval/cases`：60 个 case、输入与 golden；
 - `scenario-runner`：30 个读取同级 Hearth 源码的白盒集成场景。
 
-主仓库只保留最小桥接：`POST /api/eval/tasks`、`POST /api/eval/judge`、`HEARTH_EVAL_INPUT_ROOT` 和 `.hearth/eval-artifacts/`。评测服务不复制 Hearth 的 Agent 执行链，也不跳过审批、沙箱和权限模型。
+主仓库不再注册评测路由或评测桥接。OS 侧只提供 runtime manifest、统一证据契约（`evidence.sqlite`）和 Hearth adapter 的版本化 HTTP 接口；评测服务读取证据，不复制 Hearth 的 Agent 执行链，也不跳过审批、沙箱和权限模型。
 
 ## Native 30 题结果
 
