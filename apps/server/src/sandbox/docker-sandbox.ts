@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { relative, resolve, sep } from "node:path";
 import {
+  ensureSandboxTemp,
   SandboxUnavailableError,
   SandboxUnsupportedPolicyError,
   type ConfinedCommand,
@@ -145,6 +146,9 @@ export class DockerSandboxProvider implements SandboxProvider {
     if (rel.startsWith("..") || rel.split(sep).includes("..")) {
       throw new SandboxUnsupportedPolicyError(`命令 cwd 不在工作区内：${cwd}`);
     }
+    // Docker bind mounts require the source to exist; a clean host (CI Linux,
+    // first run) has neither the session temp dir nor the workspace cache.
+    ensureSandboxTemp(policy);
     const containerCwd = rel ? `/workspace/${rel.replaceAll(sep, "/")}` : "/workspace";
     const name = `hearth-${safeName(policy.sessionId)}-${createHash("sha256").update(`${policy.sessionId}:${Date.now()}:${Math.random()}`).digest("hex").slice(0, 8)}`;
     const networkArg = policy.networkMode === "deny" || (policy.networkMode === "allowlist" && policy.networkHosts.length === 0)

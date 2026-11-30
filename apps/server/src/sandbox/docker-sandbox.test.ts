@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -46,6 +46,17 @@ afterEach(() => {
 });
 
 describe("DockerSandboxProvider", () => {
+  it("creates the bind-mount sources on a clean host", async () => {
+    const root = workspace();
+    const selected = policy(root, { mode: "workspace-write" });
+    rmSync(selected.tempRoot, { recursive: true, force: true });
+    expect(existsSync(selected.tempRoot)).toBe(false);
+    const provider = new DockerSandboxProvider({ runner: runner().run, probe: false });
+    await provider.confine({ argv: ["sh", "-lc", "true"], cwd: root, policy: selected });
+    expect(existsSync(selected.tempRoot)).toBe(true);
+    expect(existsSync(join(root, ".hearth", "sandbox", "cache"))).toBe(true);
+  });
+
   it("builds an ephemeral, capability-free container argv", async () => {
     const root = workspace();
     const recorder = runner();
