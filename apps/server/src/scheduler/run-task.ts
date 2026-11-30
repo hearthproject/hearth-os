@@ -92,8 +92,7 @@ import { getBackgroundTaskRegistry } from "../background-tasks.ts";
 import { evaluateRunRecovery, runChainFor, stableDigest, type RecoveryDecision, type RecoveryReason, type RecoveryView } from "../run-recovery.ts";
 
 import { createExecutorAdapters, type CodexContextItem, type CodexRunner, type DshRunner, type ExecutionOutcome, type ExecutorAdapter, type ExecutorAttemptContext, type NativeRunner } from "../executor-adapter.ts";
-export type { CodexRunner, NativeRunner } from "../executor-adapter.ts";
-export type ExecutorHealthProvider = (executorId: ExecutorId, settings: ExecutorSettings) => { canRun: boolean; issues: string[] };
+;
 
 interface AttemptResult {
   status: "completed" | "waiting_input" | "waiting_approval" | "waiting_budget" | "paused" | "failed" | "cancelled";
@@ -107,79 +106,6 @@ interface AttemptResult {
   cancelled: boolean;
   steered?: boolean;
   queuedFollowUp?: boolean;
-}
-
-export interface ResumeOptions {
-  /** The user explicitly checked the interrupted workspace/state. */
-  acknowledge?: boolean;
-  note?: string;
-}
-
-export interface RecoveryStatusView {
-  kind: "resume" | "reconcile" | "manual";
-  autoResume: boolean;
-  reasons: RecoveryReason[];
-  runId: string;
-  checkpointSeq: number | null;
-}
-
-export class RecoveryReconcileRequiredError extends Error {
-  readonly code = "RECOVERY_NEEDS_RECONCILE";
-  readonly reasons: RecoveryReason[];
-
-  constructor(reasons: RecoveryReason[]) {
-    const first = reasons.find((reason) => reason.severity === "blocking") ?? reasons[0];
-    super(first?.message ?? "运行状态需要人工核对后才能继续");
-    this.name = "RecoveryReconcileRequiredError";
-    this.reasons = reasons;
-  }
-}
-
-export interface SchedulerOptions {
-  host?: HostKernel;
-  service: HearthService;
-  repoRoot?: string;
-  workspaceRoot?: string;
-  artifactBase?: string;
-  attachmentRoot?: string;
-  codexRunner?: CodexRunner;
-  nativeRunner?: NativeRunner;
-  deepseekRunner?: DshRunner;
-  executorHealth?: ExecutorHealthProvider;
-  executorSettingsPath?: string;
-  executorSettings?: ExecutorSettings;
-  executorSettingsProvider?: (() => ExecutorSettings) | undefined;
-  modelSettingsPath?: string;
-  modelSettingsForExecutor?: ((executorId: ExecutorId) => ModelSettings | null) | undefined;
-  runBudget?: RunBudget;
-  approvals?: ApprovalManager;
-  leases?: TaskLeaseService;
-  delegations?: DelegationService;
-  backgroundTools?: BackgroundToolService;
-  webSearch?: WebSearchService;
-  mcpServers?: McpServerService;
-  worktrees?: TaskWorktreeService;
-  /** Optional tenant quota ledger. When present scheduler runs acquire/release it. */
-  tenants?: TenantRegistry;
-  leaseHeartbeatMs?: number;
-  githubRun?: CommandRunner | undefined;
-  githubCacheRoot?: string | undefined;
-  sourceContentRoot?: string | undefined;
-  runtimePreparer?: typeof prepareTaskRuntime | undefined;
-  context?: ContextService | undefined;
-  conversationContext?: ConversationContextService | undefined;
-  contextBlobRoot?: string | undefined;
-  sandbox?: SandboxService | undefined;
-  contextBroker?: ContextBroker | undefined;
-  library?: LibraryService | undefined;
-  libraryMcp?: LibraryMcpLaunch | undefined;
-  skills?: SkillService | undefined;
-  ontologyWriter?: OntologyWriter | undefined;
-  goals?: GoalService | undefined;
-  plans?: PlanService | undefined;
-  /** Evidence plane; absent disables cassette recording and manifests. */
-  evidence?: EvidenceService | undefined;
-  deferStartup?: boolean | undefined;
 }
 
 function approvalKindForTask(task: TaskRecord): TaskApprovalKind | null {
@@ -798,4 +724,6 @@ export async function runTask(host: SchedulerHost, startingTask: TaskRecord): Pr
       }
     }
 }
+
+
 
