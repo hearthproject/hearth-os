@@ -79,7 +79,3 @@ export function nextRunPhase(current: RunPhase, event: RunEvent): RunPhase {
   if (!next) throw new InvalidRunTransitionError(current, event.type);
   return next;
 }
-
-export function assertRunPhase(current: RunPhase, event: RunEvent): RunPhase {
-  return nextRunPhase(current, event);
-}
