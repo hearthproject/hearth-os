@@ -76,8 +76,8 @@ export const BUILTIN_VARIANTS: HarnessVariantSpec[] = [
     schemaVersion: 1,
     id: "context-compact",
     label: "更早压缩上下文",
-    description: "把压缩阈值前移，验证上下文压缩对成功率与成本的影响。",
-    overrides: { compactionThreshold: 0.5, contextPolicyVersion: "compact-0.5" }
+    description: "把压缩阈值前移到 0.15（128k 窗口约 19k token），让 >20k token 的长材料真实触发压缩。",
+    overrides: { compactionThreshold: 0.15, contextPolicyVersion: "compact-0.15" }
   },
   {
     schemaVersion: 1,
