@@ -218,6 +218,9 @@ export interface SettleRunOperationCleanupInput {
 
 
 import { CURRENT_SCHEMA_VERSION, SCHEMA } from "./schema.ts";
+import { applyRuntimeSchema } from "./migrations/runtime.ts";
+import { runMigrations } from "./migrations/runner.ts";
+import { MetaRepository } from "./store/meta-repository.ts";
 
 export { CURRENT_SCHEMA_VERSION };
 type DbRow = Record<string, SQLInputValue>;
@@ -225,6 +228,7 @@ type DbRow = Record<string, SQLInputValue>;
 
 export class HearthStore {
   readonly db: DatabaseSync;
+  readonly meta: MetaRepository;
   readonly instanceId: string;
 
   constructor(path: string) {
@@ -233,6 +237,7 @@ export class HearthStore {
     this.db.exec("PRAGMA journal_mode = WAL;");
     this.db.exec("PRAGMA foreign_keys = ON;");
     this.db.exec("PRAGMA busy_timeout = 5000;");
+    this.meta = new MetaRepository(this.db);
     // `SCHEMA` is a few dozen CREATE TABLE/INDEX statements. Re-running it on
     // every boot costs parsing time and, on a fresh database, hundreds of
     // milliseconds of fsyncs. Build it only when the database is behind (or
@@ -818,280 +823,23 @@ export class HearthStore {
   }
 
   private migrate(): void {
-    this.db.exec(`CREATE TABLE IF NOT EXISTS browser_grants (
-      id TEXT PRIMARY KEY, task_id TEXT NOT NULL, domain TEXT NOT NULL, scope TEXT NOT NULL,
-      created_at TEXT NOT NULL, expires_at TEXT, max_uses INTEGER, used_count INTEGER NOT NULL DEFAULT 0,
-      revoked_at TEXT
-    );
-    CREATE TABLE IF NOT EXISTS run_operations (
-      operation_id TEXT PRIMARY KEY,
-      run_id TEXT NOT NULL,
-      task_id TEXT NOT NULL,
-      tool_call_id TEXT NOT NULL,
-      tool_name TEXT NOT NULL,
-      args_hash TEXT NOT NULL,
-      effect TEXT NOT NULL,
-      phase TEXT NOT NULL,
-      attempt INTEGER NOT NULL DEFAULT 1,
-      before_digest TEXT,
-      workspace_digest TEXT,
-      permissions_digest TEXT,
-      started_at TEXT NOT NULL,
-      dispatched_at TEXT,
-      settled_at TEXT,
-      result_digest TEXT,
-      output_ref TEXT,
-      error_code TEXT,
-      effect_ref TEXT,
-      receipt_json TEXT,
-      cleanup_state TEXT NOT NULL DEFAULT 'none',
-      cleanup_attempts INTEGER NOT NULL DEFAULT 0,
-      resources_json TEXT,
-      cleanup_error TEXT,
-      cleanup_at TEXT,
-      updated_at TEXT NOT NULL,
-      UNIQUE(run_id, tool_call_id)
-    );
-    CREATE INDEX IF NOT EXISTS run_operations_run_phase_idx ON run_operations(run_id, phase, started_at);`);
-    this.db.exec(`CREATE TABLE IF NOT EXISTS background_processes (
-      session_id TEXT PRIMARY KEY,
-      task_id TEXT,
-      run_id TEXT,
-      pid INTEGER,
-      start_time TEXT,
-      command TEXT NOT NULL,
-      output_path TEXT NOT NULL,
-      pty INTEGER NOT NULL,
-      status TEXT NOT NULL,
-      exit_code INTEGER,
-      created_at TEXT NOT NULL,
-      updated_at TEXT NOT NULL
-    );
-    CREATE INDEX IF NOT EXISTS background_processes_status_idx ON background_processes(status);`);
-    ensureColumn(this.db, "run_operations", "cleanup_state", "TEXT NOT NULL DEFAULT 'none'");
-    ensureColumn(this.db, "run_operations", "cleanup_attempts", "INTEGER NOT NULL DEFAULT 0");
-    ensureColumn(this.db, "run_operations", "resources_json", "TEXT");
-    ensureColumn(this.db, "run_operations", "cleanup_error", "TEXT");
-    ensureColumn(this.db, "run_operations", "cleanup_at", "TEXT");
-    ensureColumn(this.db, "conversations", "project_id", "TEXT");
-    ensureColumn(this.db, "events", "origin_instance_id", "TEXT");
-    ensureColumn(this.db, "events", "origin_seq", "INTEGER");
-    ensureColumn(this.db, "runs", "lease_epoch", "INTEGER");
-    ensureColumn(this.db, "tasks", "result_summary", "TEXT");
-    ensureColumn(this.db, "tasks", "waiting_kind", "TEXT");
-    ensureColumn(this.db, "tasks", "conversation_id", "TEXT");
-    ensureColumn(this.db, "tasks", "executor_id", "TEXT");
-    ensureColumn(this.db, "tasks", "task_kind", "TEXT");
-    ensureColumn(this.db, "tasks", "expected_outputs_json", "TEXT");
-    ensureColumn(this.db, "tasks", "permissions_json", "TEXT");
-    ensureColumn(this.db, "tasks", "pending_input", "TEXT");
-    ensureColumn(this.db, "tasks", "method_id", "TEXT");
-    ensureColumn(this.db, "tasks", "method_version", "INTEGER");
-    ensureColumn(this.db, "tasks", "project_id", "TEXT");
-    ensureColumn(this.db, "tasks", "pinned_at", "TEXT");
-    ensureColumn(this.db, "tasks", "archived_at", "TEXT");
-    ensureColumn(this.db, "tasks", "goal_id", "TEXT");
-    ensureColumn(this.db, "tasks", "mcp_server_ids_json", "TEXT NOT NULL DEFAULT '[]'");
-    ensureColumn(this.db, "mcp_servers", "url", "TEXT");
-    ensureColumn(this.db, "mcp_servers", "header_keys_json", "TEXT NOT NULL DEFAULT '[]'");
-    ensureColumn(this.db, "mcp_servers", "headers_cipher", "TEXT");
-    ensureColumn(this.db, "mcp_servers", "auth_mode", "TEXT NOT NULL DEFAULT 'none'");
-    ensureColumn(this.db, "mcp_servers", "registry_server_id", "TEXT");
-    ensureColumn(this.db, "mcp_servers", "registry_name", "TEXT");
-    ensureColumn(this.db, "mcp_servers", "package_name", "TEXT");
-    ensureColumn(this.db, "mcp_servers", "package_version", "TEXT");
-    ensureColumn(this.db, "mcp_servers", "runtime", "TEXT");
-    ensureColumn(this.db, "mcp_servers", "manifest_json", "TEXT NOT NULL DEFAULT '{}'");
-    ensureColumn(this.db, "task_follow_ups", "origin", "TEXT NOT NULL DEFAULT 'user'");
-    ensureColumn(this.db, "goals", "project_id", "TEXT");
-    ensureColumn(this.db, "goals", "conversation_id", "TEXT");
-    ensureColumn(this.db, "goals", "task_id", "TEXT");
-    ensureColumn(this.db, "goals", "armed", "INTEGER NOT NULL DEFAULT 0");
-    ensureColumn(this.db, "goals", "round_count", "INTEGER NOT NULL DEFAULT 0");
-    ensureColumn(this.db, "goals", "max_rounds", "INTEGER NOT NULL DEFAULT 24");
-    ensureColumn(this.db, "goals", "no_progress_count", "INTEGER NOT NULL DEFAULT 0");
-    ensureColumn(this.db, "goals", "last_progress_digest", "TEXT");
-    ensureColumn(this.db, "goals", "next_wake_at", "TEXT");
-    ensureColumn(this.db, "goals", "stop_reason", "TEXT");
-    ensureColumn(this.db, "goals", "revision", "INTEGER NOT NULL DEFAULT 0");
-    ensureColumn(this.db, "goals", "original_objective", "TEXT");
-    ensureColumn(this.db, "goals", "contract_revision", "INTEGER NOT NULL DEFAULT 0");
-    ensureColumn(this.db, "goals", "execution_revision", "INTEGER NOT NULL DEFAULT 0");
-    ensureColumn(this.db, "goals", "amendments_json", "TEXT NOT NULL DEFAULT '[]'");
-    ensureColumn(this.db, "goals", "execution_json", "TEXT");
-    ensureColumn(this.db, "goals", "pause_reference_json", "TEXT");
-    ensureColumn(this.db, "goals", "commands_approved_at", "TEXT");
-    ensureColumn(this.db, "goal_rounds", "workspace_root", "TEXT");
-    ensureColumn(this.db, "goal_rounds", "out_dir", "TEXT");
-    ensureColumn(this.db, "goal_rounds", "execution_fence_json", "TEXT");
-    ensureColumn(this.db, "tasks", "mode", "TEXT NOT NULL DEFAULT 'build'");
-    ensureColumn(this.db, "tasks", "plan_id", "TEXT");
-    ensureColumn(this.db, "plans", "execution_json", "TEXT");
-    ensureColumn(this.db, "plans", "plan_sha256", "TEXT");
-    ensureColumn(this.db, "plans", "planning_attempt", "INTEGER NOT NULL DEFAULT 0");
-    ensureColumn(this.db, "plans", "planning_run_id", "TEXT");
-    ensureColumn(this.db, "plans", "planning_executor_id", "TEXT");
-    this.db.exec(`CREATE TABLE IF NOT EXISTS plans (
-      id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL, project_id TEXT,
-      title TEXT NOT NULL, objective TEXT NOT NULL, stage TEXT NOT NULL,
-      planning_task_id TEXT, execution_task_id TEXT, planning_executor_id TEXT,
-      plan_markdown TEXT, plan_path TEXT, revision INTEGER NOT NULL DEFAULT 0,
-      execution_json TEXT,
-      created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
-      approved_at TEXT, completed_at TEXT, error TEXT
-    );
-    CREATE INDEX IF NOT EXISTS plans_conversation_idx ON plans(conversation_id, updated_at);
-    CREATE INDEX IF NOT EXISTS plans_stage_idx ON plans(stage, updated_at);`);
-    ensureColumn(this.db, "run_checkpoints", "proof_json", "TEXT");
-    ensureColumn(this.db, "run_checkpoints", "event_seq", "INTEGER");
-    ensureColumn(this.db, "tasks", "external_ref", "TEXT");
-    ensureColumn(this.db, "tasks", "request_hash", "TEXT");
-    ensureColumn(this.db, "method_candidates", "generation", "INTEGER");
-    ensureColumn(this.db, "method_candidates", "fingerprint", "TEXT");
-    ensureColumn(this.db, "model_profiles", "context_window_tokens", "INTEGER NOT NULL DEFAULT 128000");
-    ensureColumn(this.db, "model_profiles", "max_output_tokens", "INTEGER NOT NULL DEFAULT 8000");
-    ensureColumn(this.db, "conversation_context_state", "last_usage_json", "TEXT");
-    ensureColumn(this.db, "skills", "trial_task_ids_json", "TEXT NOT NULL DEFAULT '[]'");
-    ensureColumn(this.db, "skills", "source_url", "TEXT");
-    ensureColumn(this.db, "skills", "source_ref", "TEXT");
-    ensureColumn(this.db, "skills", "read_only", "INTEGER NOT NULL DEFAULT 0");
-    ensureColumn(this.db, "skills", "permissions_json", "TEXT NOT NULL DEFAULT '{}'");
-    ensureColumn(this.db, "skills", "actions_json", "TEXT NOT NULL DEFAULT '[]'");
-    ensureColumn(this.db, "skills", "last_checked_at", "TEXT");
-    ensureColumn(this.db, "task_proposals", "inputs_json", "TEXT");
-    ensureColumn(this.db, "runs", "executor_id", "TEXT");
-    ensureColumn(this.db, "runs", "checkpoint_seq", "INTEGER");
-    ensureColumn(this.db, "runs", "budget_json", "TEXT");
-    ensureColumn(this.db, "runs", "parent_run_id", "TEXT");
-    ensureColumn(this.db, "runs", "handoff_id", "TEXT");
-    ensureColumn(this.db, "handoffs", "generation", "INTEGER NOT NULL DEFAULT 0");
-    ensureColumn(this.db, "handoffs", "source_cursor", "INTEGER NOT NULL DEFAULT 0");
-    ensureColumn(this.db, "handoffs", "verification_json", "TEXT");
-    ensureColumn(this.db, "handoffs", "artifact_ref", "TEXT");
-    ensureColumn(this.db, "sync_peers", "token_cipher", "TEXT");
-    ensureColumn(this.db, "sync_peers", "remote_instance_id", "TEXT");
-    ensureColumn(this.db, "conversations", "settings_json", "TEXT");
-    ensureColumn(this.db, "conversations", "deleted_at", "TEXT");
-    ensureColumn(this.db, "conversations", "trash_batch_id", "TEXT");
-    ensureColumn(this.db, "tasks", "budget_override_json", "TEXT");
-    ensureColumn(this.db, "tasks", "harness_variant_id", "TEXT");
-    ensureColumn(this.db, "tasks", "execution_mode", "TEXT");
-    ensureColumn(this.db, "tasks", "deleted_at", "TEXT");
-    ensureColumn(this.db, "tasks", "trash_batch_id", "TEXT");
-    ensureColumn(this.db, "chat_messages", "kind", "TEXT");
-    ensureColumn(this.db, "chat_messages", "task_status", "TEXT");
-    ensureColumn(this.db, "connection_sessions", "disconnect_reason", "TEXT");
-    ensureColumn(this.db, "approvals", "goal_id", "TEXT");
-    ensureColumn(this.db, "approvals", "action_digest", "TEXT");
-    ensureColumn(this.db, "approvals", "permission_mode", "TEXT");
-    ensureColumn(this.db, "approvals", "context", "TEXT");
-    ensureColumn(this.db, "approvals", "max_uses", "INTEGER");
-    ensureColumn(this.db, "approvals", "used_count", "INTEGER");
-    ensureColumn(this.db, "approvals", "approved_by", "TEXT");
-    ensureColumn(this.db, "approvals", "issued_at", "TEXT");
-    ensureColumn(this.db, "approvals", "revoked_at", "TEXT");
-    ensureColumn(this.db, "approvals", "action_json", "TEXT");
-    ensureColumn(this.db, "approvals", "rejection_count", "INTEGER");
-    ensureColumn(this.db, "effects", "goal_id", "TEXT");
-    ensureColumn(this.db, "effects", "effect_type", "TEXT");
-    ensureColumn(this.db, "effects", "replay_policy", "TEXT");
-    ensureColumn(this.db, "effects", "action_digest", "TEXT");
-    ensureColumn(this.db, "effects", "resolved_action_digest", "TEXT");
-    ensureColumn(this.db, "effects", "attempt_count", "INTEGER");
-    ensureColumn(this.db, "effects", "max_attempts", "INTEGER");
-    ensureColumn(this.db, "effects", "lease_owner", "TEXT");
-    ensureColumn(this.db, "effects", "lease_expires_at", "TEXT");
-    ensureColumn(this.db, "effects", "available_at", "TEXT");
-    ensureColumn(this.db, "effects", "provider", "TEXT");
-    ensureColumn(this.db, "effects", "provider_ref", "TEXT");
-    ensureColumn(this.db, "effects", "reconcile_ref", "TEXT");
-    ensureColumn(this.db, "effects", "reconciled_at", "TEXT");
-    ensureColumn(this.db, "effects", "target_key", "TEXT");
-    ensureColumn(this.db, "effects", "suspend_reason", "TEXT");
-    ensureColumn(this.db, "scheduled_jobs", "catch_up_policy", "TEXT NOT NULL DEFAULT 'run_once'");
-    ensureColumn(this.db, "scheduled_jobs", "catch_up_max_runs", "INTEGER NOT NULL DEFAULT 3");
-    ensureColumn(this.db, "scheduled_jobs", "priority", "INTEGER NOT NULL DEFAULT 5");
-    ensureColumn(this.db, "scheduled_jobs", "failure_count", "INTEGER NOT NULL DEFAULT 0");
-    ensureColumn(this.db, "scheduled_jobs", "cooldown_until", "TEXT");
-    ensureColumn(this.db, "scheduled_jobs", "delete_after_run", "INTEGER NOT NULL DEFAULT 0");
-    ensureColumn(this.db, "scheduled_jobs", "paused_reason", "TEXT");
-    ensureColumn(this.db, "scheduled_job_runs", "effect_id", "TEXT");
-    ensureColumn(this.db, "scheduled_job_runs", "idempotency_key", "TEXT");
-    ensureColumn(this.db, "scheduled_job_runs", "attempt", "INTEGER NOT NULL DEFAULT 1");
-    ensureColumn(this.db, "scheduled_job_runs", "failure_class", "TEXT");
-    ensureColumn(this.db, "scheduled_job_runs", "receipt_json", "TEXT");
-    ensureColumn(this.db, "memory_recalls", "lane", "TEXT NOT NULL DEFAULT 'on_demand'");
-    ensureColumn(this.db, "attention_items", "entity_id", "TEXT");
-    ensureColumn(this.db, "attention_items", "evidence_refs_json", "TEXT NOT NULL DEFAULT '[]'");
-    ensureColumn(this.db, "attention_items", "options_json", "TEXT NOT NULL DEFAULT '[]'");
-    ensureColumn(this.db, "attention_items", "impact", "REAL");
-    ensureColumn(this.db, "attention_items", "urgency", "REAL");
-    ensureColumn(this.db, "attention_items", "confidence", "REAL");
-    ensureColumn(this.db, "attention_items", "reversibility", "TEXT");
-    ensureColumn(this.db, "attention_items", "blast_radius", "TEXT");
-    ensureColumn(this.db, "attention_items", "score", "REAL");
-    ensureColumn(this.db, "attention_items", "aggregation_key", "TEXT");
-    ensureColumn(this.db, "attention_items", "shadowed", "INTEGER NOT NULL DEFAULT 0");
-    ensureColumn(this.db, "context_packs", "parent_pack_id", "TEXT");
-    for (const table of ["memories", "memory_versions"] as const) {
-      ensureColumn(this.db, table, "tier", "TEXT NOT NULL DEFAULT 'episodic'");
-      ensureColumn(this.db, table, "origin_class", "TEXT NOT NULL DEFAULT 'agent'");
-      ensureColumn(this.db, table, "source_kind", "TEXT NOT NULL DEFAULT 'system'");
-      ensureColumn(this.db, table, "source_ref", "TEXT NOT NULL DEFAULT ''");
-      ensureColumn(this.db, table, "session_id", "TEXT");
-      ensureColumn(this.db, table, "trust", "TEXT NOT NULL DEFAULT 'medium'");
-      ensureColumn(this.db, table, "taint", "TEXT NOT NULL DEFAULT 'clean'");
-      ensureColumn(this.db, table, "importance", "REAL NOT NULL DEFAULT 0.5");
-      ensureColumn(this.db, table, "retention", "TEXT NOT NULL DEFAULT '30d'");
-      ensureColumn(this.db, table, "supersession_key", "TEXT");
-      ensureColumn(this.db, table, "content_hash", "TEXT NOT NULL DEFAULT ''");
-      ensureColumn(this.db, table, "last_verified_at", "TEXT");
-      ensureColumn(this.db, table, "expires_at", "TEXT");
-    }
-    this.db.exec(`
-      DELETE FROM chat_messages
-      WHERE kind = 'task_status'
-        AND rowid NOT IN (
-          SELECT MAX(rowid) FROM chat_messages
-          WHERE kind = 'task_status'
-          GROUP BY conversation_id, task_id
-        );
-      CREATE UNIQUE INDEX IF NOT EXISTS chat_messages_task_status_idx
-        ON chat_messages(conversation_id, task_id)
-        WHERE kind = 'task_status' AND task_id IS NOT NULL;
-      CREATE INDEX IF NOT EXISTS model_profiles_provider_idx ON model_profiles(provider_id, updated_at);
-      CREATE INDEX IF NOT EXISTS settings_migrations_status_idx ON settings_migrations(status, updated_at);
-      CREATE INDEX IF NOT EXISTS method_candidates_fingerprint_idx ON method_candidates(fingerprint);
-      CREATE UNIQUE INDEX IF NOT EXISTS tasks_external_ref_idx
-        ON tasks(external_ref) WHERE external_ref IS NOT NULL;
-      CREATE INDEX IF NOT EXISTS approvals_action_digest_idx ON approvals(action_digest);
-      CREATE INDEX IF NOT EXISTS effects_target_status_idx ON effects(target_key, status, created_at);
-      CREATE INDEX IF NOT EXISTS effects_available_idx ON effects(status, available_at);
-      CREATE INDEX IF NOT EXISTS reconcile_queue_status_idx ON reconcile_queue(status, created_at);
-      CREATE INDEX IF NOT EXISTS reconcile_queue_task_idx ON reconcile_queue(task_id, status);
-      CREATE INDEX IF NOT EXISTS goals_state_idx ON goals(current_state, updated_at);
-      CREATE INDEX IF NOT EXISTS goals_wake_idx ON goals(armed, next_wake_at);
-      CREATE INDEX IF NOT EXISTS goal_rounds_goal_idx ON goal_rounds(goal_id, round_index);
-      CREATE INDEX IF NOT EXISTS goal_rounds_status_idx ON goal_rounds(status, started_at);
-      CREATE INDEX IF NOT EXISTS tasks_goal_idx ON tasks(goal_id, created_at);
-      CREATE INDEX IF NOT EXISTS goal_completion_reports_goal_idx ON goal_completion_reports(goal_id, checked_at);
-      CREATE INDEX IF NOT EXISTS memories_lane_idx ON memories(status, tier, trust, taint, updated_at);
-      CREATE INDEX IF NOT EXISTS memories_expiry_idx ON memories(expires_at, status);
-      CREATE INDEX IF NOT EXISTS memory_consolidation_runs_status_idx ON memory_consolidation_runs(status, started_at);
-      CREATE INDEX IF NOT EXISTS memory_forget_tombstones_hash_idx ON memory_forget_tombstones(content_hash);
-      CREATE INDEX IF NOT EXISTS memory_forget_tombstones_memory_idx ON memory_forget_tombstones(memory_id);
-      CREATE INDEX IF NOT EXISTS skills_status_idx ON skills(status, pinned, updated_at);
-      CREATE INDEX IF NOT EXISTS skill_versions_skill_idx ON skill_versions(skill_id, created_at);
-      CREATE INDEX IF NOT EXISTS skill_usage_skill_idx ON skill_usage_events(skill_id, created_at);
-      CREATE INDEX IF NOT EXISTS skill_usage_task_idx ON skill_usage_events(task_id, created_at);
-      CREATE INDEX IF NOT EXISTS skill_curator_runs_started_idx ON skill_curator_runs(started_at);
-      CREATE INDEX IF NOT EXISTS standing_intents_state_idx ON standing_intents(state, updated_at);
-      CREATE INDEX IF NOT EXISTS attention_items_status_idx ON attention_items(status, priority, waiting_since);
-      CREATE INDEX IF NOT EXISTS attention_items_goal_idx ON attention_items(goal_id, status);
-      CREATE INDEX IF NOT EXISTS heartbeat_runs_started_idx ON heartbeat_runs(started_at);
-    `);
-    this.db.exec(`PRAGMA user_version = ${CURRENT_SCHEMA_VERSION}`);
-    this.setMeta("schemaVersion", String(CURRENT_SCHEMA_VERSION));
+    const hooks = {
+      getMeta: (key: string): string | null => {
+        // A downgraded fixture can keep the applied marker while dropping
+        // columns (tests do this by resetting PRAGMA user_version). Treat the
+        // migration as pending whenever the recorded schema version is behind.
+        if (key.startsWith("migration.applied.")) {
+          const version = Number((this.db.prepare("PRAGMA user_version").get() as { user_version?: number } | undefined)?.user_version ?? 0);
+          if (version < CURRENT_SCHEMA_VERSION) return null;
+        }
+        return this.getMeta(key);
+      },
+      setMeta: (key: string, value: string): void => this.setMeta(key, value)
+    };
+    runMigrations(this.db, [{
+      id: `runtime-schema-${CURRENT_SCHEMA_VERSION}`,
+      up: (db) => applyRuntimeSchema(db, hooks.setMeta)
+    }], hooks);
   }
 
   private ensureInstanceId(): string {
@@ -1105,14 +853,11 @@ export class HearthStore {
   }
 
   getMeta(key: string): string | null {
-    const row = this.db.prepare("SELECT value FROM app_meta WHERE key = ?").get(key) as DbRow | undefined;
-    return row ? String(row.value) : null;
+    return this.meta.get(key);
   }
 
   setMeta(key: string, value: string, updatedAt = new Date().toISOString()): void {
-    this.db.prepare(
-      "INSERT INTO app_meta (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at"
-    ).run(key, value, updatedAt);
+    this.meta.set(key, value, updatedAt);
   }
 
   getAppSetting(key: string): string | null {
@@ -6245,3 +5990,4 @@ function upsertTaskLease(db: DatabaseSync, lease: TaskLease): void {
     lease.heartbeatAt, lease.createdAt, lease.updatedAt
   );
 }
+

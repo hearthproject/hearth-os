@@ -16,15 +16,14 @@ const MAX_LINES = 1500;
 
 // Recorded 2026-11-30. Lower these as files are split; never raise silently.
 const DEBT = new Map([
-  ["packages/eventlog/src/database.ts", 6248],
+  ["packages/eventlog/src/database.ts", 5994],
   ["apps/server/src/scheduler.ts", 4861],
   ["apps/server/src/app.ts", 4020],
   ["apps/web/src/pages/ChatPage.tsx", 3297],
   ["packages/core/src/types.ts", 3217],
   ["apps/server/src/native-executor.ts", 2098],
   ["packages/agent-runtime/src/tools.ts", 2018],
-  ["packages/agent-runtime/src/runtime.ts", 1927],
-  ["apps/server/src/goals.ts", 1509]
+  ["packages/agent-runtime/src/runtime.ts", 1927]
 ]);
 
 function walk(directory, files = []) {

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { PERMISSION_PROFILE_DEFAULTS, permissionProfileForTask } from "@hearth/core";
+import { clipText, normalizeNote, sanitizeBudget, titleFromObjective, uniqueStrings } from "./goal-text.ts";
 import type {
   ArtifactRecord,
   ExecutorHealth,
@@ -1468,41 +1469,4 @@ function commandCriteriaKey(criteria: GoalContract["successCriteria"]): string {
     .join("\u0001");
 }
 
-function sanitizeBudget(budget: {
-  maxTurns?: number | undefined;
-  maxToolCalls?: number | undefined;
-  maxTokens?: number | undefined;
-  maxDurationMs?: number | undefined;
-  maxHumanMinutes?: number | undefined;
-}): GoalContract["budget"] {
-  const result: GoalContract["budget"] = {};
-  const apply = (key: "maxTurns" | "maxToolCalls" | "maxTokens" | "maxDurationMs" | "maxHumanMinutes", value: number | undefined): void => {
-    if (value !== undefined && Number.isFinite(value) && value >= 0) {
-      result[key] = Math.trunc(value);
-    }
-  };
-  apply("maxTurns", budget.maxTurns);
-  apply("maxToolCalls", budget.maxToolCalls);
-  apply("maxTokens", budget.maxTokens);
-  apply("maxDurationMs", budget.maxDurationMs);
-  apply("maxHumanMinutes", budget.maxHumanMinutes);
-  return result;
-}
 
-function titleFromObjective(objective: string): string {
-  const firstLine = objective.split("\n")[0]?.trim() ?? "";
-  return (firstLine.length > 24 ? `${firstLine.slice(0, 24)}…` : firstLine) || "持久目标";
-}
-
-function normalizeNote(value: string | undefined, fallback: string): string {
-  return clipText(value?.trim() || fallback, 1200);
-}
-
-function clipText(value: string, max: number): string {
-  const text = value.replace(/\r\n/g, "\n").trim();
-  return text.length <= max ? text : `${text.slice(0, max - 1)}…`;
-}
-
-function uniqueStrings(values: string[]): string[] {
-  return [...new Set(values.map((value) => value.trim()).filter(Boolean))];
-}

@@ -33,14 +33,16 @@
 
 已完成：
 
-- `packages/eventlog/src/schema.ts` 从 `database.ts` 抽出 `SCHEMA` 与 `CURRENT_SCHEMA_VERSION`（946 行），`database.ts` 降到 6248 行；`database.test.ts` 22 条全绿。
+- `packages/eventlog/src/schema.ts` 从 `database.ts` 抽出 `SCHEMA` 与 `CURRENT_SCHEMA_VERSION`（946 行），随后 `migrations/runtime.ts` 抽出运行期增量迁移、`migrations/runner.ts` 提供可回滚的迁移执行器；`database.ts` 降到 5994 行；`database.test.ts` 22 条全绿。
+- `store/meta-repository.ts` 抽出 `app_meta` repository，`HearthStore` 保留兼容方法；`store/repositories.ts` 声明 Task/Run 目标接口。
 - `scripts/check-file-size.mjs` 成为 CI 门禁：新文件 >1500 行直接失败；存量文件记录基线，只允许下降，不允许增长；`packages/*` 不得 import `apps/*`。
+- `apps/server/src/goals.ts` 的文本 helper 抽到 `goal-text.ts`，降到 1500 行以下（债务清单移除）。
 - `packages/eval-core` 的 runner 已 <1500 行（1446）。
 
 未完成（债务清单与基线见 `scripts/check-file-size.mjs`）：
 
-- `scheduler.ts` 4861、`app.ts` 4020、`ChatPage.tsx` 3297、`core/types.ts` 3217、`native-executor.ts` 2098、`tools.ts` 2018、`runtime.ts` 1927、`goals.ts` 1509；
-- knip 仍有 unused exports/types，未清零；
-- repository 接口/migration runner 仍留在 `HearthStore` 内。
+- `scheduler.ts` 4861、`app.ts` 4020、`ChatPage.tsx` 3297、`core/types.ts` 3217、`native-executor.ts` 2098、`tools.ts` 2018、`runtime.ts` 1927；
+- task/run/evidence repository 仍以 `HearthStore` 方法形式存在，尚未物理搬出；
+- knip 仍有 unused exports/types，未清零。
 
 拆分顺序不变：先 store，再 scheduler 纯函数，再 routes/executor/runtime；每一步只移动代码，保持公共 API 与事件契约不变。

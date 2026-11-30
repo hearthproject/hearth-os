@@ -98,8 +98,9 @@
 
 | 能力 | 证据等级 | 代码位置 | 测试/证据 | 已知限制 |
 | --- | --- | --- | --- | --- |
-| 文件行数与包边界门禁 | implemented | `scripts/check-file-size.mjs`、CI `lint:filesize` | 新文件 >1500 行失败；存量基线棘轮；包不得 import apps | 存量 9 个文件仍在债务清单 |
-| eventlog schema 拆分 | implemented | `packages/eventlog/src/schema.ts` | `database.ts` 7190→6248；`database.test.ts` 22 条 | 剩余 repository 方法未拆 |
+| 文件行数与包边界门禁 | implemented | `scripts/check-file-size.mjs`、CI `lint:filesize` | 新文件 >1500 行失败；存量基线棘轮；包不得 import apps | 存量 8 个文件仍在债务清单 |
+| eventlog schema 拆分 | implemented | `packages/eventlog/src/schema.ts` | `database.ts` 7190→5994；`database.test.ts` 22 条 | task/run repository 方法未物理搬出 |
+| repository 接口与迁移执行器 | implemented | `store/meta-repository.ts`、`store/repositories.ts`、`migrations/runner.ts` | 迁移 up/down 测试 2 条；meta repository 委托 | 其余 repository 仍为 facade 方法 |
 | 拆分顺序 ADR | implemented | `docs/adr/0010-refactor-sequence.md` | 状态与债务清单已更新 | scheduler/app/executor 未完成 |
 | EV runner <1500 行 | implemented | `apps/eval-server/src/runner.ts` | 1446 行 | 仅行数达标，未按域拆文件 |
 
