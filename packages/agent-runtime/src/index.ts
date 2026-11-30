@@ -44,3 +44,4 @@ export * from "./harness/goal.ts";
 export * from "./harness/memory.ts";
 export * from "./harness/hooks.ts";
 export * from "./harness/cassette.ts";
+export * from "./trajectory-export.ts";
