@@ -56,7 +56,7 @@ describe("merge pipeline", { timeout: 120_000 }, () => {
       branch: "writer-a",
       baseSha: base,
       targetBranch: "main",
-      acceptance: ["node -e 0"]
+      acceptance: [`"${process.execPath}" -e 0`]
     });
     expect(one.status).toBe("merged");
     expect(one.diffStat).toContain("1 file");
@@ -110,7 +110,7 @@ describe("merge pipeline", { timeout: 120_000 }, () => {
       branch: "writer-a",
       baseSha: base,
       targetBranch: "main",
-      acceptance: ['node -e "process.exit(1)"']
+      acceptance: [`"${process.execPath}" -e "process.exit(1)"`]
     });
     expect(failed.status).toBe("acceptance_failed");
     expect(git(root, ["rev-parse", "HEAD"])).toBe(base);
