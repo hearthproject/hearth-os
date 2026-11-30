@@ -26,6 +26,7 @@ import { diffWorkspace, formatChangeManifest, snapshotWorkspace, type WorkspaceS
 import { BROWSER_ENABLED, BROWSER_EVIDENCE_DIR, BROWSER_EXTENSION_TOKEN_PATH, BROWSER_MCP_OUTPUT_DIR, BROWSER_PROFILE_DIR, BROWSER_RECIPE_DIR, BROWSER_STATE_PATH, CONTEXT_BLOB_DIR, DOSSIER_DIR, EXECUTOR_SETTINGS_PATH, GIT_CACHE_DIR, MASTER_KEY_PATH, MODEL_SETTINGS_PATH, REPO_ROOT, SOURCE_CONTENT_DIR, WORKSPACE_DIR } from "./config.ts";
 import { DossierStore } from "./dossier.ts";
 import { rememberSystemContext } from "./system-context-registry.ts";
+import { TenantError, TenantRegistry } from "./tenants/quota.ts";
 import { BrowserEvidenceStore } from "./browser-evidence.ts";
 import { BrowserService } from "./browser-service.ts";
 import { BrowserSessionManager, redactBrowserUrl, type BrowserTakeoverKind } from "./browser-session.ts";
@@ -158,6 +159,8 @@ export interface SchedulerOptions {
   webSearch?: WebSearchService;
   mcpServers?: McpServerService;
   worktrees?: TaskWorktreeService;
+  /** Optional tenant quota ledger. When present scheduler runs acquire/release it. */
+  tenants?: TenantRegistry;
   leaseHeartbeatMs?: number;
   githubRun?: CommandRunner | undefined;
   githubCacheRoot?: string | undefined;
@@ -209,6 +212,7 @@ function abortableSleep(ms: number, signal: AbortSignal): Promise<void> {
 
 export class HearthScheduler {
   private readonly service: HearthService;
+  private readonly tenants: TenantRegistry | undefined;
   private readonly repoRoot: string;
   private readonly workspaceRoot: string;
   private readonly artifactBase: string;
@@ -280,6 +284,7 @@ export class HearthScheduler {
 
   constructor(options: SchedulerOptions) {
     this.service = options.service;
+    this.tenants = options.tenants;
     this.repoRoot = options.repoRoot ?? REPO_ROOT;
     this.workspaceRoot = options.workspaceRoot ?? WORKSPACE_DIR;
     this.artifactBase = options.artifactBase ?? REPO_ROOT;
@@ -2044,6 +2049,29 @@ export class HearthScheduler {
       throw error;
     }
     const leaseEpoch = lease.epoch;
+    const tenantId = (startingTask as TaskRecord & { tenantId?: string }).tenantId ?? "local";
+    const runCountBefore = this.service.store.listRuns(taskId).length;
+    let tenantQuotaHeld = false;
+    if (this.tenants) {
+      try {
+        this.tenants.acquire(tenantId);
+        tenantQuotaHeld = true;
+      } catch (error) {
+        this.leases.release(taskId, leaseEpoch);
+        if (!(error instanceof TenantError)) throw error;
+        this.service.updateTask(taskId, {
+          status: "waiting_input",
+          nextAction: "租户并发配额已用尽，请等待当前任务结束后重试",
+          error: {
+            kind: "quota",
+            message: error.message,
+            recoverable: true,
+            guidance: "等待其他运行结束，或由管理员提高该租户的 maxConcurrency"
+          }
+        });
+        return;
+      }
+    }
     const delegationJob = this.service.store.getDelegationJobByChildTask(taskId);
     const delegationJobId = delegationJob?.id ?? null;
     const delegationOwner = delegationJob ? `scheduler:${this.leases.ownerId}` : null;
@@ -2555,6 +2583,18 @@ export class HearthScheduler {
         return;
       }
     } finally {
+      if (tenantQuotaHeld && this.tenants) {
+        try {
+          const addedRuns = this.service.store.listRuns(taskId).slice(runCountBefore);
+          const added = this.usageForRuns(addedRuns);
+          this.tenants.recordUsage(tenantId, { tokens: added.tokens });
+        } catch {
+          // Usage accounting must not change the task outcome; the audit entry
+          // already records the acquire/release pair.
+        } finally {
+          this.tenants.release(tenantId);
+        }
+      }
       this.finalizeDelegation(taskId, delegationJobId, delegationOwner);
       this.controllers.delete(taskId);
       this.cancelled.delete(taskId);

@@ -1034,6 +1034,7 @@ export async function buildServer(options: BuildServerOptions = {}) {
   const scheduler = options.startScheduler
     ? new HearthScheduler({
         service,
+        tenants,
         ...(options.hostKernel ? { host: options.hostKernel } : {}),
         approvals,
         goals,
