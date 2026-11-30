@@ -43,6 +43,11 @@
 
 见 `hearth-eval` 的 `docs/evidence/capability-matrix.md`。OS 侧仅提供 runtime manifest/evidence contract 与 Hearth adapter 的被调用接口。
 
+| 能力 | 证据等级 | 代码位置 | 测试/证据 | 已知限制 |
+| --- | --- | --- | --- | --- |
+| 机制消融矩阵 4×10 | implemented | `hearth-eval apps/eval-server/src/ablation-cli.ts` | `docs/reports/ablation-plan.json`（120 runs）；`catalog-v2.test.ts` 配比断言 | `real_run_pending`：0 次真实模型执行 |
+| 重复副作用率 RQ1 指标 | implemented | `hearth-eval packages/eval-core/src/trace.ts`、`variant-lab.ts` | `trace.test.ts`、`variant-lab.test.ts` 正负 delta | 依赖 `tool.call` 的 effect/target，缺字段时不计入 |
+
 ## Wave 4 — Benchmark 闭环
 
 | 能力 | 证据等级 | 代码位置 | 测试/证据 | 已知限制 |

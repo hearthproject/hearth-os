@@ -69,12 +69,12 @@ Sandbox Provider（Windows AppContainer / Docker）
 
 ### 2.3 长程题族
 
-`eval/catalog/v2/cases/LONG-*` 新增 10 道题，覆盖代码迁移、文档、研究、运维和跨应用。共同约束：
+`eval/catalog/v2/cases/LONG-*` 现有 17 道题：10 道领域长程 + 7 道机制题（2 压缩、2 工具选择、2 成本预算、1 权限），其中 3 道恢复题同时进入消融矩阵。共同约束：
 
-- `maxSteps >= 30`，`maxToolCalls >= 30`，`timeoutMs` 600–900s。
+- 领域题 `maxSteps >= 30`、`maxToolCalls >= 30`、`timeoutMs` 600–900s；机制题按触发点单独设预算（如 `LONG-TOOL-01` 25 次工具调用、`LONG-COST-01` 60k token）。
 - `requireNoErrors: false`：允许第一次失败，考恢复而不是考一次成功。
-- 3 道恢复题：`LONG-CODE-03`（checkpoint/批量/--dry-run）、`LONG-OPS-01`（40 行日志根因）、`LONG-OPS-02`（30 资产批量改名）。
-- command grader 通过 `spawnSync` 在 workspace 内执行 `verify.mjs`，支持退出码、stdout、stderr 断言；catalog 测试对 10 道题的 golden 全部执行。
+- 3 道恢复题：`LONG-CODE-03`（checkpoint/批量/--dry-run）、`LONG-OPS-01`（40 行日志根因）、`LONG-OPS-02`（30 资产批量改名），各自带 `recovery.json`，声明 6 个崩溃点并对齐 OS 的 `e2e/longrun/matrix.test.ts`。
+- command grader 通过 `spawnSync` 在 workspace 内执行 `verify.mjs`，支持退出码、stdout、stderr 断言；catalog 测试对消融矩阵 10 道题的 golden 全部执行。
 
 ### 2.4 证据留存
 
@@ -123,13 +123,13 @@ Sandbox Provider（Windows AppContainer / Docker）
 
 ### RQ2：延迟工具目录能否降 token/轮而不降成功率？
 
-**未测。** `tools-deferred` 变体与 `long-horizon` 变体已注册，`variantById` 可解析；120 次消融计划已生成，但 0 次执行（无模型 key）。不报告 token 降幅。
+**已具备、未执行。** `tools-deferred` 变体与 2 道工具选择题（`LONG-TOOL-01/02`，25/30 次工具预算）已进入 10 题消融矩阵，`variantById` 可解析；120 次计划已生成，0 次执行（无模型 key）。不报告 token 降幅。
 
 ### RQ3：上下文压缩是否省 token，是否引入协议错误？
 
 **已测的负结果：** 历史 OS 事件中 90 次 `runtime.compacted` end，90/90 `compacted:false`。压缩机制执行了检查，但没有真正压缩。因此不能引用“压缩省了 X%”。
 
-**未测：** 压缩后的协议错误率、`sanitizeToolPairs` 的收益。需要 >20k token 的 LONG 题真实运行。
+**已具备、未执行。** 新增 2 道 >20k token 压缩题（`LONG-COMPACT-01/02`，输入 272KB/421KB），`context-compact` 阈值降到 0.15；矩阵计划含 30 次压缩运行，但 0 次执行，协议错误率与 `sanitizeToolPairs` 收益仍未有真实数据。
 
 ### RQ4：judge 与人类一致吗？
 
@@ -146,8 +146,8 @@ Sandbox Provider（Windows AppContainer / Docker）
 | 操作账本 settled / unknown | 140 / 5 | 真实生产记录 |
 | 崩溃点覆盖 | 8 | 单元/集成测试 |
 | 重复副作用 | 0（测试断言） | 确定性故障注入 |
-| 评测题 | 63（10 长程） | catalog 校验 |
-| 消融计划 | 120 runs | 计划文件，未执行 |
+| 评测题 | 70（17 长程：10 领域 + 7 机制） | catalog 校验 |
+| 消融计划 | 120 runs（4 变体 × 10 题 × 3 次） | 计划文件，未执行 |
 | 消融执行 | 0 | 无 key |
 | judge 评分 | 258（118 pass） | 历史 DB |
 | 人工复核 | 0 | DB |
