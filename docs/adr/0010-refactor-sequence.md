@@ -43,7 +43,9 @@
 
 未完成（债务清单与基线见 `scripts/check-file-size.mjs`）：
 
-- `scheduler.ts` 4861、`app.ts` 4020、`ChatPage.tsx` 3297、`core/types.ts` 3217、`native-executor.ts` 2098、`tools.ts` 2018、`runtime.ts` 1927；
+- `scheduler.ts`、`app.ts`、`ChatPage.tsx`、`core/types.ts`、`tools.ts`、`runtime.ts` 仍在债务清单；`native-executor.ts` 已从 2043 行降到 1091 行，债务项已移除；
 - task/run/evidence repository 仍以 `HearthStore` 方法形式存在，尚未物理搬出。
+- 新增：`native-executor` 的沙箱准备抽到 `sandbox/native-sandbox.ts`，结果规范化抽到 `evidence/deliverable-normalization.ts`；scheduler 纯函数状态机落在 `scheduler/state-machine.ts`（含 7 条单测）。
 
 拆分顺序不变：先 store，再 scheduler 纯函数，再 routes/executor/runtime；每一步只移动代码，保持公共 API 与事件契约不变。
+

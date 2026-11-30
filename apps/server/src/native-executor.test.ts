@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { TaskRecord } from "@hearth/core";
 import type { AgentTool } from "@hearth/agent-runtime";
-import { NATIVE_PLAN_TOOL_NAMES, directReadTool, dedupeTools, refreshNativeResume, jsonDeliverableIssue, nativePermissionsFor, nativeProgressForEvent, nativeSystemPrompt, normalizeJsonDeliverables, withPlanTools } from "./native-executor.ts";
+import { NATIVE_PLAN_TOOL_NAMES, directReadTool, dedupeTools, refreshNativeResume, nativePermissionsFor, nativeProgressForEvent, nativeSystemPrompt, withPlanTools } from "./native-executor.ts";
+import { jsonDeliverableIssue, normalizeJsonDeliverables } from "./evidence/deliverable-normalization.ts";
 import { createBuiltinTools, defaultTaskPermissions, runAgent } from "@hearth/agent-runtime";
 import { wantsDirectFileRead } from "./task-intent.ts";
 

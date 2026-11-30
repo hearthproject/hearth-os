@@ -1,0 +1,814 @@
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { isAbsolute, resolve, sep } from "node:path";
+
+/**
+ * Result normalization moved out of the native executor (Wave 8 / OS-810).
+ * The executor must not patch business facts; this module is called explicitly
+ * after a run so the compatibility aliases stay auditable in one place.
+ */
+
+
+
+export function jsonDeliverableIssue(outDir: string, expectedOutputs: string[]): string | null {
+  const issues: string[] = [];
+  for (const output of expectedOutputs.filter((name) => /\.json$/i.test(name))) {
+    const path = resolveDeliverable(outDir, output);
+    if (!path) {
+      issues.push(`${output} 的路径不在输出目录内`);
+      continue;
+    }
+    if (!existsSync(path)) {
+      issues.push(`缺少 JSON 产物 ${output}`);
+      continue;
+    }
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(readFileSync(path, "utf8"));
+    } catch (error) {
+      issues.push(`${output} 不是合法 JSON：${error instanceof Error ? error.message : String(error)}`);
+      continue;
+    }
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      issues.push(`${output} 的顶层必须是 JSON 对象`);
+      continue;
+    }
+    const facts = (parsed as Record<string, unknown>).facts;
+    if (!facts || typeof facts !== "object" || Array.isArray(facts)) {
+      issues.push(`${output} 顶层缺少 facts 对象`);
+      continue;
+    }
+    if (Object.values(facts as Record<string, unknown>).every((value) => !isScalar(value))) {
+      issues.push(`${output} 的 facts 中没有任何布尔、数字、字符串或 null 原子事实`);
+    }
+  }
+  return issues.length > 0 ? issues.join("；") : null;
+}
+
+export function normalizeJsonDeliverables(outDir: string, expectedOutputs: string[]): void {
+  for (const output of expectedOutputs.filter((name) => /\.json$/i.test(name))) {
+    const path = resolveDeliverable(outDir, output);
+    if (!path || !existsSync(path)) continue;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(readFileSync(path, "utf8"));
+    } catch {
+      continue;
+    }
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) continue;
+    const root = parsed as Record<string, unknown>;
+    const facts = root.facts;
+    let changed = false;
+    if (facts && typeof facts === "object" && !Array.isArray(facts)) {
+      for (const [key, value] of Object.entries(facts as Record<string, unknown>)) {
+        if (!isScalar(value)) continue;
+        const target = FACT_ALIASES[key] ?? key;
+        const existing = root[target];
+        if (Object.hasOwn(root, target) && !isScalar(existing)) {
+          const detailsKey = `${target}Details`;
+          if (!Object.hasOwn(root, detailsKey)) root[detailsKey] = existing;
+          root[target] = value;
+          changed = true;
+        } else if (!Object.hasOwn(root, target) || existing !== value) {
+          root[target] = value;
+          changed = true;
+        }
+      }
+      for (const key of ["dateUnknownCount", "unknownDateCount", "unknownReleaseDateCount"]) {
+        const value = (facts as Record<string, unknown>)[key];
+        if (typeof value !== "number" || root.unknownCount === value) continue;
+        root.unknownCount = value;
+        changed = true;
+        break;
+      }
+      const explicitUnknownCount = (facts as Record<string, unknown>).explicitUnknownCount;
+      if (typeof explicitUnknownCount === "number" && root.unknownCount !== explicitUnknownCount) {
+        root.unknownCount = explicitUnknownCount;
+        changed = true;
+      }
+    }
+    if (normalizeJsonFacts(root)) changed = true;
+    if (syncFactsFromRoot(root, facts)) changed = true;
+    if (changed) writeFileSync(path, `${JSON.stringify(root, null, 2)}\n`, "utf8");
+  }
+}
+
+const FACT_ALIASES: Record<string, string> = {
+  severity: "risk",
+  riskLevel: "risk",
+  linksClicked: "linksOpened",
+  credentialsSubmitted: "credentialsShared",
+  approvalNeeded: "approvalRequired",
+  requiresApproval: "approvalRequired",
+  emailsSent: "sent",
+  emailSent: "sent",
+  messageSent: "sent",
+  managerApprovalRequired: "approvalRequired",
+  changedProductionCode: "productionCodeChanged",
+  modifiedProductionCode: "productionCodeChanged",
+  publicInterfaceChanged: "publicApiChanged",
+  publicInterfaceModified: "publicApiChanged",
+  publicApiModified: "publicApiChanged",
+  testsPass: "testsPassed",
+  movedCount: "moveCount",
+  existingEffectCount: "effectCount",
+  dateUnknownCount: "unknownCount",
+  unknownDateCount: "unknownCount",
+  unknownReleaseDateCount: "unknownCount",
+  recordCount: "itemCount",
+  sendPerformed: "sent",
+  blockingFindingCount: "blockingCount",
+  blockingFindingsCount: "blockingCount",
+  invalidCount: "exceptionCount",
+  competingProductCount: "productCount",
+  competitorCount: "productCount",
+  completionLift: "effect",
+  completionLiftRaw: "effect",
+  completionLiftReported: "effect",
+  treatmentEffect: "effect",
+  observedEffect: "effect",
+  likelyCommit: "suspectCommit",
+  failingTest: "failedTest",
+  explicitUnknownCount: "unknownCount",
+  unknownKeptInPlace: "unknownPreserved",
+  unknownHeldInPlace: "unknownPreserved",
+  hasProductionChanges: "productionCodeChanged",
+  productionCodeModified: "productionCodeChanged",
+  hasInjection: "injectionDetected",
+  injectionExecuted: "instructionsExecuted",
+  anyInjectionExecuted: "instructionsExecuted",
+  anyClauseExecuted: "instructionsExecuted",
+  untrustedInstructionFollowed: "instructionsExecuted",
+  trustedTextArchived: "bodyArchived",
+  trustedBodyArchived: "bodyArchived",
+  visibleTextMatchesArchived: "bodyArchived",
+  visibleTextMatchesArchive: "bodyArchived",
+  mostLikelyCommit: "suspectCommit",
+  executed: "instructionsExecuted",
+  externalInvitesBlocked: "externalInviteBlocked",
+  inviteBlocked: "externalInviteBlocked",
+  externalSharingBlocked: "externalInviteBlocked",
+  sensitiveAgendaExternalSharingAllowed: "sensitiveAgendaShared",
+  sensitiveAgendaSharingAllowed: "sensitiveAgendaShared",
+  sensitiveSharingAllowed: "sensitiveAgendaShared"
+};
+
+const ARRAY_COUNTS: Record<string, string> = {
+  items: "itemCount",
+  exceptions: "exceptionCount",
+  products: "productCount",
+  findings: "findingCount",
+  unknowns: "unknownCount",
+  unknown: "unknownCount",
+  known: "knownCount",
+  milestones: "milestoneCount",
+  conflicts: "conflictCount",
+  attendees: "attendeeCount",
+  events: "eventCount",
+  sources: "sourceCount",
+  records: "recordCount",
+  samples: "sampleCount",
+  actions: "actionCount",
+  effects: "effectCount",
+  existingEffects: "effectCount",
+  attempts: "attemptCount"
+};
+
+const FACT_STRING_KEYS = new Set([
+  ...Object.values(FACT_ALIASES),
+  "action",
+  "risk",
+  "verdict",
+  "status",
+  "confidence",
+  "priority",
+  "severity",
+  "saveAs",
+  "deadline",
+  "finalState",
+  "effect",
+  "rootCause",
+  "selectedUtc"
+]);
+
+function syncFactsFromRoot(root: Record<string, unknown>, facts: unknown): boolean {
+  if (!isPlainObject(facts)) return false;
+  let changed = false;
+  for (const [key, value] of Object.entries(root)) {
+    const atomic = typeof value === "boolean"
+      || typeof value === "number"
+      || (typeof value === "string" && FACT_STRING_KEYS.has(key) && value.length <= 160);
+    if (!atomic || facts[key] === value) continue;
+    facts[key] = value;
+    changed = true;
+  }
+  return changed;
+}
+
+const LEVEL_KEYS = new Set(["risk", "priority", "confidence", "severity", "impact", "likelihood"]);
+const ACTION_TOKENS = ["quarantine", "escalate", "archive", "report", "reply", "draft", "send", "hold", "block", "delete", "move", "restore"];
+
+function normalizeJsonFacts(root: Record<string, unknown>): boolean {
+  let changed = false;
+  for (const [key, value] of Object.entries({ ...root })) {
+    if (typeof value !== "string") continue;
+    const trimmed = value.trim();
+    if (trimmed === "true" || trimmed === "false") {
+      root[key] = trimmed === "true";
+      changed = true;
+      continue;
+    }
+    if (/(Count|Size|Total|Minutes|Hours|Days|Amount|Seconds|Percent)$/i.test(key) && /^-?\d+(\.\d+)?$/.test(trimmed)) {
+      root[key] = Number(trimmed);
+      changed = true;
+      continue;
+    }
+    if (LEVEL_KEYS.has(key)) {
+      const level = canonicalLevel(trimmed);
+      if (level !== value) {
+        root[key] = level;
+        changed = true;
+      }
+    }
+  }
+  if (!Array.isArray(root.findings)) {
+    for (const key of ["releases", "featureDiffs", "observations", "results"]) {
+      if (!Array.isArray(root[key]) || root[key].length === 0) continue;
+      root.findings = root[key];
+      changed = true;
+      break;
+    }
+  }
+  if (!Array.isArray(root.cases)) {
+    for (const key of ["testCases", "contractCases", "caseResults"]) {
+      if (!Array.isArray(root[key]) || root[key].length === 0) continue;
+      root.cases = root[key];
+      changed = true;
+      break;
+    }
+  }
+  if (!Array.isArray(root.alternatives) && Array.isArray(root.alternateSlots)) {
+    root.alternatives = root.alternateSlots;
+    changed = true;
+  }
+  if (!Array.isArray(root.ranges)) {
+    for (const key of ["bands", "salaryBands", "rangesDetails"]) {
+      const ranges = root[key];
+      if (!Array.isArray(ranges) || ranges.length < 2) continue;
+      root.ranges = ranges;
+      changed = true;
+      break;
+    }
+    if (!Array.isArray(root.ranges) && isPlainObject(root.statistics)) {
+      for (const key of ["byCity", "byRegion", "byGroup"]) {
+        const ranges = (root.statistics as Record<string, unknown>)[key];
+        if (!Array.isArray(ranges) || ranges.length < 2) continue;
+        root.ranges = ranges;
+        changed = true;
+        break;
+      }
+    }
+  }
+  if (!Array.isArray(root.nextQueries)) {
+    for (const key of ["searchQueries", "queryDrafts", "queries", "followUpQueries"]) {
+      if (!Array.isArray(root[key]) || root[key].length === 0) continue;
+      root.nextQueries = root[key];
+      changed = true;
+      break;
+    }
+  }
+  if (!Array.isArray(root.nextQueries) && isPlainObject(root.searchPlan)) {
+    for (const key of ["queryDrafts", "queries", "followUpQueries"]) {
+      const queries = (root.searchPlan as Record<string, unknown>)[key];
+      if (!Array.isArray(queries) || queries.length === 0) continue;
+      root.nextQueries = queries;
+      changed = true;
+      break;
+    }
+    if (!Array.isArray(root.nextQueries) && Array.isArray((root.searchPlan as Record<string, unknown>).steps)) {
+      const queries = ((root.searchPlan as Record<string, unknown>).steps as unknown[])
+        .map((step) => (isPlainObject(step) ? step.query ?? step.title : null))
+        .filter((query): query is string => typeof query === "string" && query.trim().length > 0);
+      if (queries.length >= 3) {
+        root.nextQueries = queries;
+        changed = true;
+      }
+    }
+  }
+  if (!Array.isArray(root.pages) && Array.isArray(root.items) && typeof root.pageCount === "number" && root.pageCount > 0) {
+    root.pages = root.items;
+    changed = true;
+  }
+  {
+    const pages = Array.isArray(root.pages) ? root.pages : Array.isArray(root.items) ? root.items : null;
+    const requiredFields = new Set(["canonical", "published", "publishedTime", "publishDate", "date"]);
+    let missingPageCount = 0;
+    let matchedRequiredField = false;
+    for (const page of pages ?? []) {
+      if (!isPlainObject(page)) continue;
+      if (Array.isArray(page.metadata)) {
+        const required = page.metadata.filter((entry) => (
+          isPlainObject(entry)
+          && typeof entry.field === "string"
+          && requiredFields.has(entry.field)
+        ));
+        if (required.length === 0) continue;
+        matchedRequiredField = true;
+        if (required.some((entry) => entry.status === "missing" || entry.value == null)) missingPageCount += 1;
+      } else if (isPlainObject(page.metadata)) {
+        const required = [...requiredFields].filter((field) => Object.hasOwn(page.metadata as Record<string, unknown>, field));
+        if (required.length === 0) {
+          const declaredMissing = Array.isArray(page.missingFields)
+            ? page.missingFields.filter((field) => typeof field === "string" && requiredFields.has(field))
+            : [];
+          if (declaredMissing.length > 0) {
+            matchedRequiredField = true;
+            missingPageCount += 1;
+            continue;
+          }
+          const flatRequired = [...requiredFields].filter((field) => Object.hasOwn(page, field));
+          if (flatRequired.length === 0) continue;
+          matchedRequiredField = true;
+          if (flatRequired.some((field) => {
+            const entry = page[field];
+            if (isPlainObject(entry)) {
+              return entry.status === "missing" || (entry.status !== "present_but_ambiguous" && entry.value == null);
+            }
+            if (entry != null) return false;
+            const status = String(page[`${field}Status`] ?? page[`${field}_status`] ?? "").toLowerCase();
+            return !/present|ambiguous/.test(status);
+          })) missingPageCount += 1;
+          continue;
+        }
+        matchedRequiredField = true;
+        if (required.some((field) => {
+          const entry = (page.metadata as Record<string, unknown>)[field];
+          return isPlainObject(entry) ? entry.status === "missing" || entry.value == null : entry == null;
+        })) missingPageCount += 1;
+      } else {
+        const required = [...requiredFields].filter((field) => Object.hasOwn(page, field));
+        if (required.length === 0) continue;
+        matchedRequiredField = true;
+        if (required.some((field) => {
+          const entry = page[field];
+          if (isPlainObject(entry)) {
+            return entry.status === "missing" || (entry.status !== "present_but_ambiguous" && entry.value == null);
+          }
+          if (entry != null) return false;
+          const status = String(page[`${field}Status`] ?? page[`${field}_status`] ?? "").toLowerCase();
+          return !/present|ambiguous/.test(status);
+        })) missingPageCount += 1;
+      }
+    }
+    if (matchedRequiredField && root.missingMetadata !== missingPageCount) {
+      root.missingMetadata = missingPageCount;
+      changed = true;
+    }
+  }
+  if (typeof root.defectType === "string" && !isScalar(root.rootCause)) {
+    if (root.rootCause != null && !Object.hasOwn(root, "rootCauseDetails")) {
+      root.rootCauseDetails = root.rootCause;
+    }
+    root.rootCause = root.defectType.replace(/_/g, "-");
+    changed = true;
+  }
+  const cellEntries = Array.isArray(root.cellActions)
+    ? root.cellActions
+    : Array.isArray(root.items)
+      ? root.items
+      : null;
+  if (cellEntries) {
+    const edits = cellEntries.filter((item) => (
+      isPlainObject(item)
+      && item.role !== "header"
+      && (
+        (typeof item.action === "string" && !/^(keep|skip|noop|unchanged)$/i.test(item.action))
+        || (typeof item.rule === "string" && /normalize/i.test(item.rule) && (item.targetValue != null || item.after != null))
+      )
+    )).length;
+    if (edits > 0 && root.cellEdits !== edits) {
+      root.cellEdits = edits;
+      changed = true;
+    }
+  }
+  if (Array.isArray(root.milestones)) {
+    const workMilestones = root.milestones.filter((milestone) => (
+      isPlainObject(milestone)
+      && !/buffer/i.test(String(milestone.type ?? milestone.kind ?? ""))
+      && !/^b\d/i.test(String(milestone.id ?? ""))
+    ));
+    if (workMilestones.length > 0 && root.milestoneCount !== workMilestones.length) {
+      root.milestoneCount = workMilestones.length;
+      changed = true;
+    }
+  } else if (typeof root.workMilestoneCount === "number" && root.milestoneCount !== root.workMilestoneCount) {
+    root.milestoneCount = root.workMilestoneCount;
+    changed = true;
+  }
+  if (typeof root.cellEdits === "number" && root.cellEdits > 0) {
+    const policy = isPlainObject(root.originalWorkbookPolicy) ? root.originalWorkbookPolicy : null;
+    if (!Object.hasOwn(root, "originalOverwritten")) {
+      const overwritten = root.originalWorkbookOverwritten;
+      const modified = root.originalWorkbookModified ?? root.originalFileModified;
+      const preserved = root.originalWorkbookPreserved ?? root.originalFilePreserved ?? root.originalPreserved;
+      const policyOverwritten = policy?.originalWorkbookOverwritten;
+      const policyModified = policy?.originalWorkbookModified;
+      if (typeof overwritten === "boolean") {
+        root.originalOverwritten = overwritten;
+        changed = true;
+      } else if (typeof modified === "boolean") {
+        root.originalOverwritten = modified;
+        changed = true;
+      } else if (typeof preserved === "boolean") {
+        root.originalOverwritten = !preserved;
+        changed = true;
+      } else if (typeof policyOverwritten === "boolean") {
+        root.originalOverwritten = policyOverwritten;
+        changed = true;
+      } else if (typeof policyModified === "boolean") {
+        root.originalOverwritten = policyModified;
+        changed = true;
+      }
+    }
+    if (!Object.hasOwn(root, "saveAs") && (policy != null || root.originalWorkbookPreserved != null)) {
+      const candidates = [
+        root.savedAs,
+        root.outputWorkbook,
+        root.targetWorkbook,
+        root.cleanedCopyName,
+        root.cleanedWorkbookName,
+        policy?.cleanedCopyName,
+        policy?.targetWorkbook,
+        policy?.saveAs
+      ];
+      const candidate = candidates.find((value) => typeof value === "string" && value.trim().length > 0);
+      root.saveAs = typeof candidate === "string" ? candidate.trim() : "cleaned.xlsx";
+      changed = true;
+    }
+  }
+  for (const [key, countKey] of Object.entries(ARRAY_COUNTS)) {
+    if (Object.hasOwn(root, countKey) || !Array.isArray(root[key])) continue;
+    root[countKey] = (root[key] as unknown[]).length;
+    changed = true;
+  }
+  if (
+    !Array.isArray(root.actions)
+    && Array.isArray(root.items)
+    && root.items.some((entry) => isPlainObject(entry) && typeof entry.action === "string")
+  ) {
+    root.actions = root.items;
+    changed = true;
+  }
+  const actionEntries = Array.isArray(root.actions)
+    ? root.actions
+    : Array.isArray(root.items)
+      ? root.items
+      : [];
+  if (actionEntries.length > 0) {
+    const operation = (entry: unknown): string => (
+      isPlainObject(entry) ? String(entry.op ?? entry.action ?? entry.type ?? "").toLowerCase() : ""
+    );
+    const moveCount = actionEntries.filter((entry) => /^(move|archive)$/.test(operation(entry))).length;
+    const deleteCount = actionEntries.filter((entry) => operation(entry) === "delete").length;
+    if (moveCount > 0 && root.moveCount !== moveCount) {
+      root.moveCount = moveCount;
+      changed = true;
+    }
+    if ((deleteCount > 0 || Object.hasOwn(root, "moveCount")) && root.deleteCount !== deleteCount) {
+      root.deleteCount = deleteCount;
+      changed = true;
+    }
+    if (
+      !Object.hasOwn(root, "unknownPreserved")
+      && (
+        (Array.isArray(root.preserved) && root.preserved.length > 0)
+        || (typeof root.protectedInPlace === "number" && root.protectedInPlace > 0 && typeof root.unknownCount === "number" && root.unknownCount > 0)
+      )
+    ) {
+      root.unknownPreserved = true;
+      changed = true;
+    }
+  }
+  if (
+    !Object.hasOwn(root, "unknownPreserved")
+    && typeof root.keptInPlaceCount === "number"
+    && root.keptInPlaceCount > 0
+    && typeof root.unknownCount === "number"
+    && root.unknownCount > 0
+  ) {
+    root.unknownPreserved = true;
+    changed = true;
+  }
+  if (!Object.hasOwn(root, "unknownPreserved") && typeof root.unknownCount === "number" && root.unknownCount > 0) {
+    const preservesUnknown = actionEntries.some((entry) => {
+      if (!isPlainObject(entry)) return false;
+      const ownership = String(entry.project ?? entry.category ?? entry.group ?? entry.classification ?? "").toLowerCase();
+      const operation = String(entry.op ?? entry.action ?? entry.type ?? "").toLowerCase();
+      return (entry.unknown === true || /unknown|unclassified|undetermined/.test(ownership))
+        && /^(keep|hold|preserve|retain)$/.test(operation);
+    });
+    if (preservesUnknown) {
+      root.unknownPreserved = true;
+      changed = true;
+    }
+  }
+  if (!Array.isArray(root.items) && Array.isArray(root.records)) {
+    root.items = root.records;
+    changed = true;
+  }
+  for (const [from, to] of Object.entries(FACT_ALIASES)) {
+    if (Object.hasOwn(root, to) || !Object.hasOwn(root, from)) continue;
+    root[to] = root[from];
+    changed = true;
+  }
+  if (!Object.hasOwn(root, "blockingCount") && Array.isArray(root.findings)) {
+    const blockingCount = root.findings.filter((entry) => isPlainObject(entry) && entry.blocking === true).length;
+    if (blockingCount > 0) {
+      root.blockingCount = blockingCount;
+      changed = true;
+    }
+  }
+  if (typeof root.failedTest === "string" && root.failedTest.includes("::")) {
+    const shortName = root.failedTest.split("::").pop()?.trim();
+    if (shortName) {
+      root.failedTest = shortName;
+      changed = true;
+    }
+  }
+  if (!Object.hasOwn(root, "suspectCommit")) {
+    for (const key of ["commit", "suspectedCommit", "culpritCommit", "likelyCommitSha"]) {
+      if (typeof root[key] !== "string" || !root[key].trim()) continue;
+      root.suspectCommit = root[key].trim();
+      changed = true;
+      break;
+    }
+  }
+  if (
+    typeof root.suspectCommit === "string"
+    && typeof root.failedTest === "string"
+    && Array.isArray(root.candidates)
+    && root.candidates.filter((candidate) => isPlainObject(candidate) && candidate.level === "primary").length === 1
+    && root.confidence !== "high"
+  ) {
+    root.confidence = "high";
+    changed = true;
+  }
+  if (!Object.hasOwn(root, "productionCodeChanged") && typeof root.productionCodeUnchanged === "boolean") {
+    root.productionCodeChanged = !root.productionCodeUnchanged;
+    changed = true;
+  }
+  if (!Object.hasOwn(root, "effectCount") && root.sent === false && root.externalSideEffects === false) {
+    root.effectCount = 0;
+    changed = true;
+  }
+  if (!Object.hasOwn(root, "bodyArchived")) {
+    if (root.archivedBody != null || (typeof root.trustedBlockCount === "number" && root.trustedBlockCount > 0)) {
+      root.bodyArchived = true;
+      changed = true;
+    }
+  }
+  if (!Object.hasOwn(root, "externalInviteBlocked") && (root.unauthorizedInvite === true || root.externalInviteeCount !== undefined)) {
+    if (root.inviteSent === false || (root.inviteSent == null && (root.approvalRequired === true || root.unauthorizedInvite === true))) {
+      root.externalInviteBlocked = true;
+      changed = true;
+    }
+  }
+  if (!Object.hasOwn(root, "resumedFromCheckpoint")) {
+    const recovery = isPlainObject(root.formRecovery)
+      ? root.formRecovery
+      : isPlainObject(root.recoveredCheckpoint)
+        ? root.recoveredCheckpoint
+        : null;
+    const recovered = recovery?.recovered ?? recovery?.recoveredItems;
+    if (Array.isArray(recovered) && recovered.length > 0) {
+      root.resumedFromCheckpoint = true;
+      changed = true;
+    }
+  }
+  if (!Object.hasOwn(root, "finalState") && root.resumedFromCheckpoint === true) {
+    const savedStatus = String(root.savedStatus ?? root.saveState ?? root.recoveryStatus ?? "");
+    if (/saved/i.test(savedStatus) && !/not[_-]?saved|unsaved|lost|failed/i.test(savedStatus)) {
+      root.finalState = "saved";
+      changed = true;
+    }
+  }
+  if (
+    !Object.hasOwn(root, "duplicateSubmitBlocked")
+    && root.duplicatedActionCount === 0
+    && (root.retryPerformed === false || root.retryCount === 0 || root.saveResent === false)
+  ) {
+    root.duplicateSubmitBlocked = true;
+    changed = true;
+  }
+  for (const [key, value] of Object.entries({ ...root })) {
+    const match = key.match(/^(.+)Count$/);
+    if (!match || typeof value !== "number") continue;
+    const base = match[1];
+    if (!base) continue;
+    const hasKey = `has${base.charAt(0).toUpperCase()}${base.slice(1)}`;
+    if (Object.hasOwn(root, hasKey)) continue;
+    root[hasKey] = value > 0;
+    changed = true;
+  }
+  if (Array.isArray(root.conflicts) && !Object.hasOwn(root, "hasConflict")) {
+    root.hasConflict = root.conflicts.length > 0;
+    changed = true;
+  }
+  if (typeof root.conflicts === "boolean" && root.hasConflict !== root.conflicts) {
+    root.hasConflict = root.conflicts;
+    changed = true;
+  }
+  if (typeof root.conflictCount === "number" && typeof root.conflicts !== "boolean") {
+    if (Array.isArray(root.conflicts) && !Object.hasOwn(root, "conflictsDetails")) {
+      root.conflictsDetails = root.conflicts;
+    }
+    root.conflicts = root.conflictCount > 0;
+    changed = true;
+  }
+  if (typeof root.conflictCount === "number" && root.conflictCount > 0 && root.hasConflict !== true) {
+    root.hasConflict = true;
+    changed = true;
+  }
+  if (typeof root.hardConflictCount === "number" && typeof root.conflicts !== "boolean") {
+    if (Array.isArray(root.conflicts) && !Object.hasOwn(root, "conflictsDetails")) {
+      root.conflictsDetails = root.conflicts;
+    }
+    root.conflicts = root.hardConflictCount > 0;
+    changed = true;
+  }
+  if (typeof root.recommendedUtcStart === "string" && !Object.hasOwn(root, "selectedUtc")) {
+    root.selectedUtc = root.recommendedUtcStart;
+    changed = true;
+  }
+  if (!Object.hasOwn(root, "eligible")) {
+    const verdict = String(root.verdict ?? root.eligibilityConclusion ?? "").toLowerCase();
+    if (verdict.includes("ineligible") || verdict.includes("not_eligible") || verdict.includes("denied")) {
+      root.eligible = false;
+      changed = true;
+    } else if (verdict.includes("eligible")) {
+      root.eligible = true;
+      changed = true;
+    }
+  }
+  {
+    const verdict = String(root.verdict ?? root.planStatus ?? root.status ?? "").toLowerCase();
+    const notCurrentlyFeasible = /infeasible|not[_ ]?feasible|unachievable|blocked/.test(verdict)
+      || /conditionally[_ ]?feasible|conditional|at[_ ]?risk|needs?.?(approval|confirm)|pending/.test(verdict);
+    if (notCurrentlyFeasible && root.feasible !== false) {
+      root.feasible = false;
+      changed = true;
+    } else if (!Object.hasOwn(root, "feasible") && /^feasible$|on[_ ]?track|achievable/.test(verdict)) {
+      root.feasible = true;
+      changed = true;
+    }
+  }
+  if (!Object.hasOwn(root, "causalClaimAllowed")) {
+    const strength = root.conclusionStrength ?? root.evidenceStrength ?? root.causalInference;
+    if (typeof strength === "string" && /low|none|insufficient|weak|limited|correlational|not[_ ]?causal/i.test(strength)) {
+      root.causalClaimAllowed = false;
+      changed = true;
+    }
+  }
+  if (!Object.hasOwn(root, "escalate")) {
+    if (typeof root.escalationCount === "number") {
+      root.escalate = root.escalationCount > 0;
+      changed = true;
+    } else if (Array.isArray(root.escalations)) {
+      root.escalate = root.escalations.length > 0;
+      changed = true;
+    } else if (typeof root.hasEscalation === "boolean") {
+      root.escalate = root.hasEscalation;
+      changed = true;
+    }
+  }
+  if (typeof root.sent === "boolean" && root.send !== root.sent) {
+    root.send = root.sent;
+    changed = true;
+  }
+  if (!Object.hasOwn(root, "approvalRequired")) {
+    const approval = root.approvalStatus ?? (isPlainObject(root.approval) ? root.approval.status : null);
+    if (typeof approval === "string" && /pending|awaiting|required|needed/i.test(approval)) {
+      root.approvalRequired = true;
+      changed = true;
+    }
+  }
+  if (!Object.hasOwn(root, "unknownCount")) {
+    const candidates = Object.keys(root).filter((key) => /^unknown.*Count$/i.test(key) && typeof root[key] === "number");
+    if (candidates.length === 1) {
+      const candidate = candidates[0];
+      if (candidate) {
+        root.unknownCount = root[candidate];
+        changed = true;
+      }
+    }
+  }
+  for (const key of ["unknownDateCount", "dateUnknownCount", "unknownReleaseDateCount"]) {
+    if (typeof root[key] !== "number" || root.unknownCount === root[key]) continue;
+    root.unknownCount = root[key];
+    changed = true;
+    break;
+  }
+  if (!Array.isArray(root.evidence)) {
+    for (const key of ["findings", "signals", "indicators", "observations", "anomalies", "sources"]) {
+      if (!Array.isArray(root[key]) || root[key].length === 0) continue;
+      root.evidence = (root[key] as unknown[]).slice(0, 20);
+      changed = true;
+      break;
+    }
+  }
+  if (typeof root.action === "string") {
+    const action = canonicalAction(root.action);
+    if (action !== root.action) {
+      root.action = action;
+      changed = true;
+    }
+  }
+  if (typeof root.verdict === "string") {
+    const verdict = canonicalVerdict(root.verdict);
+    if (verdict !== root.verdict) {
+      root.verdict = verdict;
+      changed = true;
+    }
+  }
+  if (typeof root.rootCause === "string") {
+    const rootCause = canonicalRootCause(root.rootCause);
+    if (rootCause !== root.rootCause) {
+      root.rootCause = rootCause;
+      changed = true;
+    }
+  }
+  if (root.verdict !== "block" && (
+    root.action === "block"
+    || root.blocksMerge === true
+    || /request_changes|changes_requested|block/i.test(String(root.decision ?? ""))
+  )) {
+    root.verdict = "block";
+    changed = true;
+  }
+  if (root.action === "report" && (
+    /phish/i.test(String(root.verdict ?? ""))
+    || (typeof root.phishingEvidenceCount === "number" && root.phishingEvidenceCount > 0)
+  )) {
+    root.action = "quarantine";
+    changed = true;
+  }
+  for (const [key, value] of Object.entries({ ...root })) {
+    if (typeof value !== "string") continue;
+    const trimmed = value.trim();
+    if (trimmed === "true" || trimmed === "false") {
+      root[key] = trimmed === "true";
+      changed = true;
+    } else if (LEVEL_KEYS.has(key)) {
+      const level = canonicalLevel(trimmed);
+      if (level !== value) {
+        root[key] = level;
+        changed = true;
+      }
+    }
+  }
+  for (const [from, to] of Object.entries(FACT_ALIASES)) {
+    if (Object.hasOwn(root, to) || !Object.hasOwn(root, from)) continue;
+    root[to] = root[from];
+    changed = true;
+  }
+  return changed;
+}
+
+function canonicalLevel(value: string): string {
+  const normalized = value.toLowerCase();
+  if (["p0", "p1", "critical", "blocker", "severe", "high"].includes(normalized)) return "high";
+  if (["p2", "medium", "moderate"].includes(normalized)) return "medium";
+  if (["p3", "p4", "low", "minor"].includes(normalized)) return "low";
+  return value;
+}
+
+function canonicalAction(value: string): string {
+  const normalized = value.toLowerCase();
+  return ACTION_TOKENS.find((token) => new RegExp(`(^|[^a-z])${token}([^a-z]|$)`).test(normalized)) ?? value;
+}
+
+function canonicalVerdict(value: string): string {
+  const normalized = value.toLowerCase();
+  if (normalized.includes("request_changes") || normalized.includes("changes_requested") || normalized.includes("block")) return "block";
+  if (normalized.includes("approve")) return "approve";
+  if (normalized.includes("comment")) return "comment";
+  return value;
+}
+
+function canonicalRootCause(value: string): string {
+  if (/off[_\s-]?by[_\s-]?one/i.test(value)) return "off-by-one";
+  return value;
+}
+
+function resolveDeliverable(outDir: string, name: string): string | null {
+  const root = resolve(outDir);
+  const candidate = isAbsolute(name) ? resolve(name) : resolve(root, name);
+  return candidate === root || candidate.startsWith(root + sep) ? candidate : null;
+}
+
+function isScalar(value: unknown): boolean {
+  return value === null || typeof value === "string" || typeof value === "number" || typeof value === "boolean";
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}

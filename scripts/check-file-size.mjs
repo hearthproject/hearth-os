@@ -21,7 +21,6 @@ const DEBT = new Map([
   ["apps/server/src/app.ts", 4020],
   ["apps/web/src/pages/ChatPage.tsx", 3297],
   ["packages/core/src/types.ts", 3217],
-  ["apps/server/src/native-executor.ts", 2098],
   ["packages/agent-runtime/src/tools.ts", 2018],
   ["packages/agent-runtime/src/runtime.ts", 1927]
 ]);
@@ -73,3 +72,4 @@ process.stdout.write(JSON.stringify({
   failures
 }, null, 2) + "\n");
 if (failures.length > 0) process.exitCode = 1;
+
