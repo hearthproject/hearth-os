@@ -1,0 +1,3495 @@
+[
+  {
+    "path": "apps/web/src/pages/OperationsPage.tsx",
+    "name": "OperationsPage",
+    "lines": 257,
+    "start": 19,
+    "end": 275
+  },
+  {
+    "path": "apps/web/src/pages/SyncPage.tsx",
+    "name": "SyncPage",
+    "lines": 185,
+    "start": 19,
+    "end": 203
+  },
+  {
+    "path": "apps/web/src/components/ProjectDialog.tsx",
+    "name": "normalizeFolderPath",
+    "lines": 96,
+    "start": 5,
+    "end": 100
+  },
+  {
+    "path": "apps/web/src/pages/MethodsPage.tsx",
+    "name": "MethodsPage",
+    "lines": 96,
+    "start": 28,
+    "end": 123
+  },
+  {
+    "path": "apps/web/src/pages/SecurityPage.tsx",
+    "name": "SecurityPage",
+    "lines": 95,
+    "start": 18,
+    "end": 112
+  },
+  {
+    "path": "apps/server/src/feishu-transport.ts",
+    "name": "FeishuApi",
+    "lines": 80,
+    "start": 15,
+    "end": 94
+  },
+  {
+    "path": "apps/server/src/feishu.ts",
+    "name": "LocalFeishuChatClient",
+    "lines": 72,
+    "start": 199,
+    "end": 270
+  },
+  {
+    "path": "apps/server/src/executor-adapter.ts",
+    "name": "DeepSeekHarnessExecutorAdapter",
+    "lines": 71,
+    "start": 206,
+    "end": 276
+  },
+  {
+    "path": "apps/server/src/executor-adapter.ts",
+    "name": "CodexExecutorAdapter",
+    "lines": 48,
+    "start": 161,
+    "end": 208
+  },
+  {
+    "path": "apps/server/src/scheduler.ts",
+    "name": "SchedulerOptions",
+    "lines": 46,
+    "start": 95,
+    "end": 140
+  },
+  {
+    "path": "packages/agent-runtime/src/harness/agent-profiles.ts",
+    "name": "AGENT_PROFILES",
+    "lines": 41,
+    "start": 36,
+    "end": 76
+  },
+  {
+    "path": "apps/server/src/context-metrics.ts",
+    "name": "ContextMetricsSnapshot",
+    "lines": 32,
+    "start": 2,
+    "end": 33
+  },
+  {
+    "path": "apps/server/src/diagnostics.ts",
+    "name": "DiagnosticsSnapshot",
+    "lines": 32,
+    "start": 12,
+    "end": 43
+  },
+  {
+    "path": "apps/server/src/handoff.ts",
+    "name": "assertPermissionsSubset",
+    "lines": 32,
+    "start": 193,
+    "end": 224
+  },
+  {
+    "path": "apps/web/src/lib/labels.ts",
+    "name": "EVENT_LABELS",
+    "lines": 32,
+    "start": 180,
+    "end": 211
+  },
+  {
+    "path": "packages/agent-runtime/src/types.ts",
+    "name": "AgentToolMetadata",
+    "lines": 32,
+    "start": 69,
+    "end": 100
+  },
+  {
+    "path": "apps/server/src/memory.ts",
+    "name": "CreateMemoryInput",
+    "lines": 29,
+    "start": 36,
+    "end": 64
+  },
+  {
+    "path": "apps/server/src/chat-routes.ts",
+    "name": "ChatRouteOptions",
+    "lines": 26,
+    "start": 98,
+    "end": 123
+  },
+  {
+    "path": "apps/server/src/artifacts.ts",
+    "name": "PublishArtifactsOptions",
+    "lines": 25,
+    "start": 8,
+    "end": 32
+  },
+  {
+    "path": "apps/server/src/knowledge/sync.ts",
+    "name": "sourceDocument",
+    "lines": 25,
+    "start": 349,
+    "end": 373
+  },
+  {
+    "path": "apps/server/src/proactive.ts",
+    "name": "DEFAULT_PROACTIVE_SETTINGS",
+    "lines": 25,
+    "start": 29,
+    "end": 53
+  },
+  {
+    "path": "apps/server/src/model-registry.ts",
+    "name": "isLocalModelEndpoint",
+    "lines": 24,
+    "start": 406,
+    "end": 429
+  },
+  {
+    "path": "packages/codex-executor/src/profile.ts",
+    "name": "readWindowsUserEnv",
+    "lines": 24,
+    "start": 111,
+    "end": 134
+  },
+  {
+    "path": "apps/server/src/executor-settings.ts",
+    "name": "normalizeExecutorSettings",
+    "lines": 23,
+    "start": 153,
+    "end": 175
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "MemoryMeta",
+    "lines": 22,
+    "start": 1342,
+    "end": 1363
+  },
+  {
+    "path": "apps/server/src/artifacts.ts",
+    "name": "validateExpectedOutputs",
+    "lines": 21,
+    "start": 123,
+    "end": 143
+  },
+  {
+    "path": "apps/server/src/backups.ts",
+    "name": "BackupEnvelope",
+    "lines": 21,
+    "start": 64,
+    "end": 84
+  },
+  {
+    "path": "apps/server/src/context.ts",
+    "name": "CreateHandoffInput",
+    "lines": 21,
+    "start": 44,
+    "end": 64
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "CONTEXT_ITEM_KINDS",
+    "lines": 21,
+    "start": 2100,
+    "end": 2120
+  },
+  {
+    "path": "apps/server/src/subagents.ts",
+    "name": "SubagentToolOptions",
+    "lines": 20,
+    "start": 16,
+    "end": 35
+  },
+  {
+    "path": "apps/server/src/approvals.ts",
+    "name": "ToolApprovalRequest",
+    "lines": 18,
+    "start": 39,
+    "end": 56
+  },
+  {
+    "path": "apps/server/src/context-broker.ts",
+    "name": "CompileContextInput",
+    "lines": 18,
+    "start": 15,
+    "end": 32
+  },
+  {
+    "path": "apps/server/src/context-projector.ts",
+    "name": "effectivePermissions",
+    "lines": 18,
+    "start": 300,
+    "end": 317
+  },
+  {
+    "path": "apps/server/src/context.ts",
+    "name": "ContextRecordInput",
+    "lines": 18,
+    "start": 29,
+    "end": 46
+  },
+  {
+    "path": "apps/server/src/schedules.ts",
+    "name": "SchedulePatch",
+    "lines": 18,
+    "start": 43,
+    "end": 60
+  },
+  {
+    "path": "apps/server/src/service.ts",
+    "name": "ExportSnapshot",
+    "lines": 18,
+    "start": 122,
+    "end": 139
+  },
+  {
+    "path": "apps/web/src/components/StatusPill.tsx",
+    "name": "OutboxStatusTag",
+    "lines": 17,
+    "start": 118,
+    "end": 134
+  },
+  {
+    "path": "packages/agent-runtime/src/harness/edit-match.ts",
+    "name": "countEditMatches",
+    "lines": 17,
+    "start": 62,
+    "end": 78
+  },
+  {
+    "path": "packages/agent-runtime/src/harness/goal.ts",
+    "name": "PersistedGoal",
+    "lines": 17,
+    "start": 7,
+    "end": 23
+  },
+  {
+    "path": "packages/agent-runtime/src/harness/shell-session.ts",
+    "name": "ShellSession",
+    "lines": 17,
+    "start": 33,
+    "end": 49
+  },
+  {
+    "path": "apps/server/src/backups.ts",
+    "name": "BACKUP_SCOPE",
+    "lines": 16,
+    "start": 49,
+    "end": 64
+  },
+  {
+    "path": "apps/server/src/email.ts",
+    "name": "MailAccountRecord",
+    "lines": 16,
+    "start": 36,
+    "end": 51
+  },
+  {
+    "path": "apps/server/src/executor-settings.ts",
+    "name": "viewExecutorSettings",
+    "lines": 16,
+    "start": 67,
+    "end": 82
+  },
+  {
+    "path": "apps/server/src/handoff.ts",
+    "name": "PrepareHandoffInput",
+    "lines": 16,
+    "start": 16,
+    "end": 31
+  },
+  {
+    "path": "apps/server/src/health.ts",
+    "name": "HealthServiceOptions",
+    "lines": 16,
+    "start": 8,
+    "end": 23
+  },
+  {
+    "path": "apps/server/src/ontology.ts",
+    "name": "RecordDecisionInput",
+    "lines": 16,
+    "start": 48,
+    "end": 63
+  },
+  {
+    "path": "apps/web/src/lib/labels.ts",
+    "name": "APPROVAL_KIND_LABELS",
+    "lines": 16,
+    "start": 62,
+    "end": 77
+  },
+  {
+    "path": "packages/agent-runtime/src/harness/environment.ts",
+    "name": "GitEnvironment",
+    "lines": 16,
+    "start": 39,
+    "end": 54
+  },
+  {
+    "path": "packages/agent-runtime/src/harness/search.ts",
+    "name": "SearchOptions",
+    "lines": 16,
+    "start": 5,
+    "end": 20
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "TaskSourceRef",
+    "lines": 16,
+    "start": 1022,
+    "end": 1037
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "SkillIndexEntry",
+    "lines": 16,
+    "start": 1655,
+    "end": 1670
+  },
+  {
+    "path": "apps/server/src/channel-adapter.ts",
+    "name": "ChannelError",
+    "lines": 15,
+    "start": 44,
+    "end": 58
+  },
+  {
+    "path": "apps/server/src/chat-routes.ts",
+    "name": "taskChatContext",
+    "lines": 15,
+    "start": 726,
+    "end": 740
+  },
+  {
+    "path": "apps/server/src/completion-judge.ts",
+    "name": "CompletionJudgeInput",
+    "lines": 15,
+    "start": 32,
+    "end": 46
+  },
+  {
+    "path": "apps/server/src/github.ts",
+    "name": "GitHubContext",
+    "lines": 15,
+    "start": 42,
+    "end": 56
+  },
+  {
+    "path": "apps/server/src/github.ts",
+    "name": "CommandError",
+    "lines": 15,
+    "start": 59,
+    "end": 73
+  },
+  {
+    "path": "apps/server/src/handoff.ts",
+    "name": "HandoffError",
+    "lines": 15,
+    "start": 51,
+    "end": 65
+  },
+  {
+    "path": "apps/server/src/knowledge/managed-service.ts",
+    "name": "portOpen",
+    "lines": 15,
+    "start": 273,
+    "end": 287
+  },
+  {
+    "path": "apps/server/src/memory.ts",
+    "name": "MemoryForgetPreview",
+    "lines": 15,
+    "start": 112,
+    "end": 126
+  },
+  {
+    "path": "apps/server/src/methods.ts",
+    "name": "CreateMethodInput",
+    "lines": 15,
+    "start": 15,
+    "end": 29
+  },
+  {
+    "path": "apps/server/src/ontology.ts",
+    "name": "RecordCommitmentInput",
+    "lines": 15,
+    "start": 61,
+    "end": 75
+  },
+  {
+    "path": "apps/server/src/proactive.ts",
+    "name": "SettingsPatch",
+    "lines": 15,
+    "start": 57,
+    "end": 71
+  },
+  {
+    "path": "apps/server/src/standing-intents.ts",
+    "name": "CreateStandingIntentInput",
+    "lines": 15,
+    "start": 51,
+    "end": 65
+  },
+  {
+    "path": "apps/server/src/subagent-manager.ts",
+    "name": "ManagedAgent",
+    "lines": 15,
+    "start": 4,
+    "end": 18
+  },
+  {
+    "path": "apps/server/src/watchdog.ts",
+    "name": "WatchdogSettings",
+    "lines": 15,
+    "start": 4,
+    "end": 18
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "SkillManifest",
+    "lines": 15,
+    "start": 1637,
+    "end": 1651
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "SkillPackageRecord",
+    "lines": 15,
+    "start": 1674,
+    "end": 1688
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "ATTENTION_ITEM_KINDS",
+    "lines": 15,
+    "start": 1765,
+    "end": 1779
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "FAILURE_CLASSES",
+    "lines": 15,
+    "start": 2191,
+    "end": 2205
+  },
+  {
+    "path": "apps/server/src/action-resolver.ts",
+    "name": "ActionDesktopTarget",
+    "lines": 14,
+    "start": 46,
+    "end": 59
+  },
+  {
+    "path": "apps/server/src/attention-governor.ts",
+    "name": "AttentionScoreBreakdown",
+    "lines": 14,
+    "start": 9,
+    "end": 22
+  },
+  {
+    "path": "apps/server/src/desktop.ts",
+    "name": "ObservationInput",
+    "lines": 14,
+    "start": 70,
+    "end": 83
+  },
+  {
+    "path": "apps/server/src/failure-policy.ts",
+    "name": "FailureClassificationInput",
+    "lines": 14,
+    "start": 3,
+    "end": 16
+  },
+  {
+    "path": "apps/server/src/knowledge/settings.ts",
+    "name": "KnowledgeRecallSettings",
+    "lines": 14,
+    "start": 9,
+    "end": 22
+  },
+  {
+    "path": "apps/server/src/memory.ts",
+    "name": "CorrectMemoryInput",
+    "lines": 14,
+    "start": 62,
+    "end": 75
+  },
+  {
+    "path": "apps/server/src/model-settings.ts",
+    "name": "ModelSettingsPatch",
+    "lines": 14,
+    "start": 131,
+    "end": 144
+  },
+  {
+    "path": "apps/server/src/ontology.ts",
+    "name": "RecordStateInput",
+    "lines": 14,
+    "start": 32,
+    "end": 45
+  },
+  {
+    "path": "apps/server/src/prepared-actions.ts",
+    "name": "PreparedActionError",
+    "lines": 14,
+    "start": 13,
+    "end": 26
+  },
+  {
+    "path": "apps/server/src/thread-subscriptions.ts",
+    "name": "ThreadSubscriptionError",
+    "lines": 14,
+    "start": 19,
+    "end": 32
+  },
+  {
+    "path": "apps/web/src/lib/types.ts",
+    "name": "KnowledgeRecallSettingsView",
+    "lines": 14,
+    "start": 831,
+    "end": 844
+  },
+  {
+    "path": "packages/agent-runtime/src/harness/shell-session.ts",
+    "name": "ShellRunResult",
+    "lines": 14,
+    "start": 54,
+    "end": 67
+  },
+  {
+    "path": "packages/core/src/dto.ts",
+    "name": "TaskSummary",
+    "lines": 14,
+    "start": 15,
+    "end": 28
+  },
+  {
+    "path": "apps/server/src/channel-adapter.ts",
+    "name": "ChannelOutboundIntent",
+    "lines": 13,
+    "start": 30,
+    "end": 42
+  },
+  {
+    "path": "apps/server/src/context-diagnosis.ts",
+    "name": "DiagnosisInput",
+    "lines": 13,
+    "start": 6,
+    "end": 18
+  },
+  {
+    "path": "apps/server/src/context-projector.ts",
+    "name": "BuildPacketInput",
+    "lines": 13,
+    "start": 18,
+    "end": 30
+  },
+  {
+    "path": "apps/server/src/executors.ts",
+    "name": "ExecutorDescriptor",
+    "lines": 13,
+    "start": 2,
+    "end": 14
+  },
+  {
+    "path": "apps/server/src/failure-policy.ts",
+    "name": "DispositionInput",
+    "lines": 13,
+    "start": 14,
+    "end": 26
+  },
+  {
+    "path": "apps/server/src/feishu-transport.ts",
+    "name": "FeishuApiError",
+    "lines": 13,
+    "start": 5,
+    "end": 17
+  },
+  {
+    "path": "apps/server/src/knowledge/client.ts",
+    "name": "KnowledgeFindInput",
+    "lines": 13,
+    "start": 12,
+    "end": 24
+  },
+  {
+    "path": "apps/server/src/memory-consolidation.ts",
+    "name": "validateConsolidationGroup",
+    "lines": 13,
+    "start": 79,
+    "end": 91
+  },
+  {
+    "path": "apps/server/src/ontology.ts",
+    "name": "EnsureEntityInput",
+    "lines": 13,
+    "start": 22,
+    "end": 34
+  },
+  {
+    "path": "apps/server/src/outbox.ts",
+    "name": "OutboxDraftInput",
+    "lines": 13,
+    "start": 12,
+    "end": 24
+  },
+  {
+    "path": "apps/server/src/prepared-actions.ts",
+    "name": "PrepareActionInput",
+    "lines": 13,
+    "start": 3,
+    "end": 15
+  },
+  {
+    "path": "apps/server/src/standing-intents.ts",
+    "name": "DEFAULT_ATTENTION_BUDGET",
+    "lines": 13,
+    "start": 27,
+    "end": 39
+  },
+  {
+    "path": "apps/server/src/standing-intents.ts",
+    "name": "AttentionBudgetPatch",
+    "lines": 13,
+    "start": 98,
+    "end": 110
+  },
+  {
+    "path": "apps/server/src/standing-intents.ts",
+    "name": "StandingIntentOptions",
+    "lines": 13,
+    "start": 108,
+    "end": 120
+  },
+  {
+    "path": "apps/server/src/subagent-manager.ts",
+    "name": "ManagedAgentView",
+    "lines": 13,
+    "start": 17,
+    "end": 29
+  },
+  {
+    "path": "apps/web/src/lib/api.ts",
+    "name": "ChatStreamBody",
+    "lines": 13,
+    "start": 124,
+    "end": 136
+  },
+  {
+    "path": "apps/web/src/lib/preview.ts",
+    "name": "previewKindLabel",
+    "lines": 13,
+    "start": 27,
+    "end": 39
+  },
+  {
+    "path": "packages/agent-runtime/src/harness/prompt.ts",
+    "name": "CodingPromptOptions",
+    "lines": 13,
+    "start": 16,
+    "end": 28
+  },
+  {
+    "path": "packages/agent-runtime/src/harness/snapshots.ts",
+    "name": "FileHistoryEntry",
+    "lines": 13,
+    "start": 8,
+    "end": 20
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "SKILL_STATUSES",
+    "lines": 13,
+    "start": 1603,
+    "end": 1615
+  },
+  {
+    "path": "packages/deepseek-executor/src/index.ts",
+    "name": "DeepSeekHarnessError",
+    "lines": 13,
+    "start": 61,
+    "end": 73
+  },
+  {
+    "path": "apps/server/src/action-resolver.ts",
+    "name": "ResolvedCommand",
+    "lines": 12,
+    "start": 80,
+    "end": 91
+  },
+  {
+    "path": "apps/server/src/action-resolver.ts",
+    "name": "ResolveActionInput",
+    "lines": 12,
+    "start": 118,
+    "end": 129
+  },
+  {
+    "path": "apps/server/src/background-tools.ts",
+    "name": "BackgroundToolOptions",
+    "lines": 12,
+    "start": 14,
+    "end": 25
+  },
+  {
+    "path": "apps/server/src/backups.ts",
+    "name": "RestoreResult",
+    "lines": 12,
+    "start": 119,
+    "end": 130
+  },
+  {
+    "path": "apps/server/src/context.ts",
+    "name": "HandoffFenceError",
+    "lines": 12,
+    "start": 77,
+    "end": 88
+  },
+  {
+    "path": "apps/server/src/feishu.ts",
+    "name": "FeishuSettings",
+    "lines": 12,
+    "start": 14,
+    "end": 25
+  },
+  {
+    "path": "apps/server/src/knowledge/recall.ts",
+    "name": "KnowledgeRecallInput",
+    "lines": 12,
+    "start": 6,
+    "end": 17
+  },
+  {
+    "path": "apps/server/src/maintenance.ts",
+    "name": "MaintenanceServiceOptions",
+    "lines": 12,
+    "start": 11,
+    "end": 22
+  },
+  {
+    "path": "apps/server/src/memory.ts",
+    "name": "RecallInput",
+    "lines": 12,
+    "start": 87,
+    "end": 98
+  },
+  {
+    "path": "apps/server/src/mentions.ts",
+    "name": "MentionContext",
+    "lines": 12,
+    "start": 4,
+    "end": 15
+  },
+  {
+    "path": "apps/server/src/onboarding.ts",
+    "name": "OnboardingDependencies",
+    "lines": 12,
+    "start": 4,
+    "end": 15
+  },
+  {
+    "path": "apps/server/src/schedules.ts",
+    "name": "timezoneIsValid",
+    "lines": 12,
+    "start": 771,
+    "end": 782
+  },
+  {
+    "path": "apps/server/src/sources.ts",
+    "name": "ExternalSourceItem",
+    "lines": 12,
+    "start": 50,
+    "end": 61
+  },
+  {
+    "path": "apps/server/src/standing-intents.ts",
+    "name": "IntentMatchInput",
+    "lines": 12,
+    "start": 63,
+    "end": 74
+  },
+  {
+    "path": "apps/server/src/thread-subscriptions.ts",
+    "name": "ThreadDelivery",
+    "lines": 12,
+    "start": 10,
+    "end": 21
+  },
+  {
+    "path": "apps/web/src/lib/labels.ts",
+    "name": "CATEGORY_LABELS",
+    "lines": 12,
+    "start": 151,
+    "end": 162
+  },
+  {
+    "path": "packages/agent-runtime/src/harness/agent-profiles.ts",
+    "name": "AgentProfile",
+    "lines": 12,
+    "start": 6,
+    "end": 17
+  },
+  {
+    "path": "packages/agent-runtime/src/harness/sandbox.ts",
+    "name": "SandboxDeniedError",
+    "lines": 12,
+    "start": 90,
+    "end": 101
+  },
+  {
+    "path": "packages/agent-runtime/src/harness/shell-session.ts",
+    "name": "ShellSandboxRun",
+    "lines": 12,
+    "start": 19,
+    "end": 30
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "ExecutorProbeSummary",
+    "lines": 12,
+    "start": 92,
+    "end": 103
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "OUTBOX_DRAFT_STATUSES",
+    "lines": 12,
+    "start": 1035,
+    "end": 1046
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "SkillHearthMetadata",
+    "lines": 12,
+    "start": 1628,
+    "end": 1639
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "DELEGATION_JOB_STATUSES",
+    "lines": 12,
+    "start": 2300,
+    "end": 2311
+  },
+  {
+    "path": "packages/eventlog/src/database.ts",
+    "name": "NewEvent",
+    "lines": 12,
+    "start": 115,
+    "end": 126
+  },
+  {
+    "path": "apps/server/src/action-resolver.ts",
+    "name": "ActionCommand",
+    "lines": 11,
+    "start": 26,
+    "end": 36
+  },
+  {
+    "path": "apps/server/src/artifacts.ts",
+    "name": "FileArtifactOptions",
+    "lines": 11,
+    "start": 36,
+    "end": 46
+  },
+  {
+    "path": "apps/server/src/attention-governor.ts",
+    "name": "AttentionExplanation",
+    "lines": 11,
+    "start": 20,
+    "end": 30
+  },
+  {
+    "path": "apps/server/src/background-tools.ts",
+    "name": "StartBackgroundToolInput",
+    "lines": 11,
+    "start": 34,
+    "end": 44
+  },
+  {
+    "path": "apps/server/src/chat.ts",
+    "name": "ExecutionPlan",
+    "lines": 11,
+    "start": 16,
+    "end": 26
+  },
+  {
+    "path": "apps/server/src/completion-judge.ts",
+    "name": "GoalValidatorContext",
+    "lines": 11,
+    "start": 14,
+    "end": 24
+  },
+  {
+    "path": "apps/server/src/config.ts",
+    "name": "RootLayoutOptions",
+    "lines": 11,
+    "start": 39,
+    "end": 49
+  },
+  {
+    "path": "apps/server/src/connections.ts",
+    "name": "ConnectionOutboxInput",
+    "lines": 11,
+    "start": 39,
+    "end": 49
+  },
+  {
+    "path": "apps/server/src/connections.ts",
+    "name": "ConnectionServiceOptions",
+    "lines": 11,
+    "start": 54,
+    "end": 64
+  },
+  {
+    "path": "apps/server/src/context-projector.ts",
+    "name": "ProjectedContext",
+    "lines": 11,
+    "start": 28,
+    "end": 38
+  },
+  {
+    "path": "apps/server/src/context-projector.ts",
+    "name": "ProjectInput",
+    "lines": 11,
+    "start": 36,
+    "end": 46
+  },
+  {
+    "path": "apps/server/src/context-summary.ts",
+    "name": "ModelSummaryInput",
+    "lines": 11,
+    "start": 6,
+    "end": 16
+  },
+  {
+    "path": "apps/server/src/context.ts",
+    "name": "ContextRetentionReceipt",
+    "lines": 11,
+    "start": 69,
+    "end": 79
+  },
+  {
+    "path": "apps/server/src/delegation.ts",
+    "name": "SAFE_DELEGATION_TOOLS",
+    "lines": 11,
+    "start": 19,
+    "end": 29
+  },
+  {
+    "path": "apps/server/src/delegation.ts",
+    "name": "DelegationServiceOptions",
+    "lines": 11,
+    "start": 49,
+    "end": 59
+  },
+  {
+    "path": "apps/server/src/desktop.ts",
+    "name": "PairingStartInput",
+    "lines": 11,
+    "start": 48,
+    "end": 58
+  },
+  {
+    "path": "apps/server/src/diagnostics.ts",
+    "name": "DiagnosticsServiceOptions",
+    "lines": 11,
+    "start": 4,
+    "end": 14
+  },
+  {
+    "path": "apps/server/src/email.ts",
+    "name": "MailServerRecord",
+    "lines": 11,
+    "start": 28,
+    "end": 38
+  },
+  {
+    "path": "apps/server/src/email.ts",
+    "name": "MailImapMessage",
+    "lines": 11,
+    "start": 100,
+    "end": 110
+  },
+  {
+    "path": "apps/server/src/executor-adapter.ts",
+    "name": "ExecutorAvailabilityInput",
+    "lines": 11,
+    "start": 77,
+    "end": 87
+  },
+  {
+    "path": "apps/server/src/feishu.ts",
+    "name": "FeishuSettingsPatch",
+    "lines": 11,
+    "start": 33,
+    "end": 43
+  },
+  {
+    "path": "apps/server/src/github.ts",
+    "name": "GitHubTaskSpec",
+    "lines": 11,
+    "start": 22,
+    "end": 32
+  },
+  {
+    "path": "apps/server/src/knowledge/client.ts",
+    "name": "KnowledgeHealth",
+    "lines": 11,
+    "start": 34,
+    "end": 44
+  },
+  {
+    "path": "apps/server/src/knowledge/client.ts",
+    "name": "KnowledgeClientOptions",
+    "lines": 11,
+    "start": 42,
+    "end": 52
+  },
+  {
+    "path": "apps/server/src/knowledge/recall.ts",
+    "name": "KnowledgeRecallDeps",
+    "lines": 11,
+    "start": 22,
+    "end": 32
+  },
+  {
+    "path": "apps/server/src/knowledge/settings.ts",
+    "name": "KnowledgeWriteSettings",
+    "lines": 11,
+    "start": 20,
+    "end": 30
+  },
+  {
+    "path": "apps/server/src/knowledge/sync.ts",
+    "name": "KnowledgeSyncDeps",
+    "lines": 11,
+    "start": 11,
+    "end": 21
+  },
+  {
+    "path": "apps/server/src/mcp-servers.ts",
+    "name": "McpServerInput",
+    "lines": 11,
+    "start": 27,
+    "end": 37
+  },
+  {
+    "path": "apps/server/src/mcp-servers.ts",
+    "name": "McpServerUpdateInput",
+    "lines": 11,
+    "start": 35,
+    "end": 45
+  },
+  {
+    "path": "apps/server/src/memory.ts",
+    "name": "RecallConversationInput",
+    "lines": 11,
+    "start": 96,
+    "end": 106
+  },
+  {
+    "path": "apps/server/src/memory.ts",
+    "name": "RecallResult",
+    "lines": 11,
+    "start": 104,
+    "end": 114
+  },
+  {
+    "path": "apps/server/src/ontology-writer.ts",
+    "name": "WritebackResult",
+    "lines": 11,
+    "start": 5,
+    "end": 15
+  },
+  {
+    "path": "apps/server/src/sandbox.ts",
+    "name": "SandboxDecision",
+    "lines": 11,
+    "start": 39,
+    "end": 49
+  },
+  {
+    "path": "apps/server/src/service.ts",
+    "name": "EventWindowQuery",
+    "lines": 11,
+    "start": 114,
+    "end": 124
+  },
+  {
+    "path": "apps/server/src/sources.ts",
+    "name": "CreateSourceInput",
+    "lines": 11,
+    "start": 38,
+    "end": 48
+  },
+  {
+    "path": "apps/server/src/sync.ts",
+    "name": "SyncEventPage",
+    "lines": 11,
+    "start": 7,
+    "end": 17
+  },
+  {
+    "path": "apps/server/src/task-git.ts",
+    "name": "TaskGitOptions",
+    "lines": 11,
+    "start": 20,
+    "end": 30
+  },
+  {
+    "path": "apps/server/src/task-graph.ts",
+    "name": "AddTaskEdgeInput",
+    "lines": 11,
+    "start": 8,
+    "end": 18
+  },
+  {
+    "path": "apps/server/src/task-status-messages.ts",
+    "name": "TaskStatusMessageInput",
+    "lines": 11,
+    "start": 10,
+    "end": 20
+  },
+  {
+    "path": "apps/web/src/lib/format.ts",
+    "name": "todayLabel",
+    "lines": 11,
+    "start": 74,
+    "end": 84
+  },
+  {
+    "path": "apps/web/src/lib/labels.ts",
+    "name": "SOURCE_KIND_LABELS",
+    "lines": 11,
+    "start": 93,
+    "end": 103
+  },
+  {
+    "path": "apps/web/src/lib/types.ts",
+    "name": "KnowledgeWriteSettingsView",
+    "lines": 11,
+    "start": 842,
+    "end": 852
+  },
+  {
+    "path": "packages/agent-runtime/src/compaction.ts",
+    "name": "CompactResult",
+    "lines": 11,
+    "start": 9,
+    "end": 19
+  },
+  {
+    "path": "packages/agent-runtime/src/harness/project-profile.ts",
+    "name": "ProjectCommands",
+    "lines": 11,
+    "start": 2,
+    "end": 12
+  },
+  {
+    "path": "packages/agent-runtime/src/harness/sandbox.ts",
+    "name": "SandboxResolveInput",
+    "lines": 11,
+    "start": 24,
+    "end": 34
+  },
+  {
+    "path": "packages/agent-runtime/src/harness/snapshots.ts",
+    "name": "restoreSnapshot",
+    "lines": 11,
+    "start": 110,
+    "end": 120
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "SkillCuratorAction",
+    "lines": 11,
+    "start": 1890,
+    "end": 1900
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "CHANNEL_DELIVERY_STATUSES",
+    "lines": 11,
+    "start": 2378,
+    "end": 2388
+  },
+  {
+    "path": "packages/deepseek-executor/src/index.ts",
+    "name": "DshUsage",
+    "lines": 11,
+    "start": 12,
+    "end": 22
+  },
+  {
+    "path": "apps/server/src/action-resolver.ts",
+    "name": "ResolvedFile",
+    "lines": 10,
+    "start": 89,
+    "end": 98
+  },
+  {
+    "path": "apps/server/src/action-resolver.ts",
+    "name": "ActionVerification",
+    "lines": 10,
+    "start": 139,
+    "end": 148
+  },
+  {
+    "path": "apps/server/src/action-resolver.ts",
+    "name": "isInsideRoot",
+    "lines": 10,
+    "start": 294,
+    "end": 303
+  },
+  {
+    "path": "apps/server/src/backups.ts",
+    "name": "BackupServiceOptions",
+    "lines": 10,
+    "start": 140,
+    "end": 149
+  },
+  {
+    "path": "apps/server/src/channel-adapter.ts",
+    "name": "ChannelAuthentication",
+    "lines": 10,
+    "start": 4,
+    "end": 13
+  },
+  {
+    "path": "apps/server/src/chat.ts",
+    "name": "ChatRoute",
+    "lines": 10,
+    "start": 7,
+    "end": 16
+  },
+  {
+    "path": "apps/server/src/connections.ts",
+    "name": "ConnectionOutboxResolution",
+    "lines": 10,
+    "start": 47,
+    "end": 56
+  },
+  {
+    "path": "apps/server/src/context-policy.ts",
+    "name": "HandoffEvaluation",
+    "lines": 10,
+    "start": 15,
+    "end": 24
+  },
+  {
+    "path": "apps/server/src/context.ts",
+    "name": "DiagnosisObservability",
+    "lines": 10,
+    "start": 62,
+    "end": 71
+  },
+  {
+    "path": "apps/server/src/email.ts",
+    "name": "MailSendResult",
+    "lines": 10,
+    "start": 87,
+    "end": 96
+  },
+  {
+    "path": "apps/server/src/intake-router.ts",
+    "name": "IntakeInput",
+    "lines": 10,
+    "start": 3,
+    "end": 12
+  },
+  {
+    "path": "apps/server/src/knowledge/recall.ts",
+    "name": "KnowledgeRecallResult",
+    "lines": 10,
+    "start": 15,
+    "end": 24
+  },
+  {
+    "path": "apps/server/src/knowledge/sync.ts",
+    "name": "KnowledgeDocument",
+    "lines": 10,
+    "start": 25,
+    "end": 34
+  },
+  {
+    "path": "apps/server/src/leases.ts",
+    "name": "TaskLeaseOptions",
+    "lines": 10,
+    "start": 14,
+    "end": 23
+  },
+  {
+    "path": "apps/server/src/mcp-servers.ts",
+    "name": "McpServerServiceOptions",
+    "lines": 10,
+    "start": 43,
+    "end": 52
+  },
+  {
+    "path": "apps/server/src/memory-consolidation.ts",
+    "name": "ConsolidationPlanOptions",
+    "lines": 10,
+    "start": 7,
+    "end": 16
+  },
+  {
+    "path": "apps/server/src/memory.ts",
+    "name": "MemorySettingsPatch",
+    "lines": 10,
+    "start": 73,
+    "end": 82
+  },
+  {
+    "path": "apps/server/src/memory.ts",
+    "name": "ConsolidationInput",
+    "lines": 10,
+    "start": 80,
+    "end": 89
+  },
+  {
+    "path": "apps/server/src/mentions.ts",
+    "name": "MentionResolutionResult",
+    "lines": 10,
+    "start": 13,
+    "end": 22
+  },
+  {
+    "path": "apps/server/src/model-agent.ts",
+    "name": "AgentTurnResult",
+    "lines": 10,
+    "start": 42,
+    "end": 51
+  },
+  {
+    "path": "apps/server/src/runtime.ts",
+    "name": "RuntimePreparationOptions",
+    "lines": 10,
+    "start": 26,
+    "end": 35
+  },
+  {
+    "path": "apps/server/src/settings-migration.ts",
+    "name": "SettingsMigrationSummary",
+    "lines": 10,
+    "start": 12,
+    "end": 21
+  },
+  {
+    "path": "apps/server/src/sources.ts",
+    "name": "SourceRegistryOptions",
+    "lines": 10,
+    "start": 31,
+    "end": 40
+  },
+  {
+    "path": "apps/server/src/sync.ts",
+    "name": "CreateSyncPeerInput",
+    "lines": 10,
+    "start": 22,
+    "end": 31
+  },
+  {
+    "path": "apps/server/src/thread-subscriptions.ts",
+    "name": "SubscribeThreadInput",
+    "lines": 10,
+    "start": 3,
+    "end": 12
+  },
+  {
+    "path": "apps/server/src/tool-policy.ts",
+    "name": "TOOL_APPROVAL_REQUIRED",
+    "lines": 10,
+    "start": 1,
+    "end": 10
+  },
+  {
+    "path": "apps/server/src/watchdog.ts",
+    "name": "WatchdogOptions",
+    "lines": 10,
+    "start": 16,
+    "end": 25
+  },
+  {
+    "path": "apps/server/src/web-search.ts",
+    "name": "WebSearchSettingsPatch",
+    "lines": 10,
+    "start": 16,
+    "end": 25
+  },
+  {
+    "path": "apps/web/src/lib/chat-selection.ts",
+    "name": "ChatSelectionState",
+    "lines": 10,
+    "start": 1,
+    "end": 10
+  },
+  {
+    "path": "apps/web/src/lib/chat-selection.ts",
+    "name": "subscribeChatSelection",
+    "lines": 10,
+    "start": 44,
+    "end": 53
+  },
+  {
+    "path": "apps/web/src/lib/labels.ts",
+    "name": "AUTH_SOURCE_LABELS",
+    "lines": 10,
+    "start": 86,
+    "end": 95
+  },
+  {
+    "path": "packages/agent-runtime/src/compaction.ts",
+    "name": "TokenCompactResult",
+    "lines": 10,
+    "start": 17,
+    "end": 26
+  },
+  {
+    "path": "packages/agent-runtime/src/harness/edit-match.ts",
+    "name": "EditMatch",
+    "lines": 10,
+    "start": 1,
+    "end": 10
+  },
+  {
+    "path": "packages/agent-runtime/src/harness/instructions.ts",
+    "name": "InstructionFile",
+    "lines": 10,
+    "start": 3,
+    "end": 12
+  },
+  {
+    "path": "packages/agent-runtime/src/harness/project-profile.ts",
+    "name": "ProjectProfile",
+    "lines": 10,
+    "start": 10,
+    "end": 19
+  },
+  {
+    "path": "packages/agent-runtime/src/harness/shell-session.ts",
+    "name": "ShellStartResult",
+    "lines": 10,
+    "start": 47,
+    "end": 56
+  },
+  {
+    "path": "packages/agent-runtime/src/harness/shell-session.ts",
+    "name": "cleanupShellSessions",
+    "lines": 10,
+    "start": 316,
+    "end": 325
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "AttentionOption",
+    "lines": 10,
+    "start": 1826,
+    "end": 1835
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "HandoffArtifactRef",
+    "lines": 10,
+    "start": 2230,
+    "end": 2239
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "DelegationFailure",
+    "lines": 10,
+    "start": 2321,
+    "end": 2330
+  },
+  {
+    "path": "packages/deepseek-executor/src/index.ts",
+    "name": "DshModelSettings",
+    "lines": 10,
+    "start": 5,
+    "end": 14
+  },
+  {
+    "path": "packages/deepseek-executor/src/index.ts",
+    "name": "DeepSeekRuntimeMissingError",
+    "lines": 10,
+    "start": 71,
+    "end": 80
+  },
+  {
+    "path": "apps/server/src/action-resolver.ts",
+    "name": "SIDE_EFFECT_CLASSES",
+    "lines": 9,
+    "start": 17,
+    "end": 25
+  },
+  {
+    "path": "apps/server/src/action-resolver.ts",
+    "name": "ActionNetworkTarget",
+    "lines": 9,
+    "start": 40,
+    "end": 48
+  },
+  {
+    "path": "apps/server/src/action-resolver.ts",
+    "name": "ActionMcpTarget",
+    "lines": 9,
+    "start": 61,
+    "end": 69
+  },
+  {
+    "path": "apps/server/src/action-resolver.ts",
+    "name": "ActionPolicyInput",
+    "lines": 9,
+    "start": 127,
+    "end": 135
+  },
+  {
+    "path": "apps/server/src/action-resolver.ts",
+    "name": "ActionPolicyDecision",
+    "lines": 9,
+    "start": 133,
+    "end": 141
+  },
+  {
+    "path": "apps/server/src/approvals.ts",
+    "name": "ApprovalResult",
+    "lines": 9,
+    "start": 33,
+    "end": 41
+  },
+  {
+    "path": "apps/server/src/approvals.ts",
+    "name": "ApprovalManagerOptions",
+    "lines": 9,
+    "start": 71,
+    "end": 79
+  },
+  {
+    "path": "apps/server/src/attention-governor.ts",
+    "name": "AttentionFeedbackInput",
+    "lines": 9,
+    "start": 30,
+    "end": 38
+  },
+  {
+    "path": "apps/server/src/completion-judge.ts",
+    "name": "GoalValidatorRunnerResult",
+    "lines": 9,
+    "start": 22,
+    "end": 30
+  },
+  {
+    "path": "apps/server/src/connections.ts",
+    "name": "ConnectionConnectInput",
+    "lines": 9,
+    "start": 28,
+    "end": 36
+  },
+  {
+    "path": "apps/server/src/data-lock.ts",
+    "name": "DataDirLockInfo",
+    "lines": 9,
+    "start": 2,
+    "end": 10
+  },
+  {
+    "path": "apps/server/src/desktop.ts",
+    "name": "CommandResultInput",
+    "lines": 9,
+    "start": 64,
+    "end": 72
+  },
+  {
+    "path": "apps/server/src/effects.ts",
+    "name": "EffectExecutionContext",
+    "lines": 9,
+    "start": 8,
+    "end": 16
+  },
+  {
+    "path": "apps/server/src/email.ts",
+    "name": "MailSmtpTransport",
+    "lines": 9,
+    "start": 94,
+    "end": 102
+  },
+  {
+    "path": "apps/server/src/email.ts",
+    "name": "MailImapTransport",
+    "lines": 9,
+    "start": 108,
+    "end": 116
+  },
+  {
+    "path": "apps/server/src/executor-adapter.ts",
+    "name": "ExecutorAvailability",
+    "lines": 9,
+    "start": 85,
+    "end": 93
+  },
+  {
+    "path": "apps/server/src/executor-runtime.ts",
+    "name": "ExecutorProbeOptions",
+    "lines": 9,
+    "start": 28,
+    "end": 36
+  },
+  {
+    "path": "apps/server/src/handoff.ts",
+    "name": "HandoffVerificationCheck",
+    "lines": 9,
+    "start": 39,
+    "end": 47
+  },
+  {
+    "path": "apps/server/src/handoff.ts",
+    "name": "HandoffVerificationResult",
+    "lines": 9,
+    "start": 45,
+    "end": 53
+  },
+  {
+    "path": "apps/server/src/knowledge/sync.ts",
+    "name": "KnowledgeFlushResult",
+    "lines": 9,
+    "start": 19,
+    "end": 27
+  },
+  {
+    "path": "apps/server/src/memory-consolidation.ts",
+    "name": "ConsolidationPlan",
+    "lines": 9,
+    "start": 14,
+    "end": 22
+  },
+  {
+    "path": "apps/server/src/memory.ts",
+    "name": "ForgetSourceInput",
+    "lines": 9,
+    "start": 124,
+    "end": 132
+  },
+  {
+    "path": "apps/server/src/methods.ts",
+    "name": "EvaluateMethodInput",
+    "lines": 9,
+    "start": 27,
+    "end": 35
+  },
+  {
+    "path": "apps/server/src/model-registry.ts",
+    "name": "EXECUTOR_MODEL_PROTOCOLS",
+    "lines": 9,
+    "start": 24,
+    "end": 32
+  },
+  {
+    "path": "apps/server/src/model-registry.ts",
+    "name": "ModelRegistryOptions",
+    "lines": 9,
+    "start": 40,
+    "end": 48
+  },
+  {
+    "path": "apps/server/src/proactive.ts",
+    "name": "SuggestionActionInput",
+    "lines": 9,
+    "start": 51,
+    "end": 59
+  },
+  {
+    "path": "apps/server/src/sandbox.ts",
+    "name": "SANDBOX_FAILURE_CLASSES",
+    "lines": 9,
+    "start": 5,
+    "end": 13
+  },
+  {
+    "path": "apps/server/src/sandbox.ts",
+    "name": "SandboxCheck",
+    "lines": 9,
+    "start": 33,
+    "end": 41
+  },
+  {
+    "path": "apps/server/src/sandbox.ts",
+    "name": "SandboxBackend",
+    "lines": 9,
+    "start": 61,
+    "end": 69
+  },
+  {
+    "path": "apps/server/src/sources.ts",
+    "name": "SourceIngestResult",
+    "lines": 9,
+    "start": 59,
+    "end": 67
+  },
+  {
+    "path": "apps/server/src/task-graph.ts",
+    "name": "TaskGraphLimits",
+    "lines": 9,
+    "start": 2,
+    "end": 10
+  },
+  {
+    "path": "apps/web/src/components/StatusPill.tsx",
+    "name": "SourceStatusTag",
+    "lines": 9,
+    "start": 107,
+    "end": 115
+  },
+  {
+    "path": "apps/web/src/lib/labels.ts",
+    "name": "TASK_KIND_LABELS",
+    "lines": 9,
+    "start": 166,
+    "end": 174
+  },
+  {
+    "path": "apps/web/src/lib/mail-draft.ts",
+    "name": "hasMailDraftContent",
+    "lines": 9,
+    "start": 13,
+    "end": 21
+  },
+  {
+    "path": "packages/agent-runtime/src/harness/edit-match.ts",
+    "name": "NormalizedFile",
+    "lines": 9,
+    "start": 13,
+    "end": 21
+  },
+  {
+    "path": "packages/agent-runtime/src/harness/sandbox.ts",
+    "name": "SandboxUnsupportedPolicyError",
+    "lines": 9,
+    "start": 100,
+    "end": 108
+  },
+  {
+    "path": "packages/agent-runtime/src/harness/search.ts",
+    "name": "SearchMatch",
+    "lines": 9,
+    "start": 18,
+    "end": 26
+  },
+  {
+    "path": "packages/agent-runtime/src/harness/search.ts",
+    "name": "SearchResult",
+    "lines": 9,
+    "start": 24,
+    "end": 32
+  },
+  {
+    "path": "packages/agent-runtime/src/harness/snapshots.ts",
+    "name": "FileHistoryManifest",
+    "lines": 9,
+    "start": 19,
+    "end": 27
+  },
+  {
+    "path": "packages/agent-runtime/src/harness/todo.ts",
+    "name": "renderTodos",
+    "lines": 9,
+    "start": 65,
+    "end": 73
+  },
+  {
+    "path": "packages/agent-runtime/src/harness/tool-output.ts",
+    "name": "TruncatedText",
+    "lines": 9,
+    "start": 3,
+    "end": 11
+  },
+  {
+    "path": "packages/codex-executor/src/executor.ts",
+    "name": "CodexProgress",
+    "lines": 9,
+    "start": 21,
+    "end": 29
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "MemoryForgetPropagation",
+    "lines": 9,
+    "start": 1452,
+    "end": 1460
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "SkillPermissions",
+    "lines": 9,
+    "start": 1622,
+    "end": 1630
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "SkillDocument",
+    "lines": 9,
+    "start": 1649,
+    "end": 1657
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "SkillResourceRef",
+    "lines": 9,
+    "start": 1668,
+    "end": 1676
+  },
+  {
+    "path": "packages/eventlog/src/database.ts",
+    "name": "RunAggregate",
+    "lines": 9,
+    "start": 139,
+    "end": 147
+  },
+  {
+    "path": "apps/server/src/approvals.ts",
+    "name": "ApprovalDecisionOptions",
+    "lines": 8,
+    "start": 59,
+    "end": 66
+  },
+  {
+    "path": "apps/server/src/attention-governor.ts",
+    "name": "AttentionGovernorSettings",
+    "lines": 8,
+    "start": 4,
+    "end": 11
+  },
+  {
+    "path": "apps/server/src/background-tools.ts",
+    "name": "BackgroundToolAuthorizeInput",
+    "lines": 8,
+    "start": 7,
+    "end": 14
+  },
+  {
+    "path": "apps/server/src/channel-adapter.ts",
+    "name": "ChannelReceiveResult",
+    "lines": 8,
+    "start": 25,
+    "end": 32
+  },
+  {
+    "path": "apps/server/src/connections.ts",
+    "name": "ConnectionReconnectInput",
+    "lines": 8,
+    "start": 34,
+    "end": 41
+  },
+  {
+    "path": "apps/server/src/data-lock.ts",
+    "name": "DataDirLock",
+    "lines": 8,
+    "start": 8,
+    "end": 15
+  },
+  {
+    "path": "apps/server/src/desktop.ts",
+    "name": "StoredFrame",
+    "lines": 8,
+    "start": 81,
+    "end": 88
+  },
+  {
+    "path": "apps/server/src/email.ts",
+    "name": "MailAccountRuntime",
+    "lines": 8,
+    "start": 71,
+    "end": 78
+  },
+  {
+    "path": "apps/server/src/feishu.ts",
+    "name": "FeishuRoute",
+    "lines": 8,
+    "start": 96,
+    "end": 103
+  },
+  {
+    "path": "apps/server/src/github.ts",
+    "name": "CommandResult",
+    "lines": 8,
+    "start": 11,
+    "end": 18
+  },
+  {
+    "path": "apps/server/src/github.ts",
+    "name": "PreparedGitHubWorkspace",
+    "lines": 8,
+    "start": 54,
+    "end": 61
+  },
+  {
+    "path": "apps/server/src/handoff.ts",
+    "name": "PrepareHandoffResult",
+    "lines": 8,
+    "start": 29,
+    "end": 36
+  },
+  {
+    "path": "apps/server/src/handoff.ts",
+    "name": "HandoffVerificationInput",
+    "lines": 8,
+    "start": 34,
+    "end": 41
+  },
+  {
+    "path": "apps/server/src/knowledge/tools.ts",
+    "name": "KnowledgeToolDeps",
+    "lines": 8,
+    "start": 8,
+    "end": 15
+  },
+  {
+    "path": "apps/server/src/model-agent.ts",
+    "name": "AgentTurnOptions",
+    "lines": 8,
+    "start": 49,
+    "end": 56
+  },
+  {
+    "path": "apps/server/src/native-sandbox.ts",
+    "name": "WindowsAclSandboxOptions",
+    "lines": 8,
+    "start": 17,
+    "end": 24
+  },
+  {
+    "path": "apps/server/src/ontology.ts",
+    "name": "RecordStateResult",
+    "lines": 8,
+    "start": 43,
+    "end": 50
+  },
+  {
+    "path": "apps/server/src/reconcile.ts",
+    "name": "ReconcileServiceOptions",
+    "lines": 8,
+    "start": 20,
+    "end": 27
+  },
+  {
+    "path": "apps/server/src/standing-intents.ts",
+    "name": "IntentMatchResult",
+    "lines": 8,
+    "start": 72,
+    "end": 79
+  },
+  {
+    "path": "apps/server/src/task-status-messages.ts",
+    "name": "TaskResultAnswerInput",
+    "lines": 8,
+    "start": 83,
+    "end": 90
+  },
+  {
+    "path": "apps/server/src/worktrees.ts",
+    "name": "TaskWorktreeServiceOptions",
+    "lines": 8,
+    "start": 17,
+    "end": 24
+  },
+  {
+    "path": "apps/web/src/components/StatusPill.tsx",
+    "name": "SourceItemStatusTag",
+    "lines": 8,
+    "start": 113,
+    "end": 120
+  },
+  {
+    "path": "apps/web/src/lib/api.ts",
+    "name": "ChatStreamHandlers",
+    "lines": 8,
+    "start": 134,
+    "end": 141
+  },
+  {
+    "path": "packages/agent-runtime/src/harness/edit-match.ts",
+    "name": "EditMatchFailure",
+    "lines": 8,
+    "start": 8,
+    "end": 15
+  },
+  {
+    "path": "packages/agent-runtime/src/harness/file-state.ts",
+    "name": "relPath",
+    "lines": 8,
+    "start": 133,
+    "end": 140
+  },
+  {
+    "path": "packages/agent-runtime/src/harness/prompt.ts",
+    "name": "CodingPromptSection",
+    "lines": 8,
+    "start": 11,
+    "end": 18
+  },
+  {
+    "path": "packages/agent-runtime/src/harness/sandbox.ts",
+    "name": "SandboxSelection",
+    "lines": 8,
+    "start": 33,
+    "end": 40
+  },
+  {
+    "path": "packages/agent-runtime/src/harness/search.ts",
+    "name": "rgAvailable",
+    "lines": 8,
+    "start": 33,
+    "end": 40
+  },
+  {
+    "path": "packages/agent-runtime/src/harness/shell-session.ts",
+    "name": "ShellSandboxOptions",
+    "lines": 8,
+    "start": 28,
+    "end": 35
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "GoalAuthoritySource",
+    "lines": 8,
+    "start": 338,
+    "end": 345
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "TriggerPolicy",
+    "lines": 8,
+    "start": 1266,
+    "end": 1273
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "HandoffRedaction",
+    "lines": 8,
+    "start": 2263,
+    "end": 2270
+  },
+  {
+    "path": "apps/server/src/action-resolver.ts",
+    "name": "ResolvedDesktopTarget",
+    "lines": 7,
+    "start": 57,
+    "end": 63
+  },
+  {
+    "path": "apps/server/src/change-manifest.ts",
+    "name": "FileFingerprint",
+    "lines": 7,
+    "start": 10,
+    "end": 16
+  },
+  {
+    "path": "apps/server/src/change-manifest.ts",
+    "name": "WorkspaceChange",
+    "lines": 7,
+    "start": 17,
+    "end": 23
+  },
+  {
+    "path": "apps/server/src/channel-adapter.ts",
+    "name": "ChannelSender",
+    "lines": 7,
+    "start": 40,
+    "end": 46
+  },
+  {
+    "path": "apps/server/src/channel-adapter.ts",
+    "name": "channelDirection",
+    "lines": 7,
+    "start": 215,
+    "end": 221
+  },
+  {
+    "path": "apps/server/src/context-policy.ts",
+    "name": "effectNeedsReconciliation",
+    "lines": 7,
+    "start": 155,
+    "end": 161
+  },
+  {
+    "path": "apps/server/src/executors.ts",
+    "name": "executorSupportsCapability",
+    "lines": 7,
+    "start": 56,
+    "end": 62
+  },
+  {
+    "path": "apps/server/src/intake-router.ts",
+    "name": "IntakeResult",
+    "lines": 7,
+    "start": 10,
+    "end": 16
+  },
+  {
+    "path": "apps/server/src/knowledge/recall.ts",
+    "name": "knowledgeItemsOf",
+    "lines": 7,
+    "start": 181,
+    "end": 187
+  },
+  {
+    "path": "apps/server/src/knowledge/render.ts",
+    "name": "RenderKnowledgeOptions",
+    "lines": 7,
+    "start": 8,
+    "end": 14
+  },
+  {
+    "path": "apps/server/src/model-client.ts",
+    "name": "geminiBase",
+    "lines": 7,
+    "start": 544,
+    "end": 550
+  },
+  {
+    "path": "apps/server/src/model-settings.ts",
+    "name": "presetFor",
+    "lines": 7,
+    "start": 191,
+    "end": 197
+  },
+  {
+    "path": "apps/server/src/model-settings.ts",
+    "name": "presetName",
+    "lines": 7,
+    "start": 195,
+    "end": 201
+  },
+  {
+    "path": "apps/server/src/outbox.ts",
+    "name": "outboxDraftIdFromApproval",
+    "lines": 7,
+    "start": 381,
+    "end": 387
+  },
+  {
+    "path": "apps/server/src/projects.ts",
+    "name": "ProjectServiceOptions",
+    "lines": 7,
+    "start": 19,
+    "end": 25
+  },
+  {
+    "path": "apps/server/src/reconcile.ts",
+    "name": "EffectReconciler",
+    "lines": 7,
+    "start": 16,
+    "end": 22
+  },
+  {
+    "path": "apps/server/src/reconcile.ts",
+    "name": "targetKeyForEffect",
+    "lines": 7,
+    "start": 285,
+    "end": 291
+  },
+  {
+    "path": "apps/server/src/schedules.ts",
+    "name": "validateCron",
+    "lines": 7,
+    "start": 767,
+    "end": 773
+  },
+  {
+    "path": "apps/server/src/sources.ts",
+    "name": "ReadSourceInput",
+    "lines": 7,
+    "start": 46,
+    "end": 52
+  },
+  {
+    "path": "apps/server/src/standing-intents.ts",
+    "name": "HeartbeatInput",
+    "lines": 7,
+    "start": 77,
+    "end": 83
+  },
+  {
+    "path": "apps/server/src/tool-policy.ts",
+    "name": "BACKGROUND_READ_ONLY_TOOLS",
+    "lines": 7,
+    "start": 10,
+    "end": 16
+  },
+  {
+    "path": "apps/server/src/workspace.ts",
+    "name": "sha256Text",
+    "lines": 7,
+    "start": 492,
+    "end": 498
+  },
+  {
+    "path": "apps/web/src/components/StatusPill.tsx",
+    "name": "RunStatusTag",
+    "lines": 7,
+    "start": 98,
+    "end": 104
+  },
+  {
+    "path": "apps/web/src/lib/format.ts",
+    "name": "countTotal",
+    "lines": 7,
+    "start": 40,
+    "end": 46
+  },
+  {
+    "path": "packages/agent-runtime/src/compaction.ts",
+    "name": "estimateMessageTokens",
+    "lines": 7,
+    "start": 24,
+    "end": 30
+  },
+  {
+    "path": "packages/agent-runtime/src/compaction.ts",
+    "name": "shouldCompactContext",
+    "lines": 7,
+    "start": 28,
+    "end": 34
+  },
+  {
+    "path": "packages/agent-runtime/src/harness/environment.ts",
+    "name": "shellLabel",
+    "lines": 7,
+    "start": 22,
+    "end": 28
+  },
+  {
+    "path": "packages/agent-runtime/src/harness/post-compact.ts",
+    "name": "PostCompactOptions",
+    "lines": 7,
+    "start": 3,
+    "end": 9
+  },
+  {
+    "path": "packages/core/src/dto.ts",
+    "name": "SourceListResponse",
+    "lines": 7,
+    "start": 69,
+    "end": 75
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "SkillPackageExport",
+    "lines": 7,
+    "start": 1686,
+    "end": 1692
+  },
+  {
+    "path": "packages/deepseek-executor/src/index.ts",
+    "name": "dshHomeFor",
+    "lines": 7,
+    "start": 179,
+    "end": 185
+  },
+  {
+    "path": "apps/server/src/reconcile.ts",
+    "name": "recommendedResolveActions",
+    "lines": 6,
+    "start": 303,
+    "end": 308
+  },
+  {
+    "path": "apps/web/src/lib/task-read-state.ts",
+    "name": "useTaskReadState",
+    "lines": 6,
+    "start": 43,
+    "end": 48
+  },
+  {
+    "path": "packages/agent-runtime/src/harness/file-state.ts",
+    "name": "relativeTo",
+    "lines": 6,
+    "start": 146,
+    "end": 151
+  },
+  {
+    "path": "packages/agent-runtime/src/harness/omission.ts",
+    "name": "OmissionPlaceholder",
+    "lines": 6,
+    "start": 1,
+    "end": 6
+  },
+  {
+    "path": "packages/agent-runtime/src/harness/profiles.ts",
+    "name": "budgetForProfile",
+    "lines": 6,
+    "start": 34,
+    "end": 39
+  },
+  {
+    "path": "packages/agent-runtime/src/harness/prompt.ts",
+    "name": "codingCompletionReminder",
+    "lines": 6,
+    "start": 148,
+    "end": 153
+  },
+  {
+    "path": "packages/agent-runtime/src/harness/sandbox.ts",
+    "name": "isSandboxMode",
+    "lines": 6,
+    "start": 107,
+    "end": 112
+  },
+  {
+    "path": "packages/core/src/dto.ts",
+    "name": "SourceItemsResponse",
+    "lines": 6,
+    "start": 73,
+    "end": 78
+  },
+  {
+    "path": "apps/server/src/desktop.ts",
+    "name": "DesktopActionInput",
+    "lines": 5,
+    "start": 56,
+    "end": 60
+  },
+  {
+    "path": "apps/server/src/native-sandbox.ts",
+    "name": "windowsAclProviderAvailable",
+    "lines": 5,
+    "start": 172,
+    "end": 176
+  },
+  {
+    "path": "apps/server/src/reconcile.ts",
+    "name": "ReconcileCheckResult",
+    "lines": 5,
+    "start": 10,
+    "end": 14
+  },
+  {
+    "path": "packages/agent-runtime/src/harness/agent-profiles.ts",
+    "name": "subagentTypes",
+    "lines": 5,
+    "start": 79,
+    "end": 83
+  },
+  {
+    "path": "packages/core/src/dto.ts",
+    "name": "WithTaskTitle",
+    "lines": 5,
+    "start": 59,
+    "end": 63
+  },
+  {
+    "path": "apps/server/src/change-manifest.ts",
+    "name": "isEmptyWorkspaceChange",
+    "lines": 4,
+    "start": 83,
+    "end": 86
+  },
+  {
+    "path": "apps/server/src/action-resolver.ts",
+    "name": "ACTION_RESOLVER_VERSION",
+    "lines": 3,
+    "start": 3,
+    "end": 5
+  },
+  {
+    "path": "apps/server/src/action-resolver.ts",
+    "name": "ACTION_KINDS",
+    "lines": 3,
+    "start": 11,
+    "end": 13
+  },
+  {
+    "path": "apps/server/src/action-resolver.ts",
+    "name": "ACTION_RISKS",
+    "lines": 3,
+    "start": 14,
+    "end": 16
+  },
+  {
+    "path": "apps/server/src/approvals.ts",
+    "name": "ApprovalDecision",
+    "lines": 3,
+    "start": 16,
+    "end": 18
+  },
+  {
+    "path": "apps/server/src/approvals.ts",
+    "name": "DEFAULT_APPROVAL_TTL_MS",
+    "lines": 3,
+    "start": 94,
+    "end": 96
+  },
+  {
+    "path": "apps/server/src/attention-governor.ts",
+    "name": "AttentionFeedbackAction",
+    "lines": 3,
+    "start": 28,
+    "end": 30
+  },
+  {
+    "path": "apps/server/src/background-tools.ts",
+    "name": "BackgroundToolRunner",
+    "lines": 3,
+    "start": 5,
+    "end": 7
+  },
+  {
+    "path": "apps/server/src/background-tools.ts",
+    "name": "BackgroundToolAuthorizer",
+    "lines": 3,
+    "start": 12,
+    "end": 14
+  },
+  {
+    "path": "apps/server/src/chat.ts",
+    "name": "ChatAction",
+    "lines": 3,
+    "start": 5,
+    "end": 7
+  },
+  {
+    "path": "apps/server/src/executor-settings.ts",
+    "name": "DEFAULT_EXECUTOR_CONCURRENCY",
+    "lines": 3,
+    "start": 12,
+    "end": 14
+  },
+  {
+    "path": "apps/server/src/knowledge/client.ts",
+    "name": "KnowledgeContextType",
+    "lines": 3,
+    "start": 1,
+    "end": 3
+  },
+  {
+    "path": "apps/server/src/knowledge/client.ts",
+    "name": "KnowledgeReindexMode",
+    "lines": 3,
+    "start": 32,
+    "end": 34
+  },
+  {
+    "path": "apps/server/src/knowledge/render.ts",
+    "name": "KNOWLEDGE_BLOCK_FOOTER",
+    "lines": 3,
+    "start": 6,
+    "end": 8
+  },
+  {
+    "path": "apps/server/src/knowledge/settings.ts",
+    "name": "KNOWLEDGE_SETTINGS_META_KEY",
+    "lines": 3,
+    "start": 2,
+    "end": 4
+  },
+  {
+    "path": "apps/server/src/knowledge/settings.ts",
+    "name": "KnowledgePeerScope",
+    "lines": 3,
+    "start": 5,
+    "end": 7
+  },
+  {
+    "path": "apps/server/src/knowledge/tools.ts",
+    "name": "KNOWLEDGE_TOOL_NAMES",
+    "lines": 3,
+    "start": 3,
+    "end": 5
+  },
+  {
+    "path": "apps/server/src/leases.ts",
+    "name": "DEFAULT_TASK_LEASE_TTL_MS",
+    "lines": 3,
+    "start": 21,
+    "end": 23
+  },
+  {
+    "path": "apps/server/src/mcp-tools.ts",
+    "name": "MCP_TOOL_PREFIX",
+    "lines": 3,
+    "start": 3,
+    "end": 5
+  },
+  {
+    "path": "apps/server/src/model-client.ts",
+    "name": "StreamDeltaKind",
+    "lines": 3,
+    "start": 38,
+    "end": 40
+  },
+  {
+    "path": "apps/server/src/onboarding.ts",
+    "name": "ONBOARDING_SETTINGS_KEY",
+    "lines": 3,
+    "start": 2,
+    "end": 4
+  },
+  {
+    "path": "apps/server/src/sandbox.ts",
+    "name": "SANDBOX_BACKENDS",
+    "lines": 3,
+    "start": 2,
+    "end": 4
+  },
+  {
+    "path": "apps/server/src/standing-intents.ts",
+    "name": "DEFAULT_INTENT_COOLDOWN_SECONDS",
+    "lines": 3,
+    "start": 19,
+    "end": 21
+  },
+  {
+    "path": "apps/server/src/subagents.ts",
+    "name": "SubagentRunner",
+    "lines": 3,
+    "start": 14,
+    "end": 16
+  },
+  {
+    "path": "apps/web/src/lib/navigation.ts",
+    "name": "NavPlacement",
+    "lines": 3,
+    "start": 1,
+    "end": 3
+  },
+  {
+    "path": "apps/web/src/lib/notifications.ts",
+    "name": "NotificationTone",
+    "lines": 3,
+    "start": 1,
+    "end": 3
+  },
+  {
+    "path": "apps/web/src/lib/types.ts",
+    "name": "PreviewableArtifact",
+    "lines": 3,
+    "start": 649,
+    "end": 651
+  },
+  {
+    "path": "packages/agent-runtime/src/harness/shell-session.ts",
+    "name": "ShellSandboxFailure",
+    "lines": 3,
+    "start": 17,
+    "end": 19
+  },
+  {
+    "path": "packages/agent-runtime/src/harness/verification.ts",
+    "name": "gitChangedFiles",
+    "lines": 3,
+    "start": 118,
+    "end": 120
+  },
+  {
+    "path": "packages/agent-runtime/src/types.ts",
+    "name": "AgentToolAction",
+    "lines": 3,
+    "start": 67,
+    "end": 69
+  },
+  {
+    "path": "packages/agent-runtime/src/types.ts",
+    "name": "AgentTodoStatus",
+    "lines": 3,
+    "start": 109,
+    "end": 111
+  },
+  {
+    "path": "packages/codex-executor/src/profile.ts",
+    "name": "CodexEnvKeySource",
+    "lines": 3,
+    "start": 5,
+    "end": 7
+  },
+  {
+    "path": "packages/core/src/execution-mode.ts",
+    "name": "EXECUTION_MODES",
+    "lines": 3,
+    "start": 1,
+    "end": 3
+  },
+  {
+    "path": "packages/core/src/personal-agent.ts",
+    "name": "ENTITY_STATUSES",
+    "lines": 3,
+    "start": 16,
+    "end": 18
+  },
+  {
+    "path": "packages/core/src/personal-agent.ts",
+    "name": "ENTITY_SENSITIVITIES",
+    "lines": 3,
+    "start": 19,
+    "end": 21
+  },
+  {
+    "path": "packages/core/src/personal-agent.ts",
+    "name": "MENTION_RESOLUTIONS",
+    "lines": 3,
+    "start": 110,
+    "end": 112
+  },
+  {
+    "path": "packages/core/src/personal-agent.ts",
+    "name": "CONTEXT_PACK_LANES",
+    "lines": 3,
+    "start": 134,
+    "end": 136
+  },
+  {
+    "path": "packages/core/src/personal-agent.ts",
+    "name": "TASK_EDGE_KINDS",
+    "lines": 3,
+    "start": 176,
+    "end": 178
+  },
+  {
+    "path": "packages/core/src/personal-agent.ts",
+    "name": "TASK_JOIN_POLICIES",
+    "lines": 3,
+    "start": 179,
+    "end": 181
+  },
+  {
+    "path": "packages/core/src/personal-agent.ts",
+    "name": "PREPARED_ACTION_STATUSES",
+    "lines": 3,
+    "start": 191,
+    "end": 193
+  },
+  {
+    "path": "packages/core/src/personal-agent.ts",
+    "name": "THREAD_SUBSCRIPTION_STATUSES",
+    "lines": 3,
+    "start": 208,
+    "end": 210
+  },
+  {
+    "path": "packages/core/src/personal-agent.ts",
+    "name": "BACKGROUND_TOOL_STATUSES",
+    "lines": 3,
+    "start": 223,
+    "end": 225
+  },
+  {
+    "path": "packages/core/src/personal-agent.ts",
+    "name": "WATCHDOG_ACTIONS",
+    "lines": 3,
+    "start": 242,
+    "end": 244
+  },
+  {
+    "path": "packages/core/src/personal-agent.ts",
+    "name": "INTAKE_DECISIONS",
+    "lines": 3,
+    "start": 266,
+    "end": 268
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "FIRST_CLASS_EXECUTOR_IDS",
+    "lines": 3,
+    "start": 18,
+    "end": 20
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "ExecutorHealthState",
+    "lines": 3,
+    "start": 90,
+    "end": 92
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "KNOWLEDGE_JOB_KINDS",
+    "lines": 3,
+    "start": 163,
+    "end": 165
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "KNOWLEDGE_JOB_STATUSES",
+    "lines": 3,
+    "start": 166,
+    "end": 168
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "MCP_SERVER_STATUSES",
+    "lines": 3,
+    "start": 209,
+    "end": 211
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "TASK_FOLLOW_UP_MODES",
+    "lines": 3,
+    "start": 397,
+    "end": 399
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "TASK_FOLLOW_UP_STATUSES",
+    "lines": 3,
+    "start": 400,
+    "end": 402
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "ChatMessageKind",
+    "lines": 3,
+    "start": 446,
+    "end": 448
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "SettingsMigrationStatus",
+    "lines": 3,
+    "start": 608,
+    "end": 610
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "TASK_PROPOSAL_STATUSES",
+    "lines": 3,
+    "start": 650,
+    "end": 652
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "SCHEDULE_CATCH_UP_POLICIES",
+    "lines": 3,
+    "start": 672,
+    "end": 674
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "APPROVAL_DECIDERS",
+    "lines": 3,
+    "start": 845,
+    "end": 847
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "EFFECT_REPLAY_POLICIES",
+    "lines": 3,
+    "start": 891,
+    "end": 893
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "RECONCILE_ACTIONS",
+    "lines": 3,
+    "start": 927,
+    "end": 929
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "SOURCE_STATUSES",
+    "lines": 3,
+    "start": 966,
+    "end": 968
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "SOURCE_ITEM_STATUSES",
+    "lines": 3,
+    "start": 970,
+    "end": 972
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "SourceItemStatus",
+    "lines": 3,
+    "start": 972,
+    "end": 974
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "DEVICE_CAPABILITY_STATUSES",
+    "lines": 3,
+    "start": 1079,
+    "end": 1081
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "DEVICE_STATUSES",
+    "lines": 3,
+    "start": 1092,
+    "end": 1094
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "DeviceStatus",
+    "lines": 3,
+    "start": 1094,
+    "end": 1096
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "PAIRING_REQUEST_STATUSES",
+    "lines": 3,
+    "start": 1110,
+    "end": 1112
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "DESKTOP_SESSION_STATUSES",
+    "lines": 3,
+    "start": 1131,
+    "end": 1133
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "DESKTOP_COMMAND_STATUSES",
+    "lines": 3,
+    "start": 1163,
+    "end": 1165
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "DESKTOP_COMMAND_KINDS",
+    "lines": 3,
+    "start": 1167,
+    "end": 1169
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "SUGGESTION_STATUSES",
+    "lines": 3,
+    "start": 1223,
+    "end": 1225
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "SUGGESTION_RISK_LEVELS",
+    "lines": 3,
+    "start": 1226,
+    "end": 1228
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "MEMORY_STATUSES",
+    "lines": 3,
+    "start": 1311,
+    "end": 1313
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "MEMORY_CONFLICT_STATUSES",
+    "lines": 3,
+    "start": 1393,
+    "end": 1395
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "MEMORY_RECALL_LANES",
+    "lines": 3,
+    "start": 1418,
+    "end": 1420
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "OnboardingStatus",
+    "lines": 3,
+    "start": 1429,
+    "end": 1431
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "MEMORY_FORGET_TARGETS",
+    "lines": 3,
+    "start": 1449,
+    "end": 1451
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "MEMORY_CONSOLIDATION_STATUSES",
+    "lines": 3,
+    "start": 1481,
+    "end": 1483
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "METHOD_STATUSES",
+    "lines": 3,
+    "start": 1522,
+    "end": 1524
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "METHOD_VERDICTS",
+    "lines": 3,
+    "start": 1525,
+    "end": 1527
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "METHOD_SELECTIONS",
+    "lines": 3,
+    "start": 1528,
+    "end": 1530
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "SKILL_PLATFORMS",
+    "lines": 3,
+    "start": 1616,
+    "end": 1618
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "SKILL_ORIGINS",
+    "lines": 3,
+    "start": 1619,
+    "end": 1621
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "STANDING_INTENT_STATES",
+    "lines": 3,
+    "start": 1728,
+    "end": 1730
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "ATTENTION_ITEM_STATUSES",
+    "lines": 3,
+    "start": 1780,
+    "end": 1782
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "SKILL_USAGE_STATUSES",
+    "lines": 3,
+    "start": 1870,
+    "end": 1872
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "SKILL_USAGE_SOURCES",
+    "lines": 3,
+    "start": 1873,
+    "end": 1875
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "SKILL_CURATOR_RUN_STATUSES",
+    "lines": 3,
+    "start": 1887,
+    "end": 1889
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "SYNC_PEER_STATUSES",
+    "lines": 3,
+    "start": 1910,
+    "end": 1912
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "SYNC_CONFLICT_STATUSES",
+    "lines": 3,
+    "start": 1926,
+    "end": 1928
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "CONNECTION_TRANSPORT_STATES",
+    "lines": 3,
+    "start": 1953,
+    "end": 1955
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "CONNECTION_SUBSCRIPTION_STATES",
+    "lines": 3,
+    "start": 1956,
+    "end": 1958
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "CONNECTION_DATA_FRESHNESS",
+    "lines": 3,
+    "start": 1959,
+    "end": 1961
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "CONNECTION_EXECUTION_OWNERSHIP",
+    "lines": 3,
+    "start": 1962,
+    "end": 1964
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "CONNECTION_SESSION_STATUSES",
+    "lines": 3,
+    "start": 1965,
+    "end": 1967
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "CONNECTION_OUTBOX_STATUSES",
+    "lines": 3,
+    "start": 2006,
+    "end": 2008
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "MAINTENANCE_STATUSES",
+    "lines": 3,
+    "start": 2062,
+    "end": 2064
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "CONTEXT_ITEM_ROLES",
+    "lines": 3,
+    "start": 2121,
+    "end": 2123
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "CONTEXT_SENSITIVITIES",
+    "lines": 3,
+    "start": 2124,
+    "end": 2126
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "HANDOFF_STATUSES",
+    "lines": 3,
+    "start": 2276,
+    "end": 2278
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "CHANNEL_DIRECTIONS",
+    "lines": 3,
+    "start": 2375,
+    "end": 2377
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "CONTEXT_MODES",
+    "lines": 3,
+    "start": 2417,
+    "end": 2419
+  },
+  {
+    "path": "packages/deepseek-executor/src/index.ts",
+    "name": "DshProtocol",
+    "lines": 3,
+    "start": 3,
+    "end": 5
+  },
+  {
+    "path": "packages/templates/src/index.ts",
+    "name": "TemplateCategory",
+    "lines": 3,
+    "start": 1,
+    "end": 3
+  },
+  {
+    "path": "apps/server/src/action-resolver.ts",
+    "name": "ActionKind",
+    "lines": 2,
+    "start": 13,
+    "end": 14
+  },
+  {
+    "path": "apps/server/src/action-resolver.ts",
+    "name": "ActionRisk",
+    "lines": 2,
+    "start": 16,
+    "end": 17
+  },
+  {
+    "path": "apps/server/src/action-resolver.ts",
+    "name": "SideEffectClass",
+    "lines": 2,
+    "start": 25,
+    "end": 26
+  },
+  {
+    "path": "apps/server/src/executor-settings.ts",
+    "name": "MIN_EXECUTOR_CONCURRENCY",
+    "lines": 2,
+    "start": 14,
+    "end": 15
+  },
+  {
+    "path": "apps/server/src/executor-settings.ts",
+    "name": "MAX_EXECUTOR_CONCURRENCY",
+    "lines": 2,
+    "start": 15,
+    "end": 16
+  },
+  {
+    "path": "apps/server/src/knowledge/settings.ts",
+    "name": "KnowledgeMemoryWriteMode",
+    "lines": 2,
+    "start": 7,
+    "end": 8
+  },
+  {
+    "path": "apps/server/src/knowledge/settings.ts",
+    "name": "KnowledgeTaskWriteMode",
+    "lines": 2,
+    "start": 8,
+    "end": 9
+  },
+  {
+    "path": "apps/server/src/model-client.ts",
+    "name": "StreamDeltaHandler",
+    "lines": 2,
+    "start": 40,
+    "end": 41
+  },
+  {
+    "path": "apps/server/src/sandbox.ts",
+    "name": "SandboxBackendId",
+    "lines": 2,
+    "start": 4,
+    "end": 5
+  },
+  {
+    "path": "apps/server/src/sandbox.ts",
+    "name": "SandboxFailureClass",
+    "lines": 2,
+    "start": 13,
+    "end": 14
+  },
+  {
+    "path": "apps/server/src/standing-intents.ts",
+    "name": "DEFAULT_INTENT_MAX_FIRES",
+    "lines": 2,
+    "start": 21,
+    "end": 22
+  },
+  {
+    "path": "apps/server/src/standing-intents.ts",
+    "name": "DEFAULT_INTENT_EXPIRY_MS",
+    "lines": 2,
+    "start": 22,
+    "end": 23
+  },
+  {
+    "path": "apps/server/src/standing-intents.ts",
+    "name": "MAX_INTENT_CANDIDATES",
+    "lines": 2,
+    "start": 23,
+    "end": 24
+  },
+  {
+    "path": "apps/server/src/standing-intents.ts",
+    "name": "STALE_TASK_MS",
+    "lines": 2,
+    "start": 24,
+    "end": 25
+  },
+  {
+    "path": "apps/server/src/subagent-manager.ts",
+    "name": "ManagedAgentStatus",
+    "lines": 2,
+    "start": 2,
+    "end": 3
+  },
+  {
+    "path": "packages/agent-runtime/src/harness/goal.ts",
+    "name": "PersistedGoalStatus",
+    "lines": 2,
+    "start": 5,
+    "end": 6
+  },
+  {
+    "path": "packages/agent-runtime/src/harness/sandbox.ts",
+    "name": "ConfinedSandboxMode",
+    "lines": 2,
+    "start": 5,
+    "end": 6
+  },
+  {
+    "path": "packages/core/src/personal-agent.ts",
+    "name": "EntityStatus",
+    "lines": 2,
+    "start": 18,
+    "end": 19
+  },
+  {
+    "path": "packages/core/src/personal-agent.ts",
+    "name": "DecisionStatus",
+    "lines": 2,
+    "start": 73,
+    "end": 74
+  },
+  {
+    "path": "packages/core/src/personal-agent.ts",
+    "name": "CommitmentStatus",
+    "lines": 2,
+    "start": 92,
+    "end": 93
+  },
+  {
+    "path": "packages/core/src/personal-agent.ts",
+    "name": "MentionResolution",
+    "lines": 2,
+    "start": 112,
+    "end": 113
+  },
+  {
+    "path": "packages/core/src/personal-agent.ts",
+    "name": "PreparedActionStatus",
+    "lines": 2,
+    "start": 193,
+    "end": 194
+  },
+  {
+    "path": "packages/core/src/personal-agent.ts",
+    "name": "ThreadSubscriptionStatus",
+    "lines": 2,
+    "start": 210,
+    "end": 211
+  },
+  {
+    "path": "packages/core/src/personal-agent.ts",
+    "name": "BackgroundToolStatus",
+    "lines": 2,
+    "start": 225,
+    "end": 226
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "FirstClassExecutorId",
+    "lines": 2,
+    "start": 20,
+    "end": 21
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "KnowledgeJobKind",
+    "lines": 2,
+    "start": 165,
+    "end": 166
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "GoalValidator",
+    "lines": 2,
+    "start": 334,
+    "end": 335
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "GoalReviewPolicy",
+    "lines": 2,
+    "start": 337,
+    "end": 338
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "TaskProposalStatus",
+    "lines": 2,
+    "start": 652,
+    "end": 653
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "SuggestionStatus",
+    "lines": 2,
+    "start": 1225,
+    "end": 1226
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "MemoryStatus",
+    "lines": 2,
+    "start": 1313,
+    "end": 1314
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "MemoryConflictStatus",
+    "lines": 2,
+    "start": 1395,
+    "end": 1396
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "MemoryRecallLane",
+    "lines": 2,
+    "start": 1420,
+    "end": 1421
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "MemoryForgetTarget",
+    "lines": 2,
+    "start": 1451,
+    "end": 1452
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "MemoryConsolidationStatus",
+    "lines": 2,
+    "start": 1483,
+    "end": 1484
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "SkillStatus",
+    "lines": 2,
+    "start": 1615,
+    "end": 1616
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "SkillPlatform",
+    "lines": 2,
+    "start": 1618,
+    "end": 1619
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "SkillOrigin",
+    "lines": 2,
+    "start": 1621,
+    "end": 1622
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "AttentionItemStatus",
+    "lines": 2,
+    "start": 1782,
+    "end": 1783
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "SkillUsageStatus",
+    "lines": 2,
+    "start": 1872,
+    "end": 1873
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "SkillUsageSource",
+    "lines": 2,
+    "start": 1875,
+    "end": 1876
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "SkillCuratorRunStatus",
+    "lines": 2,
+    "start": 1889,
+    "end": 1890
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "SyncPeerStatus",
+    "lines": 2,
+    "start": 1912,
+    "end": 1913
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "SyncConflictStatus",
+    "lines": 2,
+    "start": 1928,
+    "end": 1929
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "ConnectionTransportState",
+    "lines": 2,
+    "start": 1955,
+    "end": 1956
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "ConnectionSubscriptionState",
+    "lines": 2,
+    "start": 1958,
+    "end": 1959
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "ConnectionDataFreshness",
+    "lines": 2,
+    "start": 1961,
+    "end": 1962
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "ConnectionExecutionOwnership",
+    "lines": 2,
+    "start": 1964,
+    "end": 1965
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "ConnectionSessionStatus",
+    "lines": 2,
+    "start": 1967,
+    "end": 1968
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "MaintenanceStatus",
+    "lines": 2,
+    "start": 2064,
+    "end": 2065
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "DelegationJobStatus",
+    "lines": 2,
+    "start": 2311,
+    "end": 2312
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "ChannelDeliveryStatus",
+    "lines": 2,
+    "start": 2388,
+    "end": 2389
+  },
+  {
+    "path": "packages/core/src/types.ts",
+    "name": "ContextMode",
+    "lines": 2,
+    "start": 2419,
+    "end": 2420
+  },
+  {
+    "path": "apps/web/src/lib/preview.ts",
+    "name": "FilePreviewKind",
+    "lines": 1,
+    "start": 1,
+    "end": 1
+  },
+  {
+    "path": "packages/agent-runtime/src/harness/edit-match.ts",
+    "name": "EditMatchTier",
+    "lines": 1,
+    "start": 1,
+    "end": 1
+  },
+  {
+    "path": "packages/core/src/personal-agent.ts",
+    "name": "ASSERTION_CONFIDENCES",
+    "lines": 1,
+    "start": 1,
+    "end": 1
+  }
+]
