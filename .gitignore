@@ -47,3 +47,12 @@ eval/scenario-runs/
 Thumbs.db
 reports/
 .husky/_
+
+# Local agent scratch, captured screenshots and patch drafts
+.workbuddy/
+.xhs_tmp/
+.hearth-scratch/
+work/
+.hearth-*.patch
+.hearth-web-*.png
+native-check-*.txt
