@@ -24,6 +24,12 @@ import type {
 } from "@hearth/core";
 import type { HearthService } from "./service.ts";
 import { consolidationReport, planMemoryConsolidation } from "./memory-consolidation.ts";
+import {
+  localTextVector,
+  memoryDecayFactor,
+  reciprocalRankFusion,
+  vectorCosine
+} from "./memory-recall.ts";
 
 const DEFAULT_MEMORY_SETTINGS: MemorySettings = {
   autoCapture: "experience",
@@ -514,7 +520,38 @@ export class MemoryService {
       .filter((item) => item.score > 0)
       .sort((left, right) => right.score - left.score || right.memory.updatedAt.localeCompare(left.memory.updatedAt));
 
-    for (const item of scored) {
+    // Dense lane + RRF fusion. The lexical lane keeps exact subject/term
+    // matches on top; the dense lane catches paraphrases the tokenizer misses.
+    const queryVector = localTextVector(queryText);
+    const denseLane = candidates
+      .filter((memory) => !pickedIds.has(memory.id))
+      .filter((memory) => memory.tier === "episodic" || memory.tier === "prospective")
+      .map((memory) => ({
+        memory,
+        similarity: vectorCosine(queryVector, localTextVector(memory.content))
+      }))
+      .filter((item) => item.similarity >= 0.25)
+      .sort((left, right) => right.similarity - left.similarity)
+      .slice(0, Math.max(20, maxItems * 4));
+    const fused = reciprocalRankFusion([
+      { lane: "lexical", ids: scored.map((item) => item.memory.id) },
+      { lane: "dense", ids: denseLane.map((item) => item.memory.id) }
+    ]);
+    const hybrid = [...new Set([...scored.map((item) => item.memory.id), ...denseLane.map((item) => item.memory.id)])]
+      .map((id) => {
+        const lexical = scored.find((item) => item.memory.id === id);
+        const dense = denseLane.find((item) => item.memory.id === id);
+        const memory = lexical?.memory ?? dense!.memory;
+        const base = lexical?.score ?? 0;
+        const rrf = fused.get(id)?.score ?? 0;
+        const score = (base + rrf * 60) * memoryDecayFactor(memory, now);
+        const reason = lexical?.reason
+          ?? appendProvenance("向量邻近：local n-gram 相似度 " + dense!.similarity.toFixed(2), memory);
+        return { memory, score, reason };
+      })
+      .sort((left, right) => right.score - left.score || right.memory.updatedAt.localeCompare(left.memory.updatedAt));
+
+    for (const item of hybrid) {
       if (picked.length >= maxItems) break;
       const nextChars = usedChars + item.memory.content.length;
       if (nextChars > maxChars) continue;

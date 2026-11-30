@@ -10,14 +10,18 @@ import type {
   MemoryRecord
 } from "@hearth/core";
 import type { HearthStore } from "@hearth/eventlog";
+import { HnswIndex, type SerializedHnsw } from "./hnsw.ts";
 import type { MemoryService } from "../memory.ts";
 import { bufferToEmbedding, cosineSimilarity, embeddingToBuffer, type EmbeddingProvider } from "./embedding.ts";
 import { LibraryIndexer, type LibraryIndexResult } from "./indexer.ts";
+import type { LibraryChunkRecord } from "./repository.ts";
 import { localSummary, type LibrarySummaryGenerator, type LibrarySummarySource } from "./summary.ts";
 import { LibraryTreeService } from "./tree.ts";
 
 const TRASH_DAYS = 30;
 const MAX_HANDOFF_ARCHIVE_BYTES = 16 * 1024 * 1024;
+const HNSW_PERSIST_KEY = "library.hnsw.graph.v1";
+const HNSW_PERSIST_MAX_NODES = 3_000;
 
 export class LibraryError extends Error {
   readonly code: string;
@@ -80,6 +84,9 @@ export class LibraryService {
   private readonly embeddingProvider: EmbeddingProvider | null;
   private readonly handoffRoot: string | null;
   private summaryGenerator: LibrarySummaryGenerator | null;
+  private vectorIndex: HnswIndex | null = null;
+  private vectorIndexModelId: string | null = null;
+  private vectorIndexSize = 0;
   private dirty = true;
   private refresh: Promise<LibraryReindexResult> | null = null;
   private timer: NodeJS.Timeout | null = null;
@@ -188,6 +195,8 @@ export class LibraryService {
     this.refresh = this.indexer.indexAll()
       .then(async (result) => {
         const semantic = await this.embedPending();
+        this.vectorIndex = null;
+        this.vectorIndexSize = 0;
         this.dirty = false;
         return { ...result, ...semantic };
       })
@@ -232,6 +241,59 @@ export class LibraryService {
     }
   }
 
+  /**
+   * Build (or rehydrate) the HNSW graph for the current embedding model.
+   * The graph is persisted as links only; vectors live in SQLite, so a restart
+   * avoids the O(n²) construction but still reads one column of the table.
+   * Persistence is capped at 3k nodes to keep the settings row small; larger
+   * libraries rebuild in memory.
+   */
+  private ensureVectorIndex(modelId: string, chunks: LibraryChunkRecord[]): HnswIndex | null {
+    const provider = this.embeddingProvider;
+    if (!provider || chunks.length === 0) return null;
+    if (this.vectorIndex && this.vectorIndexModelId === modelId && this.vectorIndexSize === chunks.length) {
+      return this.vectorIndex;
+    }
+    const vectors = new Map<string, number[]>();
+    for (const chunk of chunks) {
+      if (chunk.embedding) {
+        const vector = Array.from(bufferToEmbedding(chunk.embedding));
+        if (vector.length === provider.dimensions) vectors.set(chunk.id, vector);
+      }
+    }
+    if (vectors.size === 0) return null;
+    let index: HnswIndex | null = null;
+    if (chunks.length <= HNSW_PERSIST_MAX_NODES) {
+      const raw = this.store.getAppSetting(HNSW_PERSIST_KEY);
+      if (raw) {
+        try {
+          const parsed = JSON.parse(raw) as SerializedHnsw;
+          if (parsed?.version === 1 && parsed.dimensions === provider.dimensions) {
+            const loaded = HnswIndex.load(parsed, vectors);
+            if (loaded.size === vectors.size) index = loaded;
+          }
+        } catch {
+          index = null;
+        }
+      }
+    }
+    if (!index) {
+      index = new HnswIndex(provider.dimensions);
+      for (const [id, vector] of vectors) index.add(id, vector);
+    }
+    this.vectorIndex = index;
+    this.vectorIndexModelId = modelId;
+    this.vectorIndexSize = chunks.length;
+    if (chunks.length <= HNSW_PERSIST_MAX_NODES) {
+      try {
+        this.store.setAppSetting(HNSW_PERSIST_KEY, JSON.stringify(index.serialize()));
+      } catch {
+        // Persistence is an optimization; a failed write must not break search.
+      }
+    }
+    return index;
+  }
+
   async search(query: string, limit = 20): Promise<LibrarySearchResult> {
     const started = performance.now();
     const clean = query.trim();
@@ -257,10 +319,24 @@ export class LibraryService {
         if (chunks.length > 0) {
           const [queryVector] = await this.embeddingProvider.embed([clean]);
           if (queryVector && queryVector.length === this.embeddingProvider.dimensions) {
-            const vectorHits = chunks.flatMap((chunk) => {
-              if (!chunk.embedding) return [];
-              return [{ chunk, score: cosineSimilarity(queryVector, bufferToEmbedding(chunk.embedding)) }];
-            }).sort((left, right) => right.score - left.score).slice(0, candidateLimit);
+            const index = this.ensureVectorIndex(this.embeddingProvider.modelId, chunks);
+            let vectorHits: Array<{ chunk: LibraryChunkRecord; score: number }> = [];
+            if (index) {
+              const ids = index.search(Array.from(queryVector), candidateLimit).map((hit) => hit.id);
+              const byId = this.tree.repository.getChunksByIds(ids);
+              vectorHits = byId.flatMap((chunk) => {
+                if (!chunk.embedding) return [];
+                return [{ chunk, score: cosineSimilarity(queryVector, bufferToEmbedding(chunk.embedding)) }];
+              }).sort((left, right) => right.score - left.score);
+            }
+            if (vectorHits.length === 0) {
+              // Fallback: a persisted graph may be stale after an external
+              // database edit, and a fresh install may not have one yet.
+              vectorHits = chunks.flatMap((chunk) => {
+                if (!chunk.embedding) return [];
+                return [{ chunk, score: cosineSimilarity(queryVector, bufferToEmbedding(chunk.embedding)) }];
+              }).sort((left, right) => right.score - left.score).slice(0, candidateLimit);
+            }
             vectorHits.forEach((hit, index) => {
               const previous = merged.get(hit.chunk.nodeId);
               if (previous) {

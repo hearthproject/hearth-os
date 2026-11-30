@@ -311,6 +311,18 @@ export class LibraryRepository {
     return rows.map(chunkFromRow);
   }
 
+  getChunksByIds(ids: string[]): LibraryChunkRecord[] {
+    if (ids.length === 0) return [];
+    const rows = this.store.db.prepare(
+      `SELECT * FROM context_chunks WHERE id IN (${ids.map(() => "?").join(", ")})`
+    ).all(...ids) as Row[];
+    const byId = new Map(rows.map((row) => [String(row.id), chunkFromRow(row)]));
+    return ids.flatMap((id) => {
+      const chunk = byId.get(id);
+      return chunk ? [chunk] : [];
+    });
+  }
+
   listChunksPendingEmbedding(modelId: string, limit = 10_000): LibraryChunkRecord[] {
     const rows = this.store.db.prepare(
       `SELECT * FROM context_chunks
