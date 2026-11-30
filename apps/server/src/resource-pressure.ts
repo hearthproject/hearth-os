@@ -52,7 +52,7 @@ async function sampleGpuPercent(): Promise<number | null> {
     const line = stdout.trim().split(/\r?\n/)[0]?.trim();
     if (!line) return null;
     const [usedRaw, totalRaw] = line.split(",").map((s) => Number(s.trim()));
-    if (!Number.isFinite(usedRaw) || !Number.isFinite(totalRaw) || totalRaw <= 0) return null;
+    if (usedRaw === undefined || totalRaw === undefined || !Number.isFinite(usedRaw) || !Number.isFinite(totalRaw) || totalRaw <= 0) return null;
     return (usedRaw / totalRaw) * 100;
   } catch {
     return null;
