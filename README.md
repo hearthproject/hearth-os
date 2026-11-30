@@ -37,7 +37,7 @@ Hearth 不是另一个聊天壳，也不是只服务于代码的 Agent。它是�
 
 模型可以更换，执行器可以替换，界面可以重写，但任务状态、授权范围、完成证据、产物摘要和外部回执必须留下来。Hearth 要回答的不是“模型能不能写出一段话”，而是“这件事有没有真正完成，失败后能不能接着做，外部动作能不能被核对”。
 
-> **当前状态（2026-11-30，v0.9.0 开发线）：** 本版完成 Harness 六项能力：统一证据契约与产物 Provenance、Runtime Cassette Replay 与 Checkpoint Fork、生产/评测共用 Verifier、Policy as Code、真实 USD 成本与质量感知降级、Harness / Context Policy Lab。Wave 7 补齐工具元数据/参数修复/统一 token/prompt cache、HNSW 资料库索引与记忆混合召回；Wave 9 补齐轨迹导出、Eval CLI、技术报告与 demo runbook。证据独立落 `<DATA_DIR>/evidence.sqlite` + 内容寻址 blob，Eval 只经版本化 HTTP 读取，不碰 OS SQLite。真实模型跑分、自动更新签名、Authenticode、干净机卸载重装仍未验收；逐项证据见[能力矩阵](docs/evidence/capability-matrix.md)。
+> **当前状态（2026-11-30，v0.9.0 预发布线）：** 本版完成 Harness 六项能力：统一证据契约与产物 Provenance、Runtime Cassette Replay 与 Checkpoint Fork、生产/评测共用 Verifier、Policy as Code、真实 USD 成本与质量感知降级、Harness / Context Policy Lab。Wave 7 补齐工具元数据/参数修复/统一 token/prompt cache、HNSW 资料库索引与记忆混合召回；Wave 8 把 `app`、`scheduler`、`eventlog`、`core`、`agent-runtime` 与 `ChatPage` 拆成按域模块，行数门禁债务清零；Wave 9 补齐轨迹导出、Eval CLI、技术报告与 demo runbook；Wave 10 完成 0.9.0 安装包构建与静默安装验收。证据独立落 `<DATA_DIR>/evidence.sqlite` + 内容寻址 blob，Eval 只经版本化 HTTP 读取，不碰 OS SQLite。真实模型跑分、自动更新签名、Authenticode、干净机卸载重装仍未验收；逐项证据见[能力矩阵](docs/evidence/capability-matrix.md)。
 
 ## 证据优先
 
@@ -198,7 +198,7 @@ flowchart TB
   A --> P["审批与效果账本<br/>参数指纹 · 回执 · 对账"]
   A --> M["微信IM<br/>扫码登录 · 固定会话 · 项目绑定 · 收发指标"]
   A --> BR["浏览器<br/>独立 profile · 断言 · 证据"]
-  A --> E["SQLite 单一事件日志<br/>schema v40 · 投影"]
+  A --> E["SQLite 单一事件日志<br/>schema v45 · 投影"]
   E --> CK["检查点<br/>物化视图 + event_seq 回放"]
   A --> X["run-evidence / cleanup<br/>run-evidence.json · storage:prune"]
   P --> O
@@ -296,10 +296,12 @@ Codex 执行器优先使用统一模型绑定；没有绑定时读取现有的 `
 hearth-os/
 ├── apps/                                             # 应用入口
 │   ├── server/                                       # Fastify 单进程控制面
-│   │   ├── src/                                      # 112 个实现文件；与同名 *.test.ts 并列
-│   │   │   ├── index.ts / app.ts                     # 进程入口与 **buildServer** 组装（REST + SSE）
+│   │   ├── src/                                      # 189 个实现文件；按 app / scheduler / sandbox / evidence / library / workers 等领域分目录
+│   │   │   ├── index.ts / app.ts                     # 进程入口与 **buildServer** 组装（REST + SSE；路由与 schema 在 app/）
+│   │   │   ├── app/                                  # schemas、tool-decision、task-security 与 routes-a…d / routes-context
+│   │   │   ├── scheduler.ts / scheduler/             # 调度门面与 loop / run-task / run-attempt / state-machine
 │   │   │   ├── host-kernel.ts / host-lease.ts        # **宿主租约与阶段化恢复**
-│   │   │   ├── service.ts / scheduler.ts             # **任务写权威** / 租约、预算、检查点与恢复
+│   │   │   ├── service.ts                            # 任务写权威
 │   │   │   ├── run-recovery.ts / run-evidence.ts     # 恢复闸门 / 终态证据导出
 │   │   │   ├── sqlite-operation-ledger.ts            # T1/T2 操作账本（SQLite）
 │   │   │   ├── sqlite-runtime-journal.ts              # runtime 事件写入单一事件日志
@@ -318,17 +320,19 @@ hearth-os/
 │   ├── web/                                          # React + Vite 聊天优先控制面（PWA）
 │   │   ├── src/App.tsx                               # 路由、首跑向导与事件驱动缓存失效
 │   │   ├── src/pages/                                # Chat / Library / Schedules / Settings 等
+│   │   ├── src/pages/chat/                            # ChatPage 渲染树、展示组件与查询派生状态
 │   │   ├── src/components/                            # AppShell / InlineRun / ChatWorkspacePanel 等
 │   │   ├── src/lib/                                  # api.ts / types.ts / navigation.ts / preview.ts …
-│   │   ├── src/styles/                               # 30 个样式文件，按页面与组件拆分
+│   │   ├── src/styles/                               # 34 个样式文件，按页面与组件拆分
 │   │   ├── public/                                   # manifest.webmanifest、sw.js 与 icons/
 │   │   └── index.html / vite.config.ts               # SPA 入口与 /api 代理
 │   ├── native/                                       # hearth-native.cs → hearth-native.exe（沙箱/PTY/租约）
 │   └── desktop-tauri/                                # Tauri 2 桌面壳、托盘与打包资源
 ├── packages/                                         # 可复用 workspace 包，依赖方向自下而上
-│   ├── core/                                         # 领域类型、执行模式与状态机
-│   ├── eventlog/                                     # **只追加事件账本**：SQLite WAL 与 schema v40
+│   ├── core/                                         # 领域类型（types/core·work·memory·context）、执行模式与状态机
+│   ├── eventlog/                                     # **只追加事件账本**：SQLite WAL、schema v45、store/ 继承链与 migrations
 │   ├── agent-runtime/                                # **通用 Agent 内核**：工具循环、预算、压缩、沙箱契约
+│   │   ├── src/agent-runtime 域模块                    # runtime/（helpers 与压缩）、tools/（read·write·shell·remote）、types
 │   │   ├── src/harness/                              # 编码 harness：命令策略、快照、hooks、后台任务
 │   │   └── src/operations/                           # T1/T2 操作合同与 JSONL 账本
 │   ├── codex-executor/                               # Codex 适配器与 Profile 探测
