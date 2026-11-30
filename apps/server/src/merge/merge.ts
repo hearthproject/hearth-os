@@ -116,10 +116,12 @@ function conflicts(cwd: string): string[] {
 
 function runCommand(command: string, cwd: string, timeoutMs: number): AcceptanceResult {
   const started = Date.now();
-  const shell = process.platform === "win32";
+  // Acceptance commands are shell strings (quotes, pipes, env expansion). They
+  // must go through a shell on every platform; shell:false would exec the whole
+  // string as a single binary and fail on POSIX CI.
   const result = spawnSync(command, {
     cwd,
-    shell,
+    shell: true,
     encoding: "utf8",
     timeout: timeoutMs,
     windowsHide: true
