@@ -99,7 +99,8 @@ function renderDocument(table) {
 
 const table = renderTable();
 const document = renderDocument(table);
-const readme = readFileSync(readmePath, "utf8");
+const normalize = (text) => text.replace(/\r\n/g, "\n");
+const readme = normalize(readFileSync(readmePath, "utf8"));
 const begin = "<!-- BEGIN:CONSTANTS -->";
 const end = "<!-- END:CONSTANTS -->";
 if (!readme.includes(begin) || !readme.includes(end)) {
@@ -113,7 +114,7 @@ const updatedReadme = readme.replace(
 if (process.argv.includes("--check")) {
   let stale = false;
   try {
-    const currentDoc = readFileSync(outputPath, "utf8");
+    const currentDoc = normalize(readFileSync(outputPath, "utf8"));
     if (currentDoc !== document) stale = true;
   } catch {
     stale = true;
