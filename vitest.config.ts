@@ -8,8 +8,16 @@ export default defineConfig({
     include: ["packages/**/*.test.ts", "apps/**/*.test.ts"],
     // The Windows native sandbox suite takes 5+ minutes on real ConPTY and
     // trips vitest's worker RPC watchdog. It has its own config and runs in
-    // `npm run test:sandbox` / the Windows long-run CI job.
-    exclude: ["apps/server/src/windows-native-sandbox.test.ts"],
+    // `npm run test:sandbox` / the Windows long-run CI job. Vendored helper
+    // packages under the Tauri resources tree carry their own zod tests; they
+    // are build artifacts, not Hearth tests.
+    exclude: [
+      "apps/server/src/windows-native-sandbox.test.ts",
+      "**/node_modules/**",
+      "apps/desktop-tauri/src-tauri/**",
+      ".hearth/**",
+      "coverage/**"
+    ],
     environment: "node",
     testTimeout: 60_000,
     hookTimeout: 60_000,
