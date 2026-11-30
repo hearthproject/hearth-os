@@ -139,7 +139,7 @@ export interface BuildServerOptions {
 export async function buildServer(options: BuildServerOptions = {}) {
   const ownsStore = !options.store;
   const store = options.store ?? new HearthStore(DB_PATH);
-  const persistedTempDir = store.getSetting("runtime.tempDir")?.trim();
+  const persistedTempDir = store.getAppSetting("runtime.tempDir")?.trim();
   if (persistedTempDir && !process.env.HEARTH_TEMP_DIR?.trim()) {
     process.env.HEARTH_TEMP_DIR = persistedTempDir;
   }

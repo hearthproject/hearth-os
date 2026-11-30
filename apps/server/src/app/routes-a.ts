@@ -1,6 +1,6 @@
 import { TaskOverviewService } from "../task-overview.ts";
 import { randomUUID } from "node:crypto";
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, extname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -530,7 +530,7 @@ export async function registerRoutesA(app: FastifyInstance, ctx: RouteContext): 
 
   const TEMP_DIR_SETTING_KEY = "runtime.tempDir";
   const tempDirStatus = () => {
-    const configured = store.getSetting(TEMP_DIR_SETTING_KEY) ?? process.env.HEARTH_TEMP_DIR?.trim() ?? null;
+    const configured = store.getAppSetting(TEMP_DIR_SETTING_KEY) ?? process.env.HEARTH_TEMP_DIR?.trim() ?? null;
     const envConfigured = process.env.HEARTH_TEMP_DIR?.trim() ?? null;
     let effective = "";
     let unavailable: { path: string; message: string } | null = null;
@@ -547,7 +547,7 @@ export async function registerRoutesA(app: FastifyInstance, ctx: RouteContext): 
     return {
       configured,
       effective,
-      source: store.getSetting(TEMP_DIR_SETTING_KEY) ? "setting" : envConfigured ? "env" : "default",
+      source: store.getAppSetting(TEMP_DIR_SETTING_KEY) ? "setting" : envConfigured ? "env" : "default",
       unavailable
     };
   };
@@ -580,7 +580,7 @@ export async function registerRoutesA(app: FastifyInstance, ctx: RouteContext): 
     const body = request.body as { path?: unknown } | null;
     const raw = typeof body?.path === "string" ? body.path.trim() : "";
     if (!raw) {
-      store.deleteSetting(TEMP_DIR_SETTING_KEY);
+      store.deleteAppSetting(TEMP_DIR_SETTING_KEY);
       delete process.env.HEARTH_TEMP_DIR;
       return tempDirStatus();
     }
@@ -597,7 +597,7 @@ export async function registerRoutesA(app: FastifyInstance, ctx: RouteContext): 
         tempDir: resolved
       });
     }
-    store.setSetting(TEMP_DIR_SETTING_KEY, resolved);
+    store.setAppSetting(TEMP_DIR_SETTING_KEY, resolved);
     process.env.HEARTH_TEMP_DIR = resolved;
     return tempDirStatus();
   });
