@@ -199,6 +199,11 @@ export class DockerSandboxProvider implements SandboxProvider {
       "HEARTH_SANDBOX=docker"
     ];
     if (this.readOnlyRootfs) args.push("--read-only");
+    const hostUid = typeof process.getuid === "function" ? process.getuid() : null;
+    if (hostUid !== null) {
+      const hostGid = typeof process.getgid === "function" ? process.getgid() : hostUid;
+      args.push("--user", `${hostUid}:${hostGid}`);
+    }
     args.push("-e", `PATH=${CONTAINER_PATH}`);
     for (const [key, value] of Object.entries(policy.env)) {
       if (HOST_ONLY_ENV.has(key)) continue;

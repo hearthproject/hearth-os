@@ -79,6 +79,16 @@ describe("DockerSandboxProvider", () => {
     expect(confined.enforcement).toBe("full");
   });
 
+  it("runs as the host user on POSIX so the bind-mounted workspace stays writable", async () => {
+    if (typeof process.getuid !== "function" || typeof process.getgid !== "function") return;
+    const root = workspace();
+    const provider = new DockerSandboxProvider({ runner: runner().run, probe: false });
+    const confined = await provider.confine({ argv: ["pwd"], cwd: root, policy: policy(root) });
+    const index = confined.argv.indexOf("--user");
+    expect(index).toBeGreaterThan(0);
+    expect(confined.argv[index + 1]).toBe(`${process.getuid()}:${process.getgid()}`);
+  });
+
   it("passes the host PATH so the docker CLI itself can spawn", async () => {
     const root = workspace();
     const provider = new DockerSandboxProvider({ runner: runner().run, probe: false });
