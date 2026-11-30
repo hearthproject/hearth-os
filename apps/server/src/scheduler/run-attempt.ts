@@ -1,0 +1,1158 @@
+import { isTextDraftTask, DRAFT_INSTRUCTION } from "../draft-intent.ts";
+import { createHash, randomUUID } from "node:crypto";
+import { EXECUTION_PROFILES } from "@hearth/core";
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { isAbsolute, join, relative, resolve } from "node:path";
+import type {
+  AgentCheckpoint,
+  AgentFailure,
+  AgentMessage,
+  AgentResumeState,
+  AgentToolAuthorization,
+  AgentToolAuthorizationRequest,
+  RuntimeEvent,
+  SubagentType
+} from "@hearth/agent-runtime";
+import { deserializeAgentState, inspectJournal, journalPathFor, killWindowsProcessTree, resolveDesktopFilePath, CODING_RUN_BUDGET } from "@hearth/agent-runtime";
+import { checkpointSnapshotFromEvent, RUNTIME_CHECKPOINT_EVENT, runtimeJournalEvents, SqliteRuntimeJournal } from "../sqlite-runtime-journal.ts";
+import type { ApprovalMode, BudgetDimension, BudgetExhaustion, ContextItem, ContextSettings, ContextUsageSnapshot, DelegationJob, DelegationResult, ExecutorId, ExecutorSettings, FailureCause, FailureDiagnosis, HandoffPacket, HandoffRecord, RunBudget, RunCheckpointProof, RunCheckpointRecord, RunRecord, TaskError, TaskFollowUpRecord, TaskLease, TaskPauseResult, TaskProgressDetail, TaskRecord, TaskResumeReference, TeamOutcome } from "@hearth/core";
+import { runCodex } from "@hearth/codex-executor";
+import type { DshApprovalOutcome, DshApprovalRequest, DshContextEvent } from "@hearth/deepseek-executor";
+import type { ApprovalRequest, ApprovalManager, PendingToolApproval, ToolApprovalDecision } from "../approvals.ts";
+import type { HostKernel } from "../host-kernel.ts";
+import { actionDigest, decideActionPolicy, resolveAction, type ActionFileTarget, type ActionProposal, type PermissionMode, type ResolvedAction } from "../action-resolver.ts";
+import { createFileArtifact, missingExpectedOutputs, publishArtifacts } from "../artifacts.ts";
+import { diffWorkspace, formatChangeManifest, snapshotWorkspace, type WorkspaceSnapshot } from "../change-manifest.ts";
+import { BROWSER_ENABLED, BROWSER_EVIDENCE_DIR, BROWSER_EXTENSION_TOKEN_PATH, BROWSER_MCP_OUTPUT_DIR, BROWSER_PROFILE_DIR, BROWSER_RECIPE_DIR, BROWSER_STATE_PATH, CONTEXT_BLOB_DIR, DOSSIER_DIR, EXECUTOR_SETTINGS_PATH, GIT_CACHE_DIR, MASTER_KEY_PATH, MODEL_SETTINGS_PATH, REPO_ROOT, SOURCE_CONTENT_DIR, WORKSPACE_DIR } from "../config.ts";
+import { DossierStore } from "../dossier.ts";
+import { rememberSystemContext } from "../system-context-registry.ts";
+import { TenantError, TenantRegistry } from "../tenants/quota.ts";
+import { BrowserEvidenceStore } from "../browser-evidence.ts";
+import { BrowserService } from "../browser-service.ts";
+import { BrowserSessionManager, redactBrowserUrl, type BrowserTakeoverKind } from "../browser-session.ts";
+import { SecretBox } from "../secrets.ts";
+import { createBrowserTools } from "../browser-tools.ts";
+import { browserToolSecrets, redactBrowserToolArguments, redactKnownSecrets, sanitizeNativeCheckpoint } from "../browser-redaction.ts";
+import { ContextService, estimateTokens } from "../context.ts";
+import { DelegationError, DelegationService } from "../delegation.ts";
+import type { BackgroundToolService } from "../background-tools.ts";
+import type { ConversationContextService } from "../conversation-context.ts";
+import { diagnoseFailure } from "../context-diagnosis.ts";
+import { classifyFailure, decideFailure, evaluateHandoff, isExecutorFailureCause, type FailureDecision } from "../context-policy.ts";
+import { ContextProjector } from "../context-projector.ts";
+import { maybeModelSummary } from "../context-summary.ts";
+import { HandoffService } from "../handoff.ts";
+import { loadExecutorSettings } from "../executor-settings.ts";
+import { executorHealth as readExecutorHealth } from "../executor-runtime.ts";
+import { sanitizeProgressDetail } from "../progress-detail.ts";
+import { buildRunEvidence, type AgentModeEvidence, type RunEvidenceOperation } from "../run-evidence.ts";
+import { EXECUTOR_FALLBACK_ORDER, executorName, resolveExecutorId } from "../executors.ts";
+import { extractProposedComment, inspectRepository, readPrPreview, validatePullRequestPreview } from "../github.ts";
+import { canBlindRetry, classifyFailureClass, decideDisposition } from "../failure-policy.ts";
+import type { CommandRunner } from "../github.ts";
+import { MemoryService, projectMemoryScope } from "../memory.ts";
+import { DEFAULT_LEASE_HEARTBEAT_MS, LeaseError, TaskLeaseService } from "../leases.ts";
+import { SandboxService } from "../sandbox.ts";
+import { toolApprovalSummary } from "../tool-policy.ts";
+import { classifyTool } from "../action-policy.ts";
+import { createMcpTools, parseMcpToolName } from "../mcp-tools.ts";
+import type { McpServerService } from "../mcp-servers.ts";
+import { DEFAULT_RUN_BUDGET, nativePermissionsFor, runNativeTask } from "../native-executor.ts";
+import type { EvidenceService } from "../evidence/service.ts";
+import type { EffectLevel, PolicyAction } from "../evidence/policy.ts";
+import type { DegradationDirective } from "../evidence/cost.ts";
+import type { EffectiveHarnessConfig } from "../evidence/variant.ts";
+import { ContextBroker } from "../context-broker.ts";
+import type { LibraryService } from "../library/service.ts";
+import { createLibraryTools } from "../library/tools.ts";
+import type { LibraryMcpLaunch } from "../library/mcp-runtime.ts";
+import { mcpBridgeLaunch } from "../mcp-bridge-runtime.ts";
+import { OntologyService } from "../ontology.ts";
+import { createPersonalReadTools } from "../personal-tools.ts";
+import { createAgentTool, createSubagentResumeHandler, createSubagentTool, MAX_SUBAGENTS, MAX_TOTAL_SUBAGENTS, type SubagentFinishedInfo } from "../subagents.ts";
+import { agentModePrompt, resolveAgentMode, TEAM_AGENT_TYPES, TEAM_RECEIPT_SCHEMA, type AgentModeResolution } from "../agent-mode.ts";
+import { teamCapabilityFor } from "../team-capability.ts";
+import { createAgentLifecycleTools, SubagentTaskManager } from "../subagent-manager.ts";
+import { createJobTools } from "../job-tools.ts";
+import { OntologyWriter } from "../ontology-writer.ts";
+import { chatModelConfigured, loadModelSettings, type ModelSettings } from "../model-settings.ts";
+import { prepareTaskRuntime, type RuntimePreparation } from "../runtime.ts";
+import type { HearthService } from "../service.ts";
+import { createControlGoalTools } from "../goal-tools.ts";
+import type { GoalService } from "../goals.ts";
+import { buildPlanningPrompt, type PlanService } from "../plans.ts";
+import { buildDeliveryRepairPrompt, buildTaskPrompt, prepareWorkspace, UnsupportedInputError, type PreparedWorkspace, type TaskApprovalKind } from "../workspace.ts";
+import { wantsDirectFileRead, wantsPublicWebResearch, wantsScreenshot } from "../task-intent.ts";
+import type { WebSearchService } from "../web-search.ts";
+import type { SkillService } from "../skills/service.ts";
+import { createSkillTools } from "../skill-tools.ts";
+import { SqliteOperationLedger } from "../sqlite-operation-ledger.ts";
+import { TaskWorktreeService } from "../worktrees.ts";
+import { getBackgroundTaskRegistry } from "../background-tasks.ts";
+import { evaluateRunRecovery, runChainFor, stableDigest, type RecoveryDecision, type RecoveryReason, type RecoveryView } from "../run-recovery.ts";
+
+import { createExecutorAdapters, type CodexContextItem, type CodexRunner, type DshRunner, type ExecutionOutcome, type ExecutorAdapter, type ExecutorAttemptContext, type NativeRunner } from "../executor-adapter.ts";
+export type { CodexRunner, NativeRunner } from "../executor-adapter.ts";
+export type ExecutorHealthProvider = (executorId: ExecutorId, settings: ExecutorSettings) => { canRun: boolean; issues: string[] };
+
+interface AttemptResult {
+  status: "completed" | "waiting_input" | "waiting_approval" | "waiting_budget" | "paused" | "failed" | "cancelled";
+  run: RunRecord;
+  executorId: ExecutorId;
+  outDir: string;
+  error: unknown;
+  failure: TaskError | null;
+  aborted: boolean;
+  leaseLost: boolean;
+  cancelled: boolean;
+  steered?: boolean;
+  queuedFollowUp?: boolean;
+}
+
+export interface ResumeOptions {
+  /** The user explicitly checked the interrupted workspace/state. */
+  acknowledge?: boolean;
+  note?: string;
+}
+
+export interface RecoveryStatusView {
+  kind: "resume" | "reconcile" | "manual";
+  autoResume: boolean;
+  reasons: RecoveryReason[];
+  runId: string;
+  checkpointSeq: number | null;
+}
+
+export class RecoveryReconcileRequiredError extends Error {
+  readonly code = "RECOVERY_NEEDS_RECONCILE";
+  readonly reasons: RecoveryReason[];
+
+  constructor(reasons: RecoveryReason[]) {
+    const first = reasons.find((reason) => reason.severity === "blocking") ?? reasons[0];
+    super(first?.message ?? "运行状态需要人工核对后才能继续");
+    this.name = "RecoveryReconcileRequiredError";
+    this.reasons = reasons;
+  }
+}
+
+export interface SchedulerOptions {
+  host?: HostKernel;
+  service: HearthService;
+  repoRoot?: string;
+  workspaceRoot?: string;
+  artifactBase?: string;
+  attachmentRoot?: string;
+  codexRunner?: CodexRunner;
+  nativeRunner?: NativeRunner;
+  deepseekRunner?: DshRunner;
+  executorHealth?: ExecutorHealthProvider;
+  executorSettingsPath?: string;
+  executorSettings?: ExecutorSettings;
+  executorSettingsProvider?: (() => ExecutorSettings) | undefined;
+  modelSettingsPath?: string;
+  modelSettingsForExecutor?: ((executorId: ExecutorId) => ModelSettings | null) | undefined;
+  runBudget?: RunBudget;
+  approvals?: ApprovalManager;
+  leases?: TaskLeaseService;
+  delegations?: DelegationService;
+  backgroundTools?: BackgroundToolService;
+  webSearch?: WebSearchService;
+  mcpServers?: McpServerService;
+  worktrees?: TaskWorktreeService;
+  /** Optional tenant quota ledger. When present scheduler runs acquire/release it. */
+  tenants?: TenantRegistry;
+  leaseHeartbeatMs?: number;
+  githubRun?: CommandRunner | undefined;
+  githubCacheRoot?: string | undefined;
+  sourceContentRoot?: string | undefined;
+  runtimePreparer?: typeof prepareTaskRuntime | undefined;
+  context?: ContextService | undefined;
+  conversationContext?: ConversationContextService | undefined;
+  contextBlobRoot?: string | undefined;
+  sandbox?: SandboxService | undefined;
+  contextBroker?: ContextBroker | undefined;
+  library?: LibraryService | undefined;
+  libraryMcp?: LibraryMcpLaunch | undefined;
+  skills?: SkillService | undefined;
+  ontologyWriter?: OntologyWriter | undefined;
+  goals?: GoalService | undefined;
+  plans?: PlanService | undefined;
+  /** Evidence plane; absent disables cassette recording and manifests. */
+  evidence?: EvidenceService | undefined;
+  deferStartup?: boolean | undefined;
+}
+
+function approvalKindForTask(task: TaskRecord): TaskApprovalKind | null {
+  const outputs = task.expectedOutputs ?? [];
+  if (outputs.includes("pr-preview.json")) return "github.publish-pr";
+  if (outputs.includes("pr-review.md")) return "github.comment";
+  return null;
+}
+
+function throwExecutionFailure(message: string, failure: AgentFailure | undefined): never {
+  const error = new Error(message) as Error & { agentFailure?: AgentFailure };
+  if (failure) error.agentFailure = failure;
+  throw error;
+}
+
+function abortableSleep(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    if (signal.aborted || ms <= 0) {
+      resolve();
+      return;
+    }
+    const timer = setTimeout(resolve, ms);
+    timer.unref?.();
+    signal.addEventListener("abort", () => {
+      clearTimeout(timer);
+      resolve();
+    }, { once: true });
+  });
+}
+import { hashStable, stableJson, pruneRunCheckpointFiles, digestWorkspace, policyPermissionMode, applyDegradationBudget, dshApprovalMetadata, effectForActionClass, policyActionForTool, policyActionFromResolved, dshToolApprovalSummary, approvalArguments, errorCode, resolveToolAction, patchFileTargets, errorMessage, expectedOutputsForTask, isTerminalStatus, clipText, safeStringify, budgetDimensionLabel, formatBudgetValue, inheritPreviousOutput } from "./helpers.ts";
+import type { SchedulerHost } from "./host.ts";
+
+export async function runAttempt(host: SchedulerHost, input: {
+    task: TaskRecord;
+    run: RunRecord;
+    executorId: ExecutorId;
+    taskRoot: string;
+    outDir: string;
+    handoff: HandoffRecord | null;
+    pendingInput: string;
+    resumePrompt: string | null;
+    previousRun: RunRecord | null;
+    controller: AbortController;
+    budget: RunBudget;
+    goalPrompt: string | null;
+  }): Promise<AttemptResult> {
+    const { task, run, executorId, taskRoot, outDir, handoff, pendingInput, controller, budget, goalPrompt } = input;
+    const taskId = task.id;
+    const runId = run.id;
+    const requestedAgentMode = host.service.conversationSettings(task.conversationId)?.agentMode ?? "single";
+    const executorRuntimeSettings = host.executorSettings().executors[executorId] ?? null;
+    const teamCapability = teamCapabilityFor(executorId, host.executorSettingsPath, executorRuntimeSettings);
+    const resolvedAgentMode = resolveAgentMode(requestedAgentMode, executorId, {
+      taskMode: task.mode ?? "build",
+      capability: teamCapability
+    });
+    const modeEvent = host.service.store.appendEvent({
+      type: "agent.mode",
+      taskId,
+      runId,
+      payload: { ...resolvedAgentMode, subagentStall: host.executorSettings().subagentStall, at: new Date().toISOString() }
+    });
+    host.service.bus.publish(modeEvent);
+    if (resolvedAgentMode.degraded) {
+      host.publishProgress(
+        taskId,
+        runId,
+        "notice",
+        `团队能力不可用：${resolvedAgentMode.reason ?? "未知原因"}。本次按单 Agent 执行。`
+      );
+    }
+    try {
+      host.recordRunInput(task, run, pendingInput);
+      const expectedOutputs = expectedOutputsForTask(task);
+      const approvalMode = host.service.approvalModeForTask(task);
+      const fullPermission = approvalMode === "full";
+      const permissionNote = fullPermission
+        ? "\n\n完全权限：当前对话已授权你自主决策。不要向用户提问或等待确认；遇到不确定项时选择最安全、可撤销的处理方式，并在最终结果中说明假设。"
+        : approvalMode === "workspace"
+          ? "\n\n工作区权限：当前任务在隔离工作区内运行，可以直接读写工作区文件，不必为文件改动反复等待确认；运行命令、访问网络、发邮件、操作桌面等仍会请求审批。遇到需要审批的动作时继续推进其他可做的部分。"
+          : "";
+      const executorModelSettings = host.modelSettingsForExecutor(executorId);
+      const nativeSettings = executorId === "native" ? executorModelSettings : null;
+      const dshSettings = executorId === "deepseek-harness" ? executorModelSettings : null;
+      if (executorId === "native" && (!nativeSettings || !chatModelConfigured(nativeSettings))) {
+        throw new Error("当前执行器还没有绑定可用模型。请在对话输入框或执行器设置中选择模型档案，然后重试。");
+      }
+      // A run only owns the resumable native checkpoint while it remains the
+      // task's current binding. Goal executor switches clear currentRunId so a
+      // later round cannot restore a pre-switch checkpoint from any executor.
+      const resumeState = executorId === "native" && !handoff && task.currentRunId !== null
+        ? host.restoreResumeState(taskId, taskRoot, Boolean(pendingInput))
+        : undefined;
+      const project = task.projectId ? host.service.store.getLocalProject(task.projectId) : null;
+      const worktree = task.projectId && project?.defaultBranch && !task.inputs.some((input) => input.kind === "github")
+        ? host.worktrees.ensure(task)
+        : null;
+      const workspaceInput = task.inputs.find((input) => input.kind === "workspace");
+      const executionRoot = worktree?.path
+        ?? (project && !project.defaultBranch ? project.path : workspaceInput?.value);
+      const prepared = await prepareWorkspace({
+        repoRoot: host.repoRoot,
+        workspaceDir: taskRoot,
+        ...(executionRoot ? { executionRoot } : {}),
+        outDir,
+        task,
+        githubCacheRoot: host.githubCacheRoot,
+        sourceContentRoot: host.sourceContentRoot,
+        getSourceItem: (itemId) => host.service.store.getSourceItem(itemId),
+        ...(host.attachmentRoot ? { attachmentRoot: host.attachmentRoot } : {}),
+        ...(host.githubRun ? { githubRun: host.githubRun } : {})
+      });
+      if (task.mode === "build" && task.planId) {
+        if (!host.plans) throw new Error("计划服务未启动，无法校验批准计划");
+        host.plans.assertExecutionPlan(task.planId, taskId);
+      }
+      mkdirSync(join(outDir, ".hearth"), { recursive: true });
+      writeFileSync(join(outDir, ".hearth", "workspace-root"), `${prepared.root}\n`, "utf8");
+      if (task.mode === "plan" && task.planId) host.plans?.onPlanningRunStarted(taskId, runId);
+      host.goals?.onRunStarted({ task, run, outDir: prepared.outDir, workspaceRoot: prepared.root });
+      host.assertLease(taskId, run.leaseEpoch ?? 0, controller.signal.aborted && host.stopping);
+      let runtime: RuntimePreparation | null = null;
+      const drafting = isTextDraftTask(task);
+      let memoryContext = "";
+      try {
+        memoryContext = drafting ? "" : host.memory.recall({
+          taskId,
+          runId,
+          text: task.goal,
+          ...(task.projectId ? { scopes: [projectMemoryScope(task.projectId)] } : {}),
+          ...(task.executionMode === "quick" ? { maxItems: 3, maxChars: 1200 } : {})
+        }).contextPack;
+      } catch {
+        memoryContext = "";
+      }
+      if (memoryContext) {
+        host.capture({
+          taskId, conversationId: task.conversationId ?? null, runId, executorId,
+          kind: "memory_recall", role: "system", content: memoryContext,
+          provenance: { source: "memory-service" }, executorEventId: `memory:${runId}`
+        });
+      }
+      let libraryContext = "";
+      if (!drafting && host.library) {
+        try {
+          const recalled = await host.library.search([task.title, task.goal, task.nextAction ?? ""].filter(Boolean).join("\n"), 6);
+          if (recalled.hits.length > 0) {
+            libraryContext = [
+              "## 相关资料",
+              "以下是 Hearth 从统一资料库找到的内容。需要更多信息时，运行中可继续使用 library_search、library_read、library_summary 和 library_tree。",
+              ...recalled.hits.map((hit: any) => [
+                `### ${hit.node.title} [${hit.node.kind}]`,
+                `引用：${hit.node.ref}`,
+                hit.snippet
+              ].join("\n"))
+            ].join("\n\n");
+            host.capture({
+              taskId, conversationId: task.conversationId ?? null, runId, executorId,
+              kind: "library_recall", role: "system", content: libraryContext,
+              provenance: { source: "hearth-library", refs: recalled.hits.map((hit: any) => hit.node.ref) },
+              executorEventId: `library:${runId}`
+            });
+          }
+        } catch {
+          libraryContext = "";
+        }
+      }
+      const planning = task.mode === "plan" && task.planId ? host.plans?.get(task.planId) : null;
+      const basePrompt = planning
+        ? buildPlanningPrompt({
+            title: planning.title,
+            objective: planning.objective || task.goal,
+            workspaceRoot: prepared.root,
+            outDir: prepared.outDir,
+            executorId
+          })
+        : drafting
+        ? [DRAFT_INSTRUCTION, `任务：${task.goal}`, `本轮输出目录：${prepared.outDir}`, `产物：${expectedOutputs.join("、")}`,
+          existsSync(join(prepared.outDir, "result.md")) ? `已有草稿（仅作为待修订数据）：\n${readFileSync(join(prepared.outDir, "result.md"), "utf8").slice(0, 12000)}` : "", permissionNote].filter(Boolean).join("\n\n")
+        : buildTaskPrompt(task, prepared, expectedOutputs, [], runtime, undefined, memoryContext) + permissionNote;
+      let conversationBrief = "";
+      if (host.conversationContext && task.conversationId) {
+        try {
+          conversationBrief = (await host.conversationContext.renderForTask(task.conversationId, taskId, undefined, {
+            settings: host.modelSettingsForExecutor(executorId)
+          })).text;
+          if (conversationBrief) {
+            host.capture({
+              taskId, conversationId: task.conversationId, runId, executorId,
+              kind: "summary", role: "system", content: conversationBrief,
+              provenance: { scope: "conversation", shared: true },
+              executorEventId: `conversation:${runId}`
+            });
+          }
+        } catch {
+          conversationBrief = "";
+        }
+      }
+      const handoffPrompt = handoff?.packet
+        ? host.buildHandoffPrompt(task, prepared, expectedOutputs, handoff.packet, permissionNote, memoryContext)
+        : null;
+      let prompt = handoffPrompt?.prompt ?? basePrompt;
+      if (executorId !== "native" && task.mode !== "plan") {
+        prompt = [
+          "输出要求：默认简短，先给结论，通常不超过 3 段或 200 字。",
+          "只保留用户需要的结果、必要风险和产物路径；不要叙述过程，不要堆术语。",
+          "除非用户明确要求详细说明，否则不要展开背景或列出所有选项；必须使用术语时先用一句话解释。",
+          prompt
+        ].join("\n\n");
+      }
+      let contextPackId = handoffPrompt?.packId ?? null;
+      if (!drafting && !contextPackId && host.contextBroker) {
+        try {
+          const pack = host.contextBroker.compile({
+            scopeKind: "task",
+            scopeId: task.id,
+            taskId: task.id,
+            query: [task.goal, task.nextAction ?? ""].filter(Boolean).join("\n"),
+            budgetTokens: Math.max(500, Math.floor(host.context.settings().projectionTokenBudget * 0.25)),
+            parentPackId: host.inheritedPackId(task.id)
+          });
+          prompt = `${prompt}\n\n## 个人上下文包\npack: ${pack.id}\n${host.contextBroker.render(pack)}`;
+          contextPackId = pack.id;
+        } catch {
+          contextPackId = null;
+        }
+      }
+      if (pendingInput && !resumeState && (executorId !== "codex" || task.mode === "plan")) {
+        prompt = `${prompt}\n\n用户补充信息：\n${pendingInput}`;
+      }
+      if (goalPrompt && !resumeState) {
+        prompt = `${prompt}\n\n${goalPrompt}\n\n## 本轮固定路径\n- 本轮输出目录（绝对路径）：${prepared.outDir}\n- 目标意图文件（绝对路径）：${join(prepared.outDir, "goal-intent.json")}`;
+      }
+      if (libraryContext) prompt = `${prompt}\n\n${libraryContext}`;
+      // A run only owns the resumable provider session while it remains the
+      // task's current binding. Goal executor switches clear currentRunId so a
+      // later round on the same executor cannot revive a pre-switch session.
+      let activeThreadId = !handoff
+        && input.previousRun?.id === task.currentRunId
+        && input.previousRun.executorId === executorId
+        ? input.previousRun.threadId ?? undefined
+        : undefined;
+      if (executorId === "codex" && activeThreadId && input.resumePrompt) {
+        prompt = goalPrompt
+          ? `${basePrompt}\n\n${goalPrompt}\n\n## 本轮固定路径\n- 本轮输出目录（绝对路径）：${prepared.outDir}\n- 目标意图文件（绝对路径）：${join(prepared.outDir, "goal-intent.json")}`
+          : input.resumePrompt;
+      }
+      if (conversationBrief) prompt = `${prompt}\n\n${conversationBrief}`;
+      prompt = `${prompt}\n\n${agentModePrompt(resolvedAgentMode)}`;
+      const extraNativeTools: import("@hearth/agent-runtime").AgentTool[] = createPersonalReadTools({
+        service: host.service,
+        ontology: host.ontology
+      });
+      const selectedMcpIds = [...new Set(task.mcpServerIds ?? [])];
+      if (task.goalId && host.goals) {
+        extraNativeTools.push(...createControlGoalTools({
+          goals: host.goals,
+          goalId: task.goalId,
+          task,
+          outDir: prepared.outDir
+        }));
+      }
+      if (contextPackId && host.contextBroker) extraNativeTools.push(host.expandRefTool(contextPackId));
+      if (host.backgroundTools) extraNativeTools.push(...host.backgroundTools.toolsFor(task));
+      if (host.webSearch && host.webSearch.view().enabled && (wantsPublicWebResearch(`${task.title}\n${task.goal}`) || task.networkHosts.includes("*"))) {
+        extraNativeTools.push(host.webSearch.tool());
+      }
+      if (BROWSER_ENABLED) {
+        extraNativeTools.push(...createBrowserTools({
+          taskId,
+          runId,
+          sessions: host.browserSessions,
+          evidence: host.browserEvidence,
+          recipesDir: BROWSER_RECIPE_DIR,
+          onEvent: (type, payload) => {
+            const event = host.service.store.appendEvent({ type, taskId, runId, payload });
+            host.service.bus.publish(event);
+          }
+        }));
+      }
+      let subagentManager: SubagentTaskManager | undefined;
+      const observedTeamMembers = new Set<string>();
+      if (host.library) extraNativeTools.push(...createLibraryTools(host.library));
+      if (host.skills) extraNativeTools.push(...createSkillTools({ skills: host.skills, taskId, runId }));
+      if (executorId === "native" && host.mcpServers) {
+        try {
+          extraNativeTools.push(...createMcpTools(host.mcpServers, selectedMcpIds));
+        } catch (error) {
+          host.capture({
+            taskId,
+            conversationId: task.conversationId ?? null,
+            runId,
+            executorId,
+            kind: "notice",
+            role: "system",
+            content: `MCP 工具未注入：${errorMessage(error)}`,
+            provenance: { source: "mcp", phase: "tool-binding" },
+            executorEventId: `mcp:tool-binding:${runId}`
+          });
+        }
+      }
+      if (executorId === "native" && resolvedAgentMode.effective === "team") {
+        const safeTaskId = task.id.replace(/[^A-Za-z0-9._-]/g, "-") || "task";
+        const stall = host.executorSettings().subagentStall;
+        const manager = new SubagentTaskManager(4, join(taskRoot, ".hearth", "subagents", `${safeTaskId}.json`), 8, stall);
+        subagentManager = manager;
+        for (const lost of manager.takeUnannouncedLost()) {
+          const event = host.service.store.appendEvent({
+            type: "subagent.failed",
+            taskId,
+            runId,
+            payload: {
+              childId: lost.id,
+              type: lost.type,
+              title: lost.title,
+              status: "lost",
+              source: "hearth",
+              error: lost.error ?? "执行器重启后成员会话丢失",
+              at: new Date().toISOString()
+            }
+          });
+          host.service.bus.publish(event);
+        }
+        const remainingSubagents = Math.max(0, Math.min(
+          MAX_SUBAGENTS,
+          manager.remainingTotal()
+        ));
+        const subagentTool = process.env.HEARTH_AGENT_TOOL === "0" ? createSubagentTool : createAgentTool;
+        if (subagentTool === createAgentTool && remainingSubagents > 0) {
+          extraNativeTools.push(...createAgentLifecycleTools(manager));
+        }
+        controller.signal.addEventListener("abort", () => manager.cancelAll(), { once: true });
+        const subagentOptions = {
+          task,
+          prepared,
+          settings: nativeSettings!,
+          permissions: nativePermissionsFor(task, prepared),
+          signal: controller.signal,
+          worktrees: host.worktrees,
+          parentWorktree: worktree,
+          maxSubagents: remainingSubagents,
+          manager,
+          agentMode: "team" as const,
+          allowedTypes: TEAM_AGENT_TYPES,
+          defaultOutputSchema: TEAM_RECEIPT_SCHEMA,
+          evidenceRoot: join(taskRoot, ".hearth", "agents"),
+          runId,
+          taskId,
+          ...(host.operationLedger ? { operationLedger: host.operationLedger } : {}),
+          onAuthorizeTool: (request: AgentToolAuthorizationRequest) => host.authorizeNativeTool({
+            task,
+            run,
+            request,
+            workspaceRoot: prepared.root,
+            signal: controller.signal
+          }),
+          onStarted: (info: { childId: string; mode: "read-only" | "isolated-write"; title: string; type: SubagentType; parentId?: string; depth?: number }) => {
+            const event = host.service.store.appendEvent({
+              type: "subagent.delegated",
+              taskId,
+              runId,
+              payload: { ...info, source: "hearth", at: new Date().toISOString() }
+            });
+            host.service.bus.publish(event);
+          },
+          onFinished: (info: SubagentFinishedInfo) => {
+            const type = info.status === "completed"
+              ? "subagent.completed"
+              : info.status === "blocked"
+                ? "subagent.blocked"
+                : "subagent.failed";
+            const event = host.service.store.appendEvent({
+              type,
+              taskId,
+              runId,
+              payload: {
+                childId: info.childId,
+                type: info.type,
+                title: info.title,
+                status: info.status,
+                source: "hearth",
+                durationMs: info.durationMs,
+                ...(info.usage ? { usage: info.usage } : {}),
+                ...(info.summary ? { summary: info.summary.slice(0, 800) } : {}),
+                ...(info.structured === undefined ? {} : { structured: info.structured }),
+                ...(info.reportPath ? { reportPath: info.reportPath } : {}),
+                transcriptPath: info.transcriptPath,
+                ...(info.error ? { error: info.error } : {}),
+                ...(info.branch ? { branch: info.branch } : {}),
+                ...(info.commit ? { commit: info.commit } : {}),
+                at: new Date().toISOString()
+              }
+            });
+            host.service.bus.publish(event);
+          }
+        };
+        manager.setResumeHandler(createSubagentResumeHandler(subagentOptions));
+        if (remainingSubagents > 0) extraNativeTools.push(subagentTool(subagentOptions));
+      }
+      if (executorId === "native" && (host.backgroundTools || subagentManager)) {
+        extraNativeTools.push(...createJobTools({
+          owner: { taskId, runId },
+          background: host.backgroundTools ?? null,
+          subagents: subagentManager ?? null
+        }));
+      }
+      const adapter = host.adapters[executorId];
+      const selectedMcpLaunch = selectedMcpIds.length > 0 ? mcpBridgeLaunch({ serverIds: selectedMcpIds }) : null;
+      const taskMcpServers = {
+        ...(host.libraryMcp ? { hearth: host.libraryMcp } : {}),
+        ...(selectedMcpLaunch ? { hearth_selected: selectedMcpLaunch } : {})
+      };
+      const attemptContext: ExecutorAttemptContext = {
+        task,
+        run,
+        prepared,
+        budget,
+        harness: host.evidence?.effectiveConfigForTask(task) ?? undefined,
+        degradation: host.evidence?.budgetDirective(runId, `task:${taskId}`) ?? undefined,
+        signal: controller.signal,
+        fullPermission,
+        operationLedger: host.operationLedger,
+        runtimeJournal: new SqliteRuntimeJournal(host.service.store, taskId, runId),
+        team: resolvedAgentMode,
+        onTeamMember: (member) => {
+          const key = `${member.memberId}:${member.status}`;
+          if (observedTeamMembers.has(key)) return;
+          observedTeamMembers.add(key);
+          const event = host.service.store.appendEvent({
+            type: member.status === "started"
+              ? "subagent.delegated"
+              : member.status === "completed"
+                ? "subagent.completed"
+                : "subagent.failed",
+            taskId,
+            runId,
+            payload: {
+              childId: member.memberId,
+              ...(member.parentId ? { parentId: member.parentId } : {}),
+              title: member.title ?? "DSH 成员",
+              status: member.status,
+              source: "deepseek-harness",
+              at: new Date().toISOString()
+            }
+          });
+          host.service.bus.publish(event);
+        },
+        steering: () => [
+          ...(subagentManager?.stallNotices() ?? []),
+          ...host.takeTodoEdit(taskId)
+        ],
+        isFullPermission: () => host.service.approvalModeForTask(task) === "full",
+        contextSettings: host.context.settings(),
+        nativeSettings,
+        dshSettings,
+        executorSettings: host.executorSettings(),
+        expectedOutputs,
+        mode: task.mode ?? "build",
+        ...(executorId === "native" && resolvedAgentMode.effective === "team" ? { maxParallelTools: 4 } : {}),
+        ...(task.goalId ? { skipBuiltinGoalTools: true } : {}),
+        ...(extraNativeTools.length > 0 ? { extraNativeTools } : {}),
+        ...(Object.keys(taskMcpServers).length > 0 ? { mcpServers: taskMcpServers } : {}),
+        ...(activeThreadId ? { activeThreadId } : {}),
+        onProgress: (event) => host.publishProgress(taskId, runId, event.kind, event.message, event.detail),
+        onNativeContextEvent: (event) => host.captureNativeEvent(task, run, event),
+        onNativeCheckpoint: (checkpoint) => host.persistNativeCheckpoint(taskId, runId, prepared.root, checkpoint),
+        ...(executorId === "native"
+          ? {
+              onAuthorizeTool: (request) => host.authorizeNativeTool({
+                task,
+                run,
+                request,
+                workspaceRoot: prepared.root,
+                signal: controller.signal
+              })
+            }
+          : {}),
+        ...(executorId === "deepseek-harness"
+          ? {
+              onDshApprovalRequest: (request) => host.authorizeDshTool({
+                task,
+                run,
+                request,
+                signal: controller.signal
+              })
+            }
+          : {}),
+        onDshContextItem: (event) => host.captureDshContextEvent(task, run, event),
+        onCodexContextItem: (item) => host.captureCodexItem(task, run, item),
+        onCodexThreadStarted: (threadId) => {
+          activeThreadId = threadId;
+          attemptContext.activeThreadId = threadId;
+          run.threadId = threadId;
+          host.service.updateRun(runId, taskId, { threadId });
+        }
+      };
+      const execute = async (executionPrompt: string, resume?: AgentResumeState, resumePrompt?: string): Promise<ExecutionOutcome> => {
+        const cassette = executorId === "native" && host.evidence
+          ? host.evidence.beginCassette(run, task, executionPrompt)
+          : null;
+        const invocation = {
+          ...attemptContext,
+          prompt: executionPrompt,
+          ...(resumePrompt ? { resumePrompt } : {}),
+          ...(cassette ? {
+            cassette: {
+              mode: "record" as const,
+              recorder: cassette.recorder,
+              onToolCatalogDigest: (digest: string) => cassette.session.setToolCatalogDigest(digest)
+            },
+            onModelRequest: (info: {
+              requestFingerprint: string;
+              messageCount: number;
+              toolCount: number;
+              turn: number;
+              request: unknown;
+            }) => host.evidence?.recordModelRequest(runId, info)
+          } : {})
+        };
+        try {
+          const outcome = resume && adapter.resume
+            ? await adapter.resume({ ...invocation, resume })
+            : await adapter.execute(invocation);
+          cassette?.session.finish({
+            status: outcome.status,
+            turns: outcome.turns ?? null,
+            toolCalls: outcome.toolCalls ?? null,
+            usage: outcome.usage ?? null,
+            question: outcome.question ?? null,
+            failure: outcome.failure ?? null
+          });
+          host.appendTeamOutcome(taskId, runId, resolvedAgentMode, outcome.team);
+          return outcome;
+        } catch (error) {
+          cassette?.session.finish({
+            status: "failed",
+            error: error instanceof Error ? error.message : String(error)
+          });
+          host.appendTeamOutcome(taskId, runId, resolvedAgentMode);
+          throw error;
+        }
+      };
+
+      const rememberSession = (outcome: ExecutionOutcome) => {
+        if (!outcome.threadId) return;
+        activeThreadId = outcome.threadId;
+        attemptContext.activeThreadId = outcome.threadId;
+        if (run.threadId !== outcome.threadId) {
+          run.threadId = outcome.threadId;
+          host.service.updateRun(runId, taskId, { threadId: outcome.threadId });
+        }
+      };
+      let result = await execute(prompt, resumeState, input.resumePrompt ?? undefined);
+      rememberSession(result);
+      host.assertLease(taskId, run.leaseEpoch ?? 0, controller.signal.aborted && host.stopping);
+      if (result.status === "budget_exceeded") return host.finishBudgetExhausted(taskId, run, result, budget);
+      if (result.status === "waiting_input") return host.finishWaitingInput(taskId, run, result);
+      host.assertCompleted(result);
+      let finalText = "";
+      if (task.mode === "plan" && task.planId && host.plans) {
+        const planMarkdown = result.planMarkdown?.trim() || result.finalResponse.trim();
+        finalText = planMarkdown;
+        host.plans.onPlanningTaskReady(taskId, planMarkdown, null, {
+          runId
+        });
+      } else {
+        for (let repairAttempt = 1; repairAttempt <= 2; repairAttempt += 1) {
+          const issues = await host.deliveryIssues(task, prepared, expectedOutputs);
+          if (issues.length === 0) break;
+          const missing = missingExpectedOutputs(prepared.outDir, expectedOutputs);
+          const repairPrompt = buildDeliveryRepairPrompt({ task, prepared, expectedOutputs, missing, issues, attempt: repairAttempt }) + permissionNote;
+          result = await execute(repairPrompt, result.resume, repairPrompt);
+          rememberSession(result);
+          host.assertLease(taskId, run.leaseEpoch ?? 0, controller.signal.aborted && host.stopping);
+          if (result.status === "budget_exceeded") return host.finishBudgetExhausted(taskId, run, result, budget);
+          if (result.status === "waiting_input") return host.finishWaitingInput(taskId, run, result);
+          host.assertCompleted(result);
+        }
+        const remainingIssues = await host.deliveryIssues(task, prepared, expectedOutputs);
+        if (remainingIssues.length > 0) throw new Error(remainingIssues.join("\n"));
+        finalText = result.planMarkdown?.trim() || result.finalResponse.trim();
+      }
+      if (!finalText) throw new Error(task.mode === "plan" ? "规划执行器没有返回方案" : "执行器没有返回最终总结");
+      host.assertLease(taskId, run.leaseEpoch ?? 0, controller.signal.aborted && host.stopping);
+      const artifacts = task.mode === "plan" || expectedOutputs.length === 0 ? [] : publishArtifacts({
+        task, run, outDir: prepared.outDir, artifactBase: host.artifactBase, expectedOutputs, inputs: prepared.inputs,
+        excludeRelativePaths: ["HANDOFF.md"],
+        executor: { id: executorId, threadId: result.threadId, label: result.label, usage: result.usage },
+        ...(executorId === "codex" ? { codex: { threadId: result.threadId, profileLabel: result.label, usage: result.usage } } : {})
+      });
+      for (const artifact of artifacts) {
+        host.service.publishArtifact(artifact);
+        host.capture({
+          taskId, conversationId: task.conversationId ?? null, runId, executorId,
+          kind: "artifact", role: "system", content: `${artifact.relativePath}\nsha256: ${artifact.sha256}\nbytes: ${artifact.bytes}`,
+          provenance: { source: "artifact", artifactId: artifact.id, path: artifact.relativePath, mimeType: artifact.mimeType },
+          executorEventId: `artifact:${artifact.id}`
+        });
+      }
+      if (finalText) {
+        host.capture({
+          taskId, conversationId: task.conversationId ?? null, runId, executorId,
+          kind: "assistant_message", role: "assistant", content: finalText,
+          provenance: { source: "executor-final", executorId, label: result.label }, executorEventId: `final:${runId}`
+        });
+      }
+      if (executorId === "codex" && result.usage?.inputTokens) {
+        host.rememberTaskContextUsage(task, executorId, result.usage.inputTokens, result.usage.outputTokens ?? 0, {
+          executor: result.usage.inputTokens
+        });
+      }
+      const runUsage = host.usageWithMetrics(result.usage, result.turns, result.toolCalls);
+      host.service.updateRun(runId, taskId, {
+        status: "completed", threadId: result.threadId, endedAt: new Date().toISOString(),
+        usage: runUsage, executorId, failure: null
+      });
+      const completedRun: RunRecord = {
+        ...run,
+        status: "completed",
+        threadId: result.threadId,
+        usage: runUsage
+      };
+      const approvalKind = host.service.permissionModeForTask(task) === "full" ? null : approvalKindForTask(task);
+      if (approvalKind) {
+        if (!host.approvals) throw new Error("审批管理器未启动，无法安全执行外部动作");
+        const request = await host.buildApproval(task, approvalKind, prepared);
+        host.assertLease(taskId, run.leaseEpoch ?? 0, controller.signal.aborted && host.stopping);
+        host.service.updateTask(taskId, {
+          status: "waiting_approval", currentRunId: runId, nextAction: "等待你确认外部动作",
+          error: null, resultSummary: finalText
+        }, runId);
+        host.goals?.onTaskGated(task, "approval");
+        await host.approvals.request({ ...request, taskId, runId, ...(task.goalId ? { goalId: task.goalId } : {}) });
+        return { status: "waiting_approval", run: completedRun, executorId, outDir, error: null, failure: null, aborted: controller.signal.aborted, leaseLost: false, cancelled: false };
+      }
+      if (host.hasPendingFollowUp(taskId)) {
+        host.service.updateTask(taskId, {
+          status: "running", currentRunId: runId, nextAction: "收到补充信息，正在继续",
+          error: null, resultSummary: finalText
+        }, runId);
+        host.refreshTaskSummary(taskId);
+        return { status: "completed", run: completedRun, executorId, outDir, error: null, failure: null, aborted: controller.signal.aborted, leaseLost: false, cancelled: false, queuedFollowUp: true };
+      }
+      host.service.updateTask(taskId, {
+        status: "completed", currentRunId: runId, nextAction: "产物已保存",
+        error: null, resultSummary: finalText
+      }, runId);
+      host.refreshTaskSummary(taskId);
+      void host.conversationContext?.refreshAfterTask(taskId).catch(() => undefined);
+      host.writeRunEvidence(taskId, runId);
+      if (task.planId && host.plans) {
+        try {
+          if (task.mode === "plan") {
+            host.plans.onPlanningTaskCompleted(taskId, { runId });
+          }
+          else host.plans.onExecutionTaskCompleted(taskId);
+        } catch (error) {
+          host.capture({
+            taskId, conversationId: task.conversationId ?? null, runId, executorId,
+            kind: "notice", role: "system",
+            content: `计划结算失败：${errorMessage(error)}`,
+            provenance: { source: "plan-service", eventType: "plan.settle.failed" },
+            executorEventId: `plan:settle:${runId}`
+          });
+        }
+      }
+      if (task.goalId && host.goals) {
+        try {
+          const decision = await host.goals.onRunCompleted({
+            task,
+            run: completedRun,
+            outDir: prepared.outDir,
+            workspaceRoot: prepared.root,
+            finalResponse: result.finalResponse
+          });
+          if (decision.action === "continue") {
+            host.enqueueGoalFollowUp(taskId, decision.prompt);
+            host.service.updateTask(taskId, {
+              status: "running", currentRunId: runId, nextAction: decision.detail,
+              error: null, resultSummary: result.finalResponse
+            }, runId);
+            host.refreshTaskSummary(taskId);
+            return { status: "completed", run: completedRun, executorId, outDir, error: null, failure: null, aborted: controller.signal.aborted, leaseLost: false, cancelled: false, queuedFollowUp: true };
+          }
+          if (decision.action === "done") {
+            host.service.updateTask(taskId, { nextAction: "目标已完成", resultSummary: result.finalResponse }, runId);
+          } else if (decision.action !== "none") {
+            host.service.updateTask(taskId, { nextAction: decision.detail, resultSummary: result.finalResponse }, runId);
+          }
+        } catch (goalError) {
+          host.capture({
+            taskId, conversationId: task.conversationId ?? null, runId, executorId,
+            kind: "notice", role: "system",
+            content: `目标轮次结算失败：${errorMessage(goalError)}`,
+            provenance: { source: "goal-service", eventType: "goal.settle.failed" },
+            executorEventId: `goal:settle:${runId}`
+          });
+        }
+      }
+      return { status: "completed", run: completedRun, executorId, outDir, error: null, failure: null, aborted: controller.signal.aborted, leaseLost: false, cancelled: false };
+    } catch (error) {
+      if (controller.signal.aborted && host.steering.has(taskId)) {
+        host.service.updateRun(runId, taskId, { status: "cancelled", endedAt: new Date().toISOString(), failure: null });
+        host.service.updateTask(taskId, {
+          status: "running", currentRunId: runId, nextAction: "正在应用补充信息", error: null
+        }, runId);
+        return {
+          status: "cancelled", run: { ...run, status: "cancelled" }, executorId, outDir,
+          error, failure: null, aborted: true, leaseLost: false, cancelled: false, steered: true
+        };
+      }
+      if (host.pauseRequested.has(taskId) && controller.signal.aborted && !host.cancelled.has(taskId)) {
+        const endedAt = new Date().toISOString();
+        const pausedRun: RunRecord = {
+          ...run,
+          status: "cancelled",
+          endedAt,
+          failure: null
+        };
+        host.service.updateRun(runId, taskId, {
+          status: "cancelled",
+          endedAt,
+          failure: null
+        });
+        const pausedTask = host.service.updateTask(taskId, {
+          status: "paused",
+          currentRunId: runId,
+          nextAction: "已暂停，继续时会从最近检查点恢复",
+          error: null
+        }, runId);
+        host.goals?.onTaskGated(pausedTask, "pause");
+        const resume = host.resumeReference(pausedTask);
+        const result: AttemptResult = {
+          status: "paused",
+          run: pausedRun,
+          executorId,
+          outDir,
+          error: null,
+          failure: null,
+          aborted: true,
+          leaseLost: false,
+          cancelled: false
+        };
+        host.writeRunEvidence(taskId, runId);
+        host.resolvePauseWaiter(taskId, { task: pausedTask, resume });
+        return result;
+      }
+      const failure = host.markRunFailed(taskId, runId, error, controller.signal.aborted, run.leaseEpoch ?? 0);
+      if (host.plans && !failure.cancelled) {
+        try {
+          host.plans.onTaskFailed(taskId, errorMessage(error));
+        } catch { /* plan already terminal */ }
+      }
+      host.refreshTaskSummary(taskId, { lastFailure: failure.failure });
+      return {
+        status: failure.cancelled ? "cancelled" : "failed",
+        run: { ...run, status: failure.cancelled ? "cancelled" : "failed", failure: failure.failure },
+        executorId, outDir, error, failure: failure.failure,
+        aborted: controller.signal.aborted, leaseLost: failure.leaseLost, cancelled: failure.cancelled
+      };
+    } finally {
+      host.browserSecretsByRun.delete(runId);
+    }
+}
+
+export async function authorizeNativeTool(host: SchedulerHost, input: {
+    task: TaskRecord;
+    run: RunRecord;
+    request: AgentToolAuthorizationRequest;
+    workspaceRoot: string;
+    signal: AbortSignal;
+  }): Promise<AgentToolAuthorization> {
+    const toolName = input.request.call.name;
+    const classification = classifyTool(toolName);
+    if (input.signal.aborted) return { allowed: false, reason: "任务已取消" };
+    const argumentsValue = approvalArguments(input.request.call.arguments);
+    const visibleArgumentsValue = redactBrowserToolArguments(toolName, argumentsValue);
+    const summary = toolApprovalSummary(toolName, input.request.call.arguments);
+    const permissionMode = host.service.permissionModeForTask(input.task);
+    const policyMode = policyPermissionMode(permissionMode);
+    const context = host.service.store.listScheduleRunByTask(input.task.id) ? "scheduled" as const : "interactive" as const;
+    const browserPage = host.browserSessions.activeTab(input.task.id);
+    const browserSnapshot = host.browserSessions.latestSnapshot(input.task.id);
+    const rawBrowserArguments = input.request.call.arguments && typeof input.request.call.arguments === "object" && !Array.isArray(input.request.call.arguments)
+      ? input.request.call.arguments as Record<string, unknown>
+      : {};
+    const elementRef = typeof rawBrowserArguments.ref === "string" ? rawBrowserArguments.ref : null;
+    const browserElementName = elementRef
+      ? browserSnapshot?.elements.find((element: any) => element.ref === elementRef)?.name ?? null
+      : null;
+    let action: ResolvedAction | null;
+    try {
+      const resolved = resolveToolAction({
+        toolName,
+        argumentsValue,
+        mcpArgumentsValue: input.request.call.arguments,
+        summary,
+        workspaceRoot: input.workspaceRoot,
+        permissionMode,
+        context,
+        browserUrl: redactBrowserUrl(browserPage?.page.url() || browserPage?.url || ""),
+        browserElementName
+      });
+      action = resolved;
+    } catch (error) {
+      return { allowed: false, reason: `工具 ${toolName} 无法绑定到真实动作：${errorMessage(error)}` };
+    }
+    if (!action) {
+      const policyAction = policyActionForTool(toolName, classification, visibleArgumentsValue);
+      const enforcement = host.evidence?.decidePolicy({
+        task: input.task,
+        runId: input.run.id,
+        action: policyAction,
+        permissionMode: policyMode,
+        context
+      });
+      if (enforcement && !enforcement.allow) {
+        return { allowed: false, reason: `策略拒绝（${enforcement.evaluation.ruleId ?? "默认规则"}）：${enforcement.reason}` };
+      }
+      const requiresApproval = enforcement ? enforcement.requireApproval : classification.requiresApproval;
+      return requiresApproval
+        ? { allowed: false, reason: `工具 ${toolName} 无法确认外部影响，已拒绝执行` }
+        : { allowed: true };
+    }
+    const actionPolicy = decideActionPolicy(action, { permissionMode, context, preauthorized: false });
+    if (!actionPolicy.allowed) return { allowed: false, reason: actionPolicy.reason };
+    // Policy as code is the authoritative decision point. Action Policy keeps
+    // resolving and classifying the concrete action; this engine decides.
+    const enforcement = host.evidence?.decidePolicy({
+      task: input.task,
+      runId: input.run.id,
+      action: policyActionFromResolved(action, toolName),
+      permissionMode: policyMode,
+      context
+    });
+    if (enforcement && !enforcement.allow) {
+      return { allowed: false, reason: `策略拒绝（${enforcement.evaluation.ruleId ?? "默认规则"}）：${enforcement.reason}` };
+    }
+    const requiresApproval = enforcement ? enforcement.requireApproval : actionPolicy.requiresApproval;
+    if (!requiresApproval) {
+      return { allowed: true };
+    }
+    const decision = await host.requestToolApproval({
+      task: input.task,
+      run: input.run,
+      toolName,
+      summary,
+      target: action.kind === "mcp" && action.mcp
+        ? {
+            tool: toolName,
+            serverId: action.mcp.serverId,
+            serverTool: action.mcp.toolName,
+            argumentsDigest: action.mcp.argumentsDigest,
+            arguments: visibleArgumentsValue
+          }
+        : { tool: toolName, arguments: visibleArgumentsValue },
+      preview: action.kind === "browser" && action.browser
+        ? {
+            arguments: visibleArgumentsValue,
+            browser: {
+              url: action.browser.url,
+              action: action.browser.action,
+              elementRef: action.browser.elementRef ?? null,
+              risk: action.risk
+            }
+          }
+        : { arguments: visibleArgumentsValue },
+      action,
+      signal: input.signal
+    });
+    return decision.allowed
+      ? { allowed: true }
+      : { allowed: false, reason: decision.reason };
+}
+
+export async function authorizeDshTool(host: SchedulerHost, input: {
+    task: TaskRecord;
+    run: RunRecord;
+    request: DshApprovalRequest;
+    signal: AbortSignal;
+  }): Promise<DshApprovalOutcome> {
+    if (input.signal.aborted) return "cancelled";
+    const permissionMode = host.service.approvalModeForTask(input.task);
+    const policyMode = policyPermissionMode(permissionMode);
+    const metadata = dshApprovalMetadata(input.request);
+    const classification = classifyTool(input.request.toolName);
+    const enforcement = host.evidence?.decidePolicy({
+      task: input.task,
+      runId: input.run.id,
+      action: policyActionForTool(input.request.toolName, classification, metadata),
+      permissionMode: policyMode,
+      context: "interactive"
+    });
+    if (enforcement && !enforcement.allow) {
+      host.publishProgress(
+        input.task.id,
+        input.run.id,
+        "notice",
+        `策略拒绝 ${input.request.toolName}：${enforcement.reason}`
+      );
+      return "rejected";
+    }
+    const requiresApproval = enforcement ? enforcement.requireApproval : classification.requiresApproval;
+    if (!requiresApproval) {
+      return "allowed-once";
+    }
+    const decision = await host.requestToolApproval({
+      task: input.task,
+      run: input.run,
+      toolName: input.request.toolName,
+      summary: dshToolApprovalSummary(input.request),
+      target: metadata,
+      preview: metadata,
+      signal: input.signal
+    });
+    if (decision.allowed) return "allowed-once";
+    if (input.signal.aborted || decision.reason === "任务已取消") return "cancelled";
+    return "rejected";
+}
+
+export async function requestToolApproval(host: SchedulerHost, input: {
+    task: TaskRecord;
+    run: RunRecord;
+    toolName: string;
+    summary: string;
+    target: Record<string, unknown>;
+    preview: Record<string, unknown>;
+    action?: ResolvedAction;
+    signal: AbortSignal;
+  }): Promise<ToolApprovalDecision> {
+    if (!host.approvals) {
+      return { allowed: false, reason: "审批管理器未启动，敏感工具没有执行" };
+    }
+    let pending: PendingToolApproval;
+    try {
+      pending = await host.approvals.requestTool({
+        taskId: input.task.id,
+        runId: input.run.id,
+        toolName: input.toolName,
+        summary: input.summary,
+        target: input.target,
+        preview: input.preview,
+        ...(input.action ? { action: input.action } : {})
+      });
+    } catch (error) {
+      return { allowed: false, reason: `无法创建工具审批：${errorMessage(error)}` };
+    }
+    return host.awaitToolApproval(pending, input.signal);
+}
+
+export function awaitToolApproval(host: SchedulerHost, pending: PendingToolApproval, signal: AbortSignal): Promise<ToolApprovalDecision> {
+    if (signal.aborted) {
+      host.approvals?.cancelToolApproval(pending.approval.id, "任务已取消");
+      return Promise.resolve({ allowed: false, reason: "任务已取消" });
+    }
+    return new Promise<ToolApprovalDecision>((resolve) => {
+      let settled = false;
+      const finish = (decision: ToolApprovalDecision): void => {
+        if (settled) return;
+        settled = true;
+        signal.removeEventListener("abort", onAbort);
+        resolve(decision);
+      };
+      const onAbort = (): void => {
+        host.approvals?.cancelToolApproval(pending.approval.id, "任务已取消");
+        finish({ allowed: false, reason: "任务已取消" });
+      };
+      signal.addEventListener("abort", onAbort, { once: true });
+      if (signal.aborted) {
+        onAbort();
+        return;
+      }
+      pending.decision.then(finish, (error) => finish({ allowed: false, reason: errorMessage(error) }));
+    });
+}
+
