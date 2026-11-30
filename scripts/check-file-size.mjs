@@ -14,16 +14,8 @@ import { join, relative, resolve } from "node:path";
 const ROOT = resolve(import.meta.dirname, "..");
 const MAX_LINES = 1500;
 
-// Recorded 2026-11-30. Lower these as files are split; never raise silently.
-const DEBT = new Map([
-  ["packages/eventlog/src/database.ts", 5994],
-  ["apps/server/src/scheduler.ts", 4861],
-  ["apps/server/src/app.ts", 4020],
-  ["apps/web/src/pages/ChatPage.tsx", 3297],
-  ["packages/core/src/types.ts", 3217],
-  ["packages/agent-runtime/src/tools.ts", 2018],
-  ["packages/agent-runtime/src/runtime.ts", 1927]
-]);
+// Recorded 2026-11-30. All Wave 8 debt has been paid down; keep this empty.
+const DEBT = new Map([]);
 
 function walk(directory, files = []) {
   for (const entry of readdirSync(directory)) {

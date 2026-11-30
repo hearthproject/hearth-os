@@ -31,21 +31,19 @@
 
 ## Status（2026-11-30）
 
-已完成：
+已完成（Wave 8 全部落地，债务清单已清空）：
 
-- `packages/eventlog/src/schema.ts` 从 `database.ts` 抽出 `SCHEMA` 与 `CURRENT_SCHEMA_VERSION`（946 行），随后 `migrations/runtime.ts` 抽出运行期增量迁移、`migrations/runner.ts` 提供可回滚的迁移执行器；`database.ts` 降到 5994 行；`database.test.ts` 22 条全绿。
-- `store/meta-repository.ts` 抽出 `app_meta` repository，`HearthStore` 保留兼容方法；`store/repositories.ts` 声明 Task/Run 目标接口。
-- `scripts/check-file-size.mjs` 成为 CI 门禁：新文件 >1500 行直接失败；存量文件记录基线，只允许下降，不允许增长；`packages/*` 不得 import `apps/*`。
-- `apps/server/src/goals.ts` 的文本 helper 抽到 `goal-text.ts`，降到 1500 行以下（债务清单移除）。
-- `packages/eval-core` 的 runner 已 <1500 行（1446）。
-- knip 清零：删除 105 个未使用 export，构建脚本/MCP 入口/fixture 按动态入口 ignore，`npm run knip` exit 0。
-- 0.9.0 安装包构建与静默安装通过（见 `docs/releases/install-acceptance.md`）。
+- `packages/eventlog/src/schema.ts` 从 `database.ts` 抽出 `SCHEMA` 与 `CURRENT_SCHEMA_VERSION`；`migrations/runtime.ts` 抽出运行期增量迁移、`migrations/runner.ts` 提供可回滚迁移执行器。
+- `database.ts` 5994 行拆为 15 行兼容入口 + `store/` 聚合模块：`types.ts`、`mappers-core.ts`、`mappers-task.ts`、`mappers-sync.ts`、`base-store.ts`、`task-store.ts`、`context-store.ts`、`evidence-store.ts`；`HearthStore` 继承链 Base → Task → Context → Evidence，`database.test.ts` 22 条通过。
+- `scheduler.ts` 4861 行拆为 1353 行门面 + `scheduler/` 模块：`host.ts`、`helpers.ts`、`loop.ts`、`run-task.ts`、`run-attempt.ts`、`runtime-events.ts`、`remaining.ts`、`state-machine.ts`（7 条迁移矩阵测试）；scheduler 53 pass / 15 skip。
+- `app.ts` 4020 行拆为 707 行组装 + `app/` 模块：`schemas.ts`、`tool-decision.ts`、`task-security.ts`、`helpers.ts`、`routes-a.ts`～`routes-d.ts`、`routes-context.ts`；`app.test.ts` 26 条通过。
+- `native-executor.ts` 2043 → 1091 行：沙箱准备移到 `sandbox/native-sandbox.ts`，结果规范化移到 `evidence/deliverable-normalization.ts`；执行器本身不再持有业务字段别名表。
+- `apps/web/src/pages/ChatPage.tsx` 3297 → 1486 行：渲染树拆到 `pages/chat/ChatPageView.tsx`，展示组件与格式化 helper 拆到 `pages/chat/ChatPageParts.tsx`，查询/派生状态拆到 `pages/chat/useChatPageData.ts`；web build 通过。
+- `packages/core/src/types.ts` 3217 行拆为 5 行 barrel + `types/core.ts`、`work.ts`、`memory.ts`、`context.ts`。
+- `packages/agent-runtime/src/tools.ts` 2018 行拆为 barrel + `tools/registry.ts`、`read.ts`、`write.ts`、`shell.ts`、`remote.ts`、`shared.ts`；工具测试 94 条通过。
+- `packages/agent-runtime/src/runtime.ts` 1927 → 1476 行：运行期 helper、持久化工具执行、纯路由函数（`effectForTool`、`isConcurrencySafe`、`partitionToolCalls`）与 `zeroUsage` 抽到 `runtime/helpers.ts`；runtime 67 条测试通过。
+- `scripts/check-file-size.mjs` 的 `DEBT` 已清空；门禁结果 `debtFiles: 0`，最大文件 1486 行（`ChatPage.tsx`），全部核心文件 <1500。
+- `hearth-eval` 同步完成 EV-801/802：`runner.ts` 拆出 `runner/types.ts` 与 `runner/analytics.ts`；`store.ts` 拆为 `store/base.ts`、`acceptance-store.ts`、`imported-store.ts`、`experiment-store.ts` 继承链，公共 `EvalStore` API 不变；EV 297 条测试通过。
 
-未完成（债务清单与基线见 `scripts/check-file-size.mjs`）：
-
-- `scheduler.ts`、`app.ts`、`ChatPage.tsx`、`core/types.ts`、`tools.ts`、`runtime.ts` 仍在债务清单；`native-executor.ts` 已从 2043 行降到 1091 行，债务项已移除；
-- task/run/evidence repository 仍以 `HearthStore` 方法形式存在，尚未物理搬出。
-- 新增：`native-executor` 的沙箱准备抽到 `sandbox/native-sandbox.ts`，结果规范化抽到 `evidence/deliverable-normalization.ts`；scheduler 纯函数状态机落在 `scheduler/state-machine.ts`（含 7 条单测）。
-
-拆分顺序不变：先 store，再 scheduler 纯函数，再 routes/executor/runtime；每一步只移动代码，保持公共 API 与事件契约不变。
+ADR 退出条件（核心文件 <1500、债务清单为空、测试绿、兼容 facade 保留公共 API）已满足。
 

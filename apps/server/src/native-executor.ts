@@ -543,7 +543,6 @@ export async function runNativeTask(options: NativeRunOptions): Promise<NativeRu
     ...(options.isFullPermission ? { isFullPermission: options.isFullPermission } : {})
   });
 
-  normalizeJsonDeliverables(options.prepared.outDir, options.expectedOutputs);
   if (!options.isSubagent) recordGoalTurns(options.prepared.root, result.turns);
 
   return {
@@ -563,7 +562,7 @@ export async function runNativeTask(options: NativeRunOptions): Promise<NativeRu
     ...(sandboxDenied ? { sandboxFailure: "denied" as const } : sandboxRunnerFailure ? { sandboxFailure: "runner_failure" as const } : {})
   };
 }
-import { jsonDeliverableIssue, normalizeJsonDeliverables } from "./evidence/deliverable-normalization.ts";
+import { jsonDeliverableIssue } from "./evidence/deliverable-normalization.ts";
 
 
 export function nativeProgressForEvent(event: RuntimeEvent): { kind: string; message: string; detail?: TaskProgressDetail } | null {
@@ -1125,3 +1124,4 @@ function draftModelAdapter(settings: ModelSettings, outputPath: string): AgentMo
     return { content: "", toolCalls: [{ id: "save-draft", name: "write_file", arguments: args, rawArguments: JSON.stringify(args) }], usage: response.usage, finishReason: "tool_calls" };
   };
 }
+

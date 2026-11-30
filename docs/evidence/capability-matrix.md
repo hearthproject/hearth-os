@@ -99,13 +99,14 @@
 
 | 能力 | 证据等级 | 代码位置 | 测试/证据 | 已知限制 |
 | --- | --- | --- | --- | --- |
-| 文件行数与包边界门禁 | implemented | `scripts/check-file-size.mjs`、CI `lint:filesize` | 新文件 >1500 行失败；存量基线棘轮；包不得 import apps | 存量 7 个文件仍在债务清单 |
-| eventlog schema 拆分 | implemented | `packages/eventlog/src/schema.ts` | `database.ts` 7190→5994；`database.test.ts` 22 条 | task/run repository 方法未物理搬出 |
-| Scheduler 纯函数状态机 | implemented | `apps/server/src/scheduler/state-machine.ts` | `state-machine.test.ts` 7 条迁移矩阵 | run loop/budget/recovery 仍在 `scheduler.ts` |
-| Executor 沙箱与产物规范化拆分 | implemented | `apps/server/src/sandbox/native-sandbox.ts`、`evidence/deliverable-normalization.ts` | `native-executor.test.ts` 62 条；`native-executor.ts` 2043→1091 行 | 业务字段别名仍由 normalization 模块兼容，未删除 |
-| repository 接口与迁移执行器 | implemented | `store/meta-repository.ts`、`store/repositories.ts`、`migrations/runner.ts` | 迁移 up/down 测试 2 条；meta repository 委托 | 其余 repository 仍为 facade 方法 |
-| 拆分顺序 ADR | implemented | `docs/adr/0010-refactor-sequence.md` | 状态与债务清单已更新 | scheduler/app/executor 未完成 |
-| EV runner <1500 行 | implemented | `apps/eval-server/src/runner.ts` | 1446 行 | 仅行数达标，未按域拆文件 |
+| 文件行数与包边界门禁 | implemented | `scripts/check-file-size.mjs`、CI `lint:filesize` | 新文件 >1500 行失败；存量基线棘轮；包不得 import apps | 债务清单已清空，最大核心文件 1486 行 |
+| eventlog store 拆分 | implemented | `packages/eventlog/src/database.ts`、`store/*` | `database.ts` 5994→15 行；`database.test.ts` 22 条 | HearthStore 继承链保留兼容 API |
+| Scheduler 拆分 | implemented | `apps/server/src/scheduler.ts`、`scheduler/loop.ts`、`run-task.ts`、`run-attempt.ts`、`runtime-events.ts`、`state-machine.ts` | scheduler 53 pass / 15 skip；状态机 7 条迁移矩阵 | 核心仍由 `SchedulerHost` 门面统一装配 |
+| Executor 沙箱与产物规范化拆分 | implemented | `apps/server/src/sandbox/native-sandbox.ts`、`evidence/deliverable-normalization.ts` | `native-executor.test.ts`；`native-executor.ts` 2043→1091 行 | 业务字段别名集中在 evidence 兼容层，执行器不直接修补 |
+| repository 接口与迁移执行器 | implemented | `store/meta-repository.ts`、`store/repositories.ts`、`migrations/runner.ts` | 迁移 up/down 测试；meta repository 委托 | 公共 HearthStore 方法保持兼容 |
+| ChatPage / core types / tools / runtime 拆分 | implemented | `apps/web/src/pages/chat/*`、`packages/core/src/types/*`、`packages/agent-runtime/src/tools/*`、`runtime/helpers.ts` | web build；typecheck；tools 94 条；runtime 67 条 | 全部核心文件 <1500 |
+| 拆分顺序 ADR | implemented | `docs/adr/0010-refactor-sequence.md` | 状态与债务清单已更新为完成 | Wave 8 债务清单为空 |
+| EV runner / store 按域拆分 | implemented | `apps/eval-server/src/runner/*`、`store/*` | EV 297 条测试；typecheck；pack:check | EvalStore 继承链保持公共 API |
 
 ## Wave 9 — 数据、CLI、报告
 
