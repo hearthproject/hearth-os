@@ -29,6 +29,7 @@
     "bench:aci": "tsx scripts/bench/aci-bench.ts post-change.json",
     "bench:legacy": "tsx scripts/bench/legacy-aci.ts pre-change.json",
     "bench:suite": "tsx scripts/bench/run-suite.ts",
+    "bench:real-run": "tsx scripts/bench/real-run.ts",
     "bench:report": "tsx scripts/bench/report.ts",
     "bench:swebench": "tsx scripts/bench/swebench.ts",
     "bench:fixture": "tsx scripts/bench/fixture.ts",

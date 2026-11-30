@@ -54,13 +54,30 @@ function required(name: string, fallback?: string): string {
   return value;
 }
 
+function assertRealRunAllowed(): void {
+  const provenance = arg("provenance", "model_run");
+  if (provenance === "synthetic_fixture") return;
+  if (process.env.HEARTH_ALLOW_REAL_BENCH !== "1") {
+    throw new Error(
+      "Real benchmark runs are disabled. Use `npm run bench:fixture` for synthetic evidence, " +
+        "or set HEARTH_ALLOW_REAL_BENCH=1 and pass --max-usd/--max-tasks explicitly."
+    );
+  }
+  const maxTasks = Number(arg("max-tasks", "0"));
+  const maxUsd = Number(arg("max-usd", "0"));
+  if (!Number.isInteger(maxTasks) || maxTasks <= 0) throw new Error("Real runs require an explicit positive --max-tasks.");
+  if (!Number.isFinite(maxUsd) || maxUsd <= 0) throw new Error("Real runs require an explicit positive --max-usd.");
+}
+
 async function main(): Promise<void> {
+  assertRealRunAllowed();
   const suiteStarted = Date.now();
   const startedAt = new Date(suiteStarted).toISOString();
   const suitePath = resolve(required("suite"));
   const reportPath = resolve(required("report", "public-benchmark.json"));
   const outRoot = resolve(required("out", join(tmpdir(), "hearth-public-bench")));
   const maxTasks = Math.max(1, Number(arg("max-tasks", "0")) || Number.MAX_SAFE_INTEGER);
+  const maxUsd = Math.max(0, Number(arg("max-usd", "0")) || 0);
   const workers = Math.max(1, Number(arg("workers", "1")) || 1);
   const retries = Math.max(0, Number(arg("retries", "0")) || 0);
   const quotaMs = Math.max(0, Number(arg("quota-minutes", "0")) || 0) * 60_000;
@@ -76,6 +93,7 @@ async function main(): Promise<void> {
   const skipped = { count: 0 };
 
   let cursor = 0;
+  let spentUsd = 0;
   const runWorker = async (): Promise<void> => {
     while (cursor < pending.length) {
       if (quotaMs > 0 && Date.now() - suiteStarted > quotaMs) {
@@ -83,17 +101,23 @@ async function main(): Promise<void> {
         cursor = pending.length;
         return;
       }
+      if (maxUsd > 0 && spentUsd >= maxUsd) {
+        skipped.count = pending.length - cursor;
+        cursor = pending.length;
+        return;
+      }
       const task = pending[cursor++];
       if (!task) return;
       const result = await runTask(task, outRoot, keep, retries);
+      spentUsd += Number(result.usage?.costUsd ?? result.usage?.cost ?? 0) || 0;
       results.push(result);
       done.set(task.id, result);
-      writeReport(reportPath, buildReport({ suitePath, startedAt, results, workers, skipped: skipped.count }));
+      writeReport(reportPath, buildReport({ suitePath, startedAt, results, workers, skipped: skipped.count, maxUsd, spentUsd }));
     }
   };
   await Promise.all(Array.from({ length: Math.min(workers, Math.max(1, pending.length)) }, () => runWorker()));
 
-  const report = buildReport({ suitePath, startedAt, results, workers, skipped: skipped.count });
+  const report = buildReport({ suitePath, startedAt, results, workers, skipped: skipped.count, maxUsd, spentUsd });
   writeReport(reportPath, report);
   console.log(JSON.stringify({ report: reportPath, passed: report.totals.passed, total: report.totals.total, skipped: report.totals.skipped }, null, 2));
 }
@@ -104,6 +128,8 @@ function buildReport(input: {
   results: SuiteResult[];
   workers: number;
   skipped: number;
+  maxUsd: number;
+  spentUsd: number;
 }): Record<string, unknown> {
   const finishedAt = new Date().toISOString();
   const durations = input.results.map((item) => item.durationMs).sort((a, b) => a - b);
@@ -122,6 +148,10 @@ function buildReport(input: {
     startedAt: input.startedAt,
     finishedAt,
     quotaMinutes: Number(arg("quota-minutes", "0")) || 0,
+    budget: {
+      maxUsd: input.maxUsd,
+      spentUsd: Math.round(input.spentUsd * 1_000_000) / 1_000_000
+    },
     totals: {
       passed,
       total: input.results.length,
