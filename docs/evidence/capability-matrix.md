@@ -12,7 +12,7 @@
 | 覆盖率阈值与 Web 测试 | implemented | `vitest.config.ts`、`vitest.web.config.ts` | `npm run coverage`、`npm run test:web` | 阈值按当前基线设定 |
 | ADR 0001–0010 | implemented | `docs/adr/` | `npm run docs:build` | — |
 | 运行时常量生成 | implemented | `scripts/docs-constants.mjs` | `npm run docs:constants:check` | — |
-| CI 连续 3 次 success | implemented | `.github/workflows/ci.yml` | `docs/evidence/ci-2026-11-30.md`（run 46416106003 / 46417969067 / 46418634087） | 长稳 job 仅定时触发，本地另跑 |
+| main CI green | implemented | `.github/workflows/ci.yml` | `docs/evidence/ci-2026-11-30.md`（run 46441874381，commit `6ea1ffd5`） | 长稳 job 仅定时触发，本地另跑 |
 
 ## Wave 1 — 默认安全与跨平台沙箱
 
