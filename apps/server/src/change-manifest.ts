@@ -8,7 +8,7 @@ const SKIP_DIRS = new Set([
 const MAX_ENTRIES = 40_000;
 const MAX_DEPTH = 24;
 
-export interface FileFingerprint {
+interface FileFingerprint {
   size: number;
   mtimeMs: number;
 }
@@ -81,6 +81,6 @@ export function formatChangeManifest(root: string, changes: WorkspaceChange[]): 
   ].join("\n");
 }
 
-export function isEmptyWorkspaceChange(changes: WorkspaceChange[]): boolean {
+function isEmptyWorkspaceChange(changes: WorkspaceChange[]): boolean {
   return changes.length === 0;
 }

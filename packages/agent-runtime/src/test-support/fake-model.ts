@@ -19,13 +19,13 @@ export interface FakeModelStep {
   error?: Error;
 }
 
-export interface FakeModelRequest {
+interface FakeModelRequest {
   index: number;
   messages: AgentMessage[];
   tools: AgentToolDefinition[];
 }
 
-export interface FakeModelState {
+interface FakeModelState {
   calls: number;
   requests: FakeModelRequest[];
 }

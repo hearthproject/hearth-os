@@ -1,11 +1,11 @@
 // Pure drafting has no external side effects. File/app actions still use the task route.
-export function isSimpleDraft(message: string): boolean {
+function isSimpleDraft(message: string): boolean {
   return /(请假信|请假条|道歉信|感谢信|邀请函|祝福语|短信|邮件|email|letter|message)/i.test(message)
     && /(拟|起草|草稿|写|润色|改写|措辞|draft|compose|rewrite)/i.test(message)
     && !/(保存|写入|导出|文件|附件|发送|发给|发出去|outlook|gmail|打开|联网|搜索|查找|读取|定时|提醒|https?:|save|export|send|attach|search|schedule)/i.test(message);
 }
 
-export function isDraftRevision(message: string): boolean {
+function isDraftRevision(message: string): boolean {
   // Text following an explicit "add a sentence" instruction is draft content,
   // even if that sentence contains words such as "sent" or "email".
   if (/^(?:请|帮我|麻烦|再|然后|在(?:正文|结尾|末尾))*(?:加|加上|补|补充|追加)(?:一|1)(?:句|行)/.test(message.trim())

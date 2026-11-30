@@ -10,7 +10,7 @@ import type { RunRecord, RunUsage, TaskRecord } from "@hearth/core";
 import type { EvidenceStore, CostEntry } from "./store.ts";
 import type { PricingRegistry } from "./pricing.ts";
 
-export type BudgetScopeKind = "task" | "project" | "daily" | "experiment" | "ci";
+type BudgetScopeKind = "task" | "project" | "daily" | "experiment" | "ci";
 
 export interface BudgetSpec {
   scopeKey: string;
@@ -229,7 +229,7 @@ export class CostLedger {
   }
 }
 
-export const DEGRADATION_STEPS = [
+const DEGRADATION_STEPS = [
   "none",
   "context_shrink",
   "tool_call_reduce",
@@ -249,7 +249,7 @@ export interface DegradationDirective {
   reason: string;
 }
 
-export const DEGRADATION_DIRECTIVES: Record<DegradationStep, DegradationDirective> = {
+const DEGRADATION_DIRECTIVES: Record<DegradationStep, DegradationDirective> = {
   none: { step: "none", contextScale: 1, maxRetries: null, fallbackModel: null, maxToolCallsPerRun: null, stop: false, reason: "normal" },
   context_shrink: { step: "context_shrink", contextScale: 0.6, maxRetries: null, fallbackModel: null, maxToolCallsPerRun: null, stop: false, reason: "budget_pressure" },
   tool_call_reduce: { step: "tool_call_reduce", contextScale: 0.6, maxRetries: 0, fallbackModel: null, maxToolCallsPerRun: 24, stop: false, reason: "budget_pressure" },
@@ -257,7 +257,7 @@ export const DEGRADATION_DIRECTIVES: Record<DegradationStep, DegradationDirectiv
   stop: { step: "stop", contextScale: 0.5, maxRetries: 0, fallbackModel: "fallback", maxToolCallsPerRun: 0, stop: true, reason: "budget_hard_stop" }
 };
 
-export function nextStep(current: DegradationStep): DegradationStep {
+function nextStep(current: DegradationStep): DegradationStep {
   const index = DEGRADATION_STEPS.indexOf(current);
   return DEGRADATION_STEPS[Math.min(DEGRADATION_STEPS.length - 1, index + 1)] ?? "stop";
 }
@@ -323,7 +323,7 @@ export class DegradationController {
 }
 
 /** Per-run degradation directive consumed by the scheduler. */
-export function degradationForRun(store: EvidenceStore, runId: string | null | undefined, scopeKey?: string): DegradationDirective {
+function degradationForRun(store: EvidenceStore, runId: string | null | undefined, scopeKey?: string): DegradationDirective {
   if (!runId) return DEGRADATION_DIRECTIVES.none;
   return new DegradationController(store).directive(runId, scopeKey);
 }

@@ -1,8 +1,8 @@
 import type { RunBudget, RunUsage } from "@hearth/core";
 
-export type BudgetDimension = "tokens" | "duration" | "usd";
+type BudgetDimension = "tokens" | "duration" | "usd";
 
-export interface BudgetOverrun {
+interface BudgetOverrun {
   dimension: BudgetDimension;
   used: number;
   limit: number;

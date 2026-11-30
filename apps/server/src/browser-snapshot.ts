@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { Frame, Page } from "playwright-core";
 
-export interface BrowserElement {
+interface BrowserElement {
   ref: string;
   frameIndex: number;
   frameUrl: string;
@@ -15,7 +15,7 @@ export interface BrowserElement {
   type: string | null;
 }
 
-export interface BrowserFrameSnapshot {
+interface BrowserFrameSnapshot {
   index: number;
   url: string;
   name: string;
@@ -46,7 +46,7 @@ const MAX_FRAME_TEXT_CHARS = 2_800;
  * Runs inside each Playwright frame. It walks open shadow roots and assigns
  * epoch-scoped refs so a ref captured before a user takeover cannot be reused.
  */
-export function inspectBrowserFrame(input: {
+function inspectBrowserFrame(input: {
   epoch: number;
   startSeq: number;
   frameIndex: number;

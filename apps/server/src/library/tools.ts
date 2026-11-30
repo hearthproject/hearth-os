@@ -2,7 +2,7 @@ import type { AgentTool, AgentToolResult } from "@hearth/agent-runtime";
 import type { LibraryNode } from "@hearth/core";
 import type { LibraryService } from "./service.ts";
 
-export const LIBRARY_TOOL_NAMES = ["library_search", "library_read", "library_summary", "library_tree"] as const;
+const LIBRARY_TOOL_NAMES = ["library_search", "library_read", "library_summary", "library_tree"] as const;
 
 const MAX_READ_CHARS = 12_000;
 

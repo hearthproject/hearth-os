@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "no
 import { join } from "node:path";
 import type { TaskRecord } from "@hearth/core";
 
-export interface DossierSections {
+interface DossierSections {
   overview: string[];
   stack: string[];
   commands: string[];
@@ -31,7 +31,7 @@ export interface CompileDossierInput {
   maxItems?: number;
 }
 
-export interface ProjectLike {
+interface ProjectLike {
   id: string;
   name: string;
   path: string;
@@ -134,7 +134,7 @@ export function dossierPromptBlock(dossier: ProjectDossier | null, maxChars = 3_
   return `## Project dossier\n${clip(content, maxChars)}`;
 }
 
-export function renderMarkdown(dossier: ProjectDossier): string {
+function renderMarkdown(dossier: ProjectDossier): string {
   return [
     `# 项目档案：${dossier.projectName}`,
     "",

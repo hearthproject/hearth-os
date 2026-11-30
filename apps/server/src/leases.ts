@@ -20,7 +20,7 @@ export interface TaskLeaseOptions {
   clock?: () => Date;
 }
 
-export const DEFAULT_TASK_LEASE_TTL_MS = 60_000;
+const DEFAULT_TASK_LEASE_TTL_MS = 60_000;
 export const DEFAULT_LEASE_HEARTBEAT_MS = 15_000;
 
 export class TaskLeaseService {

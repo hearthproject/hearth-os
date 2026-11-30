@@ -32,7 +32,7 @@ const WECHAT_TEXT_GAP_MS = 1_800;
 const WECHAT_MEDIA_GAP_MS = 5_000;
 
 export type ImChannelId = "wechat";
-export type ImConnectionState = "disabled" | "starting" | "connected" | "reconnecting" | "error";
+type ImConnectionState = "disabled" | "starting" | "connected" | "reconnecting" | "error";
 
 export interface ImChannelStatus {
   state: ImConnectionState;
@@ -112,7 +112,7 @@ const EMPTY_STATUS = (): ImChannelStatus => ({
   queued: 0
 });
 
-export interface WechatSettingsView {
+interface WechatSettingsView {
   enabled: boolean;
   hasToken: boolean;
   baseUrl: string;

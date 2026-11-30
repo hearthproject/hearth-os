@@ -8,7 +8,7 @@
 | --- | --- | --- | --- | --- |
 | 全仓 TypeScript | implemented | `tsconfig.json`、`scripts/bench/swebench.ts` | `npm run typecheck`；SWE-bench 类型修复 `a0952ed3` | 无 |
 | Biome lint / format | implemented | `biome.json`、`package.json` | `npm run lint`、CI `ci.yml` | 保留既有 warning，不阻断 |
-| Knip 基线报告 | implemented | `knip.json`、`npm run knip` | `docs/evaluation/knip-baseline-2026-11-29.md` | 仅报告基线，Wave 8 才清零 |
+| Knip 基线报告 | implemented | `knip.json`、`npm run knip` | `docs/evaluation/knip-baseline-2026-11-29.md`；2026-11-30 清零 exit 0 | 动态入口与构建脚本显式 ignore |
 | 覆盖率阈值与 Web 测试 | implemented | `vitest.config.ts`、`vitest.web.config.ts` | `npm run coverage`、`npm run test:web` | 阈值按当前基线设定 |
 | ADR 0001–0010 | implemented | `docs/adr/` | `npm run docs:build` | — |
 | 运行时常量生成 | implemented | `scripts/docs-constants.mjs` | `npm run docs:constants:check` | — |
@@ -120,4 +120,4 @@
 | README 证据优先 | implemented | `README.md` | 四级证据表 + 报告/矩阵链接 | 真实跑分仍 `real_run_pending` |
 | CONTRIBUTING / SECURITY | implemented | `CONTRIBUTING.md`、`SECURITY.md` | 规则与门禁命令 | 无 CLA |
 | Release artifact audit | implemented | `scripts/release-audit.mjs`、`npm run release:audit` | 必需文件/版本/脚本检查 | `--strict` 未进 CI |
-| 安装包验收 | real_run_pending | — | 0.9.0 发行物未做干净机安装 | 自动更新签名/Authenticode 未验收 |
+| 安装包验收 | implemented | `scripts/build-server.mjs`、`docs/releases/install-acceptance.md` | 0.9.0 安装包构建成功；静默安装 exit 0；FileVersion 0.9.0 | 未签名；干净机与自动更新未验收 |

@@ -1,6 +1,6 @@
 import { classifyTool } from "./action-policy.ts";
 
-export const BACKGROUND_READ_ONLY_TOOLS = new Set([
+const BACKGROUND_READ_ONLY_TOOLS = new Set([
   "read_file",
   "list_files",
   "search_text"

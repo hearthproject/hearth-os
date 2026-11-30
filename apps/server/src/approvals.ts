@@ -100,7 +100,7 @@ export class EffectUncertainError extends Error {
   }
 }
 
-export const DEFAULT_APPROVAL_TTL_MS = 24 * 60 * 60 * 1000;
+const DEFAULT_APPROVAL_TTL_MS = 24 * 60 * 60 * 1000;
 
 export class ApprovalManager {
   private readonly service: HearthService;

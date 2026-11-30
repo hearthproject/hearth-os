@@ -2,10 +2,10 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import type { TaskRecord } from "@hearth/core";
 
-export type SupervisionKind = "long_running" | "budget_near_limit" | "waiting_approval" | "failed";
-export type SupervisionStatus = "unread" | "read" | "dismissed" | "snoozed";
+type SupervisionKind = "long_running" | "budget_near_limit" | "waiting_approval" | "failed";
+type SupervisionStatus = "unread" | "read" | "dismissed" | "snoozed";
 
-export interface SupervisionItem {
+interface SupervisionItem {
   id: string;
   kind: SupervisionKind;
   taskId: string;

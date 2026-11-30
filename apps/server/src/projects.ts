@@ -6,7 +6,7 @@ import { spawnSync } from "node:child_process";
 import type { LocalProject, LocalProjectView } from "@hearth/core";
 import type { HearthStore } from "@hearth/eventlog";
 
-export interface FolderBrowseEntry {
+interface FolderBrowseEntry {
   name: string;
   path: string;
 }

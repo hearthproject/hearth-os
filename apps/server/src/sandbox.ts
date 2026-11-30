@@ -1,10 +1,10 @@
 import { isAbsolute, relative, resolve } from "node:path";
 import type { TaskPermissions } from "@hearth/core";
 
-export const SANDBOX_BACKENDS = ["local", "docker", "ssh", "vm", "remote-worker"] as const;
+const SANDBOX_BACKENDS = ["local", "docker", "ssh", "vm", "remote-worker"] as const;
 export type SandboxBackendId = (typeof SANDBOX_BACKENDS)[number];
 
-export const SANDBOX_FAILURE_CLASSES = [
+const SANDBOX_FAILURE_CLASSES = [
   "sandbox_escape",
   "network_violation",
   "credential_expired",
@@ -32,7 +32,7 @@ export interface SandboxRequest {
   externalEffect?: boolean;
 }
 
-export interface SandboxCheck {
+interface SandboxCheck {
   name: string;
   ok: boolean;
   detail: string;

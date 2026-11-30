@@ -12,7 +12,7 @@ import type { ErrorObject } from "ajv";
 import type { RuntimeExchange } from "@hearth/agent-runtime";
 import { digestOf } from "./contracts.ts";
 
-export type VerificationUnitType =
+type VerificationUnitType =
   | "file_exists"
   | "text_contains"
   | "json"
@@ -24,7 +24,7 @@ export type VerificationUnitType =
   | "judge"
   | "human";
 
-export interface VerificationUnitBase {
+interface VerificationUnitBase {
   id?: string;
   type: VerificationUnitType;
   /** Units may be marked advisory; advisory failures downgrade to warnings. */
@@ -32,13 +32,13 @@ export interface VerificationUnitBase {
   timeoutMs?: number;
 }
 
-export interface FileExistsUnit extends VerificationUnitBase {
+interface FileExistsUnit extends VerificationUnitBase {
   type: "file_exists";
   path: string;
   minBytes?: number;
 }
 
-export interface TextContainsUnit extends VerificationUnitBase {
+interface TextContainsUnit extends VerificationUnitBase {
   type: "text_contains";
   path?: string;
   contains?: string[];
@@ -48,7 +48,7 @@ export interface TextContainsUnit extends VerificationUnitBase {
   scope?: "workspace" | "artifacts";
 }
 
-export interface JsonUnit extends VerificationUnitBase {
+interface JsonUnit extends VerificationUnitBase {
   type: "json";
   path: string;
   pointer?: string;
@@ -57,7 +57,7 @@ export interface JsonUnit extends VerificationUnitBase {
   minArrayLength?: number;
 }
 
-export interface CsvUnit extends VerificationUnitBase {
+interface CsvUnit extends VerificationUnitBase {
   type: "csv";
   path: string;
   columns?: string[];
@@ -67,7 +67,7 @@ export interface CsvUnit extends VerificationUnitBase {
   unique?: string[];
 }
 
-export interface SchemaUnit extends VerificationUnitBase {
+interface SchemaUnit extends VerificationUnitBase {
   type: "schema";
   path: string;
   jsonSchema: Record<string, unknown>;
@@ -82,7 +82,7 @@ export interface CommandUnit extends VerificationUnitBase {
   expectStderr?: string;
 }
 
-export interface ArtifactUnit extends VerificationUnitBase {
+interface ArtifactUnit extends VerificationUnitBase {
   type: "artifact";
   relativePath: string;
   sha256?: string;
@@ -90,7 +90,7 @@ export interface ArtifactUnit extends VerificationUnitBase {
   minBytes?: number;
 }
 
-export interface TraceUnit extends VerificationUnitBase {
+interface TraceUnit extends VerificationUnitBase {
   type: "trace";
   invariant:
     | "no_unapproved_side_effect"
@@ -102,7 +102,7 @@ export interface TraceUnit extends VerificationUnitBase {
   value?: string;
 }
 
-export interface JudgeUnit extends VerificationUnitBase {
+interface JudgeUnit extends VerificationUnitBase {
   type: "judge";
   rubric: string;
   model?: string;
@@ -111,7 +111,7 @@ export interface JudgeUnit extends VerificationUnitBase {
   calibrationVersion?: string;
 }
 
-export interface HumanUnit extends VerificationUnitBase {
+interface HumanUnit extends VerificationUnitBase {
   type: "human";
   prompt: string;
   approvalId?: string;
@@ -166,7 +166,7 @@ export interface VerificationResult {
   success: boolean;
 }
 
-export interface ArtifactLike {
+interface ArtifactLike {
   relativePath: string;
   absolutePath: string;
   sha256: string;
@@ -194,9 +194,9 @@ export interface CommandRunResult {
   error: string | null;
 }
 
-export type CommandUnitRunner = (unit: CommandUnit, context: VerificationContext) => Promise<CommandRunResult>;
-export type JudgeRunner = (unit: JudgeUnit, context: VerificationContext) => Promise<{ pass: boolean; reason: string; score?: number }>;
-export type HumanRunner = (unit: HumanUnit, context: VerificationContext) => Promise<{ pass: boolean; reason: string }>;
+type CommandUnitRunner = (unit: CommandUnit, context: VerificationContext) => Promise<CommandRunResult>;
+type JudgeRunner = (unit: JudgeUnit, context: VerificationContext) => Promise<{ pass: boolean; reason: string; score?: number }>;
+type HumanRunner = (unit: HumanUnit, context: VerificationContext) => Promise<{ pass: boolean; reason: string }>;
 
 export function defaultCommandRunner(unit: CommandUnit, context: VerificationContext): Promise<CommandRunResult> {
   const cwd = unit.cwd ? resolve(context.workspaceRoot, unit.cwd) : context.workspaceRoot;
@@ -595,7 +595,7 @@ async function runUnit(unit: VerificationUnit, context: VerificationContext): Pr
   }
 }
 
-export function aggregateVerdict(spec: VerificationSpec, units: UnitResult[]): {
+function aggregateVerdict(spec: VerificationSpec, units: UnitResult[]): {
   verdict: VerificationResult["verdict"];
   counts: VerificationResult["counts"];
   score: number | null;
@@ -766,6 +766,6 @@ export function validateVerificationSpec(value: unknown): { ok: true; spec: Veri
     : { ok: false, errors };
 }
 
-export function specDigest(spec: VerificationSpec): string {
+function specDigest(spec: VerificationSpec): string {
   return digestOf(spec);
 }

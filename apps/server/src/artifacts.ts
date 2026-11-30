@@ -123,7 +123,7 @@ function isManagedOutputDir(outputDir: string): boolean {
   return normalized.startsWith(".hearth/artifacts/");
 }
 
-export function validateExpectedOutputs(outDir: string, expectedOutputs: string[]): void {
+function validateExpectedOutputs(outDir: string, expectedOutputs: string[]): void {
   if (!expectedOutputs.length) throw new Error("任务没有声明期望产物");
   for (const expected of expectedOutputs) {
     const relativePath = expected.replace(/[\\/]+$/, "");

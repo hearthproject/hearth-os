@@ -2,7 +2,7 @@ import type { AgentTool, AgentToolResult } from "@hearth/agent-runtime";
 import type { McpServerView } from "@hearth/core";
 import type { McpToolCallOptions, McpToolCallResult, McpServerService } from "./mcp-servers.ts";
 
-export const MCP_TOOL_PREFIX = "mcp__";
+const MCP_TOOL_PREFIX = "mcp__";
 
 const MAX_QUALIFIED_NAME_CHARS = 220;
 const BUILTIN_TOOL_NAMES = new Set([

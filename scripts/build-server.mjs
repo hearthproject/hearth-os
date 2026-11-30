@@ -32,6 +32,9 @@ const result = await build({
   splitting: true,
   chunkNames: "chunk-[hash]",
   external: ["@openai/codex-win32-x64", "@huggingface/transformers", "@deepseek-ai/dsh-sdk-client"],
+  // @napi-rs/canvas ships a prebuilt `.node` binary. Treat it as an asset so
+  // esbuild copies it next to the bundle instead of trying to parse it.
+  loader: { ".node": "file" },
   legalComments: "none",
   metafile: true,
   plugins: [stubBidiOnlyModules()],

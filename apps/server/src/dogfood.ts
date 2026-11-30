@@ -1,7 +1,7 @@
 import type { HearthStore } from "@hearth/eventlog";
 import type { TaskRecord } from "@hearth/core";
 
-export interface DogfoodTaskRow {
+interface DogfoodTaskRow {
   id: string;
   title: string;
   status: string;

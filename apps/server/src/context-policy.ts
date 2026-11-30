@@ -146,7 +146,7 @@ export function applyDiagnosisAdvice(decision: FailureDecision, diagnosis: { sou
   return decision;
 }
 
-export function effectNeedsReconciliation(effects: EffectRecord[]): boolean {
+function effectNeedsReconciliation(effects: EffectRecord[]): boolean {
   return effects.some((effect) => effect.status === "uncertain" || effect.status === "executing");
 }
 

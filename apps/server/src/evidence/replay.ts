@@ -44,7 +44,7 @@ import { loadCassette, CassetteSession, readContentBlob, type LoadedCassette } f
 import type { EvidenceStore } from "./store.ts";
 import { canonicalJson } from "./contracts.ts";
 
-export const DIVERGENCE_CATEGORIES = [
+const DIVERGENCE_CATEGORIES = [
   "none",
   "system_prompt",
   "tool_schema",
@@ -59,9 +59,9 @@ export const DIVERGENCE_CATEGORIES = [
   "termination",
   "unknown"
 ] as const;
-export type DivergenceCategory = (typeof DIVERGENCE_CATEGORIES)[number];
+type DivergenceCategory = (typeof DIVERGENCE_CATEGORIES)[number];
 
-export interface FirstDivergence {
+interface FirstDivergence {
   index: number;
   category: DivergenceCategory;
   expected: string | null;
@@ -748,14 +748,14 @@ export class ReplayService {
 }
 
 /** Ensure a cassette exists for a run before replay/fork is offered. */
-export function cassetteAvailable(store: EvidenceStore, runId: string): boolean {
+function cassetteAvailable(store: EvidenceStore, runId: string): boolean {
   return store.getCassette(`cassette:${runId}`) !== null;
 }
 
-export function cassetteSession(options: ConstructorParameters<typeof CassetteSession>[0]): CassetteSession {
+function cassetteSession(options: ConstructorParameters<typeof CassetteSession>[0]): CassetteSession {
   return new CassetteSession(options);
 }
 
-export { digestOf, modelRequestFingerprint };
+;
 
 

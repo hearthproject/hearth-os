@@ -49,7 +49,7 @@ export class SkillError extends Error {
   }
 }
 
-export interface SkillCommandResult {
+interface SkillCommandResult {
   stdout: string;
   stderr: string;
 }
@@ -766,4 +766,4 @@ function isInside(root: string, target: string): boolean {
   return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
 }
 
-export const __test = { parseFrontmatter, readSkillDocument, slugify, manifestFor };
+const __test = { parseFrontmatter, readSkillDocument, slugify, manifestFor };

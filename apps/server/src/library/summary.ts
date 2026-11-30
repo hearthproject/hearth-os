@@ -2,7 +2,7 @@ import type { LibraryNode } from "@hearth/core";
 import { streamAgentTurn } from "../model-agent.ts";
 import { chatModelConfigured, type ModelSettings } from "../model-settings.ts";
 
-export interface LibrarySummaryChild {
+interface LibrarySummaryChild {
   id: string;
   title: string;
   kind: LibraryNode["kind"];

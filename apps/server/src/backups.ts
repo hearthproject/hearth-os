@@ -48,7 +48,7 @@ const PRESERVED_LOCAL_TABLES = new Set(["backup_records", "maintenance_runs"]);
 
 const PRESERVED_META_KEYS = new Set(["instanceId", "createdAt", "security.killSwitch"]);
 
-export const BACKUP_SCOPE = {
+const BACKUP_SCOPE = {
   includes: [
     "SQLite 数据库中的任务、执行、审批、动作、产物元数据、来源元数据、发件箱草稿、记忆、方法与同步记录",
     "设置、安全审计与事件日志",
@@ -63,7 +63,7 @@ export const BACKUP_SCOPE = {
   ]
 } as const;
 
-export interface BackupEnvelope {
+interface BackupEnvelope {
   format: typeof BACKUP_FORMAT;
   version: number;
   createdAt: string;
@@ -100,7 +100,7 @@ interface BackupPayload {
   counts: Record<string, number>;
 }
 
-export interface BackupView {
+interface BackupView {
   id: string;
   kind: string;
   bytes: number;

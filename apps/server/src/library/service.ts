@@ -43,7 +43,7 @@ export interface LibraryServiceOptions {
   handoffRoot?: string | null;
 }
 
-export interface LibraryHandoffMemory {
+interface LibraryHandoffMemory {
   id: string;
   content: string;
   updatedAt: string;

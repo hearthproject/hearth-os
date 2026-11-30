@@ -3,7 +3,7 @@ import { dirname } from "node:path";
 import type { AgentMessage, AgentTool, AgentToolResult, HarnessMode } from "@hearth/agent-runtime";
 import type { RunBudget, TaskPermissions, TaskRecord, TaskWorktree } from "@hearth/core";
 
-export type ManagedAgentStatus = "running" | "completed" | "failed" | "cancelled" | "lost" | "blocked";
+type ManagedAgentStatus = "running" | "completed" | "failed" | "cancelled" | "lost" | "blocked";
 
 export interface ManagedAgentSession {
   childId: string;

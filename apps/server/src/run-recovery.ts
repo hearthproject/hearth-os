@@ -16,7 +16,7 @@ import type { RunOperationRecord } from "@hearth/eventlog";
  * tested without a store, a clock or a model.
  */
 
-export type RecoveryKind = "resume" | "reconcile" | "manual";
+type RecoveryKind = "resume" | "reconcile" | "manual";
 
 export interface RecoveryReason {
   code: string;
@@ -217,7 +217,7 @@ function toRecoveryRun(run: RunRecord): RecoveryRun {
 }
 
 /** Used by tests and diagnostics; never mutates the decision. */
-export function describeDecision(decision: RecoveryDecision): string {
+function describeDecision(decision: RecoveryDecision): string {
   const summary = decision.reasons
     .filter((reason) => reason.severity === "blocking")
     .map((reason) => `${reason.code}: ${reason.message}`)

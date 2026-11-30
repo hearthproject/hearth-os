@@ -10,7 +10,7 @@ const execFileAsync = promisify(execFile);
 const COMMAND_TIMEOUT_MS = 5 * 60 * 1000;
 const NETWORK_RETRY_DELAYS_MS = [500, 1_500];
 
-export interface CommandResult {
+interface CommandResult {
   stdout: string;
   stderr: string;
 }
@@ -41,7 +41,7 @@ export interface RepositoryContext {
   detached: boolean;
 }
 
-export interface GitHubContext {
+interface GitHubContext {
   kind: "issue" | "pull";
   url: string;
   title: string;
@@ -58,7 +58,7 @@ export interface PreparedGitHubWorkspace {
   context: GitHubContext;
 }
 
-export class CommandError extends Error {
+class CommandError extends Error {
   readonly command: string;
   readonly stderr: string;
 

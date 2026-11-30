@@ -209,11 +209,11 @@ export function chatModelConfigured(settings: ModelSettings): boolean {
   return Boolean(settings.baseUrl && settings.model && settings.apiKey);
 }
 
-export function presetFor(id: string): ModelProviderPreset | undefined {
+function presetFor(id: string): ModelProviderPreset | undefined {
   return MODEL_PRESETS.find((preset) => preset.id === id);
 }
 
-export function presetName(id: string): string | undefined {
+function presetName(id: string): string | undefined {
   return presetFor(id)?.name;
 }
 

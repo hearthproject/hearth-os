@@ -53,7 +53,7 @@ export const EXECUTOR_FALLBACK_ORDER: ExecutorId[] = [
   "native"
 ];
 
-export function executorSupportsCapability(id: ExecutorId, capability?: ExecutionCapability): boolean {
+function executorSupportsCapability(id: ExecutorId, capability?: ExecutionCapability): boolean {
   return !capability || CAPABILITY_SUPPORT[capability].includes(id);
 }
 

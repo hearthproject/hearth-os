@@ -132,129 +132,129 @@ import type {
 export type {
   ApprovalDisplay,
   ApprovalMode,
-  ApprovalGrant,
+  
   ApprovalListItem,
   ApprovalRecord,
-  ApprovalStatus,
+  
   ArtifactListItem,
-  ArtifactRecord,
+  
   ChatAttachment,
   ChatMessageRecord,
   PlanView,
   PlanActionName,
-  ContextItem,
-  ContextSettings,
-  ContextSettingsPatch,
-  ContextSnapshot,
-  HandoffRecord,
-  TaskContextState,
+  
+  
+  
+  
+  
+  
   ConversationSettings,
   ConversationSettingsPatch,
   ConversationRecord,
-  DesktopCommandKind,
-  DesktopCommandRecord,
-  DesktopCommandStatus,
-  DesktopFrameRecord,
-  DesktopSessionRecord,
-  DesktopSessionStatus,
-  DeviceCapability,
-  DeviceCapabilityKind,
-  DeviceCapabilityStatus,
-  DevicePairingRequest,
-  DeviceRecord,
-  EffectListItem,
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
   EffectRecord,
-  EffectStatus,
+  
   EventEnvelope,
-  EventWindow,
+  
   ExecutorId,
   ExecutorModelBindingPatch,
   ExecutorModelBindingView,
   ExecutorProbeResult,
-  ExecutorRuntimeSettings,
-  ExecutorSettings,
+  
+  
   ExecutorSettingsPatch,
-  ExecutorSettingsView,
-  SubagentStallSettings,
+  
+  
   ExecutorTeamCapability,
   ExecutorView,
-  HealthSnapshot,
-  MaintenanceRun,
-  MemoryConflict,
-  MemoryConfidence,
-  MemoryForgetReceipt,
-  MemoryKind,
-  MemoryRecall,
-  MemoryRecord,
-  MemorySensitivity,
-  MemorySettings,
-  MemoryVersion,
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
   ModelProviderPreset,
   ModelProfilePatch,
   ModelProfileView,
   ModelProtocol,
   ModelRegistryView,
-  ModelSettingsView,
-  ReasoningCapability,
+  
+  
   ReasoningCapabilityView,
   ReasoningEffort,
-  OnboardingChecks,
+  
   OnboardingSnapshot,
-  OnboardingState,
-  PairingRequestStatus,
-  ReconcileItem,
-  RunListItem,
-  RunCheckpointRecord,
-  RunRecord,
+  
+  
+  
+  
+  
+  
   RunStatus,
-  RunUsage,
+  
   ScheduleRecord,
   ScheduleRunRecord,
   ScheduleRunStatus,
-  SettingsMigrationRecord,
+  
   SourceConnection,
   SourceItem,
-  SourceKind,
-  SourceStatus,
-  TaskDeliverable,
+  
+  
+  
   TaskFollowUpMode,
   TaskFollowUpRecord,
-  TaskFollowUpStatus,
+  
   TaskListItem,
   TaskKind,
   TaskProgressDetail,
   TaskPauseResult,
-  TaskProposalRecord,
+  
   TaskResumeReference,
   TaskRecord,
   TaskStatus,
   TrashItem,
   TrashKind,
-  GitCheckSummary,
-  GitCommitSummary,
-  GitDiffScope,
-  GitDiffView,
-  GitFileChange,
-  GitFileStatus,
-  GitFileView,
-  GitPullRequestView,
-  GitRepositoryView,
-  AssertionConfidence,
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
   BackgroundToolJob,
-  CommitmentRecord,
-  DecisionRecord,
-  EntityAliasRecord,
-  EntityKind,
-  EntityRecord,
-  EntityStateRecord,
-  LocalProject,
+  
+  
+  
+  
+  
+  
+  
   LocalProjectView,
   McpRegistrySearchView,
   McpServerView,
-  TaskWorktreeView,
-  WebSearchProvider,
-  WebSearchSettingsView,
-  SkillView
+  
+  
+  
+  
 };
 
 export interface ModelRegistryResponse extends ModelRegistryView {
@@ -288,7 +288,7 @@ export interface SettingsStorageResponse {
   } | null;
 }
 
-export interface TaskRecoveryReason {
+interface TaskRecoveryReason {
   code: string;
   message: string;
   severity: "blocking" | "advisory";
@@ -297,7 +297,7 @@ export interface TaskRecoveryReason {
   effect?: string;
 }
 
-export interface TaskRecoveryView {
+interface TaskRecoveryView {
   kind: "resume" | "reconcile" | "manual";
   autoResume: boolean;
   reasons: TaskRecoveryReason[];
@@ -346,7 +346,7 @@ export interface TaskView {
   recovery?: TaskRecoveryView | null;
 }
 
-export interface TaskTurnFile {
+interface TaskTurnFile {
   path: string;
   created: boolean;
   insertions: number | null;
@@ -358,7 +358,7 @@ export interface TaskTurnFile {
   snapshotAvailable: boolean;
 }
 
-export interface TaskTurnVerification {
+interface TaskTurnVerification {
   toolCalls: number;
   failedTests: string[];
   diagnostics: Array<{ file: string; line?: number; code?: string; message: string }>;
@@ -369,7 +369,7 @@ export interface TaskTurnVerification {
   browserAssertions: Array<{ kind: string; expected: string; passed: boolean; actual?: string }>;
 }
 
-export interface TaskTurn {
+interface TaskTurn {
   runId: string;
   attempt: number;
   turn: number;
@@ -379,7 +379,7 @@ export interface TaskTurn {
   verification?: TaskTurnVerification;
 }
 
-export interface TaskTurnsResponse {
+interface TaskTurnsResponse {
   runs: Array<{
     id: string;
     attempt: number;
@@ -390,7 +390,7 @@ export interface TaskTurnsResponse {
   turns: TaskTurn[];
 }
 
-export interface TaskRewindReport {
+interface TaskRewindReport {
   runId: string;
   turn: number;
   restored: string[];
@@ -399,12 +399,12 @@ export interface TaskRewindReport {
   force: boolean;
 }
 
-export interface TaskRewindResponse {
+interface TaskRewindResponse {
   report: TaskRewindReport;
   turn: TaskTurn | null;
 }
 
-export interface BrowserTabView {
+interface BrowserTabView {
   id: string;
   url: string;
   title: string;
@@ -434,7 +434,7 @@ export interface BrowserStatusView {
     paired: boolean;
   };
 }
-export interface BrowserEvidenceView {
+interface BrowserEvidenceView {
   taskId: string;
   runId: string | null;
   kind: string;
@@ -482,9 +482,9 @@ export interface OnboardingVerificationView {
   checks: Array<{ name: string; passed: boolean; detail: string }>;
 }
 
-export type SupervisionKindView = "long_running" | "budget_near_limit" | "waiting_approval" | "failed";
+type SupervisionKindView = "long_running" | "budget_near_limit" | "waiting_approval" | "failed";
 
-export interface SupervisionItemView {
+interface SupervisionItemView {
   id: string;
   kind: SupervisionKindView;
   taskId: string;
@@ -495,7 +495,7 @@ export interface SupervisionItemView {
   snoozeUntil: string | null;
 }
 
-export interface DailyDigestView {
+interface DailyDigestView {
   date: string;
   generatedAt: string;
   completed: number;
@@ -505,13 +505,13 @@ export interface DailyDigestView {
   suggestions: string[];
 }
 
-export interface SupervisionSnapshotView {
+interface SupervisionSnapshotView {
   items: SupervisionItemView[];
   digest: DailyDigestView | null;
   generatedAt: string;
 }
 
-export interface DogfoodReportView {
+interface DogfoodReportView {
   generatedAt: string;
   windowDays: number;
   projectId: string | null;
@@ -538,23 +538,23 @@ export interface DogfoodReportView {
   };
 }
 
-export interface TaskContextResponse extends ContextSnapshot {}
+interface TaskContextResponse extends ContextSnapshot {}
 
-export interface TaskHandoffsResponse {
+interface TaskHandoffsResponse {
   state: TaskContextState | null;
   handoffs: HandoffRecord[];
 }
 
-export interface ConfirmHandoffResponse {
+interface ConfirmHandoffResponse {
   task: TaskRecord;
   handoff: HandoffRecord | null;
 }
 
-export interface ContextSettingsResponse {
+interface ContextSettingsResponse {
   settings: ContextSettings;
 }
 
-export interface ContextMetricsResponse {
+interface ContextMetricsResponse {
   generatedAt: string;
   ledger: { tasks: number; items: number };
   handoffs: {
@@ -580,7 +580,7 @@ export interface ContextMetricsResponse {
   };
 }
 
-export interface SystemStatus {
+interface SystemStatus {
   running: boolean;
   schedulerEnabled: boolean;
   queued: number;
@@ -616,7 +616,7 @@ export interface MaintenanceSnapshot {
   };
 }
 
-export interface BackupView {
+interface BackupView {
   id: string;
   kind: string;
   bytes: number;
@@ -647,7 +647,7 @@ export interface BackupRestoreResult {
   schedulerStopped: boolean;
 }
 
-export interface SecurityState {
+interface SecurityState {
   killSwitch: boolean;
   reason: string | null;
   updatedAt: string | null;
@@ -667,7 +667,7 @@ export interface SecuritySnapshot {
   audits: SecurityAudit[];
 }
 
-export interface FolderBrowseEntry {
+interface FolderBrowseEntry {
   name: string;
   path: string;
 }
@@ -746,7 +746,7 @@ export interface ModelTestResponse {
   elapsedMs?: number;
 }
 
-export interface CodexProbeResponse {
+interface CodexProbeResponse {
   ok: boolean;
   text?: string;
   error?: string;
@@ -765,9 +765,9 @@ export interface CodexProbeResponse {
   elapsedMs: number;
 }
 
-export type PreviewableArtifact = Pick<ArtifactRecord, "id" | "taskId" | "relativePath" | "mimeType" | "bytes">;
+type PreviewableArtifact = Pick<ArtifactRecord, "id" | "taskId" | "relativePath" | "mimeType" | "bytes">;
 
-export interface CreateTaskRequest {
+interface CreateTaskRequest {
   title?: string;
   goal?: string;
   textInput?: string;
@@ -782,13 +782,13 @@ export interface ApprovalDecisionResult {
   effect: EffectRecord | null;
 }
 
-export interface SourceReadResult {
+interface SourceReadResult {
   source: SourceConnection;
   items: SourceItem[];
   changed: number;
 }
 
-export interface RunManifest {
+interface RunManifest {
   schemaVersion: number;
   taskId: string;
   title: string;
@@ -802,19 +802,19 @@ export interface RunManifest {
   artifacts: { path: string; sha256: string; bytes: number }[];
 }
 
-export interface DeviceView extends Omit<DeviceRecord, "tokenHash"> {
+interface DeviceView extends Omit<DeviceRecord, "tokenHash"> {
   online: boolean;
 }
 
-export interface PairingRequestView extends Omit<DevicePairingRequest, "secretHash" | "deviceTokenHash"> {}
+interface PairingRequestView extends Omit<DevicePairingRequest, "secretHash" | "deviceTokenHash"> {}
 
-export interface DesktopFrameView extends Omit<DesktopFrameRecord, "storagePath"> {
+interface DesktopFrameView extends Omit<DesktopFrameRecord, "storagePath"> {
   url: string;
 }
 
-export interface DesktopCommandView extends DesktopCommandRecord {}
+interface DesktopCommandView extends DesktopCommandRecord {}
 
-export interface DesktopSessionView {
+interface DesktopSessionView {
   session: DesktopSessionRecord;
   device: DeviceView;
   frame: DesktopFrameView | null;
@@ -822,13 +822,13 @@ export interface DesktopSessionView {
   commands: DesktopCommandView[];
 }
 
-export interface DesktopDashboard {
+interface DesktopDashboard {
   devices: DeviceView[];
   pairings: PairingRequestView[];
   sessions: DesktopSessionView[];
 }
 
-export type DesktopActionRequest =
+type DesktopActionRequest =
   | { kind: "click"; frameId: string; x: number; y: number }
   | { kind: "type"; frameId: string; text: string }
   | { kind: "press"; frameId: string; keys: string }
@@ -845,7 +845,7 @@ export interface MemorySnapshot {
   consolidations: MemoryConsolidationRun[];
 }
 
-export interface CreateMemoryRequest {
+interface CreateMemoryRequest {
   kind: MemoryKind;
   content: string;
   subjectKey: string;
@@ -859,7 +859,7 @@ export interface CreateMemoryRequest {
   derivedFromId?: string | null;
 }
 
-export interface CorrectMemoryRequest {
+interface CorrectMemoryRequest {
   content?: string;
   scope?: string;
   tags?: string[];
@@ -870,7 +870,7 @@ export interface CorrectMemoryRequest {
   reason: string;
 }
 
-export interface OntologyEntityView extends EntityRecord {
+interface OntologyEntityView extends EntityRecord {
   states: EntityStateRecord[];
   aliases: EntityAliasRecord[];
 }
@@ -887,7 +887,7 @@ export interface ExecutorBootstrapResult {
   health: ExecutorProbeResult["health"];
 }
 
-export type ExecutorInstallPhase = "install" | "verify" | "bind" | "probe";
+type ExecutorInstallPhase = "install" | "verify" | "bind" | "probe";
 
 export interface ExecutorInstallProgress {
   phase: ExecutorInstallPhase;
@@ -902,7 +902,7 @@ export type ExecutorBootstrapStreamEvent =
   | { type: "complete"; result: ExecutorBootstrapResult }
   | { type: "error"; code?: string; message: string };
 
-export type ImChannelId = "wechat";
+type ImChannelId = "wechat";
 export type ImConnectionState = "disabled" | "starting" | "connected" | "reconnecting" | "error";
 
 export interface ImChannelStatus {
@@ -919,7 +919,7 @@ export interface ImChannelStatus {
   queued: number;
 }
 
-export interface WechatSettingsView {
+interface WechatSettingsView {
   enabled: boolean;
   hasToken: boolean;
   baseUrl: string;

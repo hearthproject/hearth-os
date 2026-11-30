@@ -3,7 +3,7 @@ import { isAbsolute, join } from "node:path";
 import type { HearthStore } from "@hearth/eventlog";
 import type { RunRecord, TaskRecord } from "@hearth/core";
 
-export interface StoragePruneCandidate {
+interface StoragePruneCandidate {
   taskId: string;
   taskTitle: string;
   runId: string;
@@ -13,7 +13,7 @@ export interface StoragePruneCandidate {
   endedAt: string | null;
 }
 
-export interface StoragePruneFile {
+interface StoragePruneFile {
   taskId: string;
   runId: string;
   path: string;

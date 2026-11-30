@@ -142,6 +142,6 @@ export function cosineSimilarity(left: Float32Array, right: Float32Array): numbe
   return dot / (Math.sqrt(leftNorm) * Math.sqrt(rightNorm));
 }
 
-export function modelFingerprint(modelId: string, version: string): string {
+function modelFingerprint(modelId: string, version: string): string {
   return createHash("sha256").update(`${modelId}:${version}`).digest("hex").slice(0, 16);
 }

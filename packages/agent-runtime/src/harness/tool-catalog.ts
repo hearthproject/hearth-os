@@ -33,7 +33,7 @@ export const CORE_TOOL_NAMES = [
 
 export const TOOL_SEARCH_NAME = "tool_search";
 export const TOOL_CALL_NAME = "tool_call";
-export const DEFAULT_MAX_DIRECT_TOOLS = 32;
+const DEFAULT_MAX_DIRECT_TOOLS = 32;
 
 export interface ToolCatalogOptions {
   /** Legacy count-based fallback retained for callers without profiles. */

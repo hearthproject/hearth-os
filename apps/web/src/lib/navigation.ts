@@ -1,6 +1,6 @@
 import { Activity, Brain, CalendarClock, Library, Link2, MessageCircle, ScrollText, Settings2, type LucideIcon } from "lucide-react";
 
-export type NavPlacement = "main" | "more" | "footer";
+type NavPlacement = "main" | "more" | "footer";
 
 export interface NavItem {
   id: string;

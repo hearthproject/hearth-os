@@ -4,10 +4,10 @@
 // same version plus golden fixtures; contract tests fail on drift.
 import { createHash } from "node:crypto";
 
-export const EVIDENCE_SCHEMA_VERSION = 1 as const;
+const EVIDENCE_SCHEMA_VERSION = 1 as const;
 export const EVIDENCE_CONTRACT_ID = "hearth-evidence/1" as const;
 
-export interface RepoState {
+interface RepoState {
   role: "hearth-os" | "hearth-eval" | "other";
   commit: string | null;
   branch: string | null;
@@ -15,7 +15,7 @@ export interface RepoState {
   version: string | null;
 }
 
-export interface RuntimeModelFact {
+interface RuntimeModelFact {
   providerId: string | null;
   providerName: string | null;
   protocol: string;
@@ -30,14 +30,14 @@ export interface RuntimeModelFact {
   contextWindowTokens: number | null;
 }
 
-export interface RuntimePromptFact {
+interface RuntimePromptFact {
   registryVersion: string;
   systemPromptHash: string | null;
   finalPromptHash: string | null;
   toolSchemaHash: string | null;
 }
 
-export interface RuntimeToolFact {
+interface RuntimeToolFact {
   catalogDigest: string | null;
   catalogSize: number | null;
   policy: "full" | "deferred" | "unknown";
@@ -45,14 +45,14 @@ export interface RuntimeToolFact {
   mcpVersion: string | null;
 }
 
-export interface RuntimeContextFact {
+interface RuntimeContextFact {
   policyVersion: string | null;
   compactionThreshold: number | null;
   packId: string | null;
   mode: string | null;
 }
 
-export interface RuntimeApprovalFact {
+interface RuntimeApprovalFact {
   mode: string;
   policyVersion: string | null;
   policyHash: string | null;
@@ -60,7 +60,7 @@ export interface RuntimeApprovalFact {
   recoveryPolicy: string | null;
   retryPolicy: string | null;
 }
-export interface RuntimeSandboxFact {
+interface RuntimeSandboxFact {
   backend: string;
   mode: string;
   networkMode: string;
@@ -68,30 +68,30 @@ export interface RuntimeSandboxFact {
   appContainer: string | null;
 }
 
-export interface RuntimeJudgeFact {
+interface RuntimeJudgeFact {
   model: string | null;
   promptHash: string | null;
   calibrationVersion: string | null;
 }
 
-export interface RuntimePricingFact {
+interface RuntimePricingFact {
   snapshotId: string;
   version: string;
   asOf: string;
 }
 
-export interface RuntimeBudgetFact {
+interface RuntimeBudgetFact {
   scope: "task" | "project" | "daily" | "experiment" | "ci" | "none";
   limits: Record<string, number>;
   degradationPolicy: string | null;
 }
 
-export interface RuntimeVariantFact {
+interface RuntimeVariantFact {
   harnessVariantId: string;
   effectiveConfigDigest: string;
 }
 
-export interface RuntimeDepsFact {
+interface RuntimeDepsFact {
   lockfileDigest: string | null;
 }
 
@@ -179,7 +179,7 @@ export interface ArtifactProvenance {
   completeness: ManifestCompleteness;
 }
 
-export interface CompatibilityComponent {
+interface CompatibilityComponent {
   component: string;
   left: string | null;
   right: string | null;
@@ -222,7 +222,7 @@ export function digestOf(value: unknown): string {
 }
 
 /** Fields that must match for two runs to be behaviourally comparable. */
-export interface FingerprintPayload {
+interface FingerprintPayload {
   repos: Array<{ role: string; commit: string | null; dirty: boolean | null }>;
   cases: RuntimeManifest["cases"];
   model: RuntimeModelFact | null;
@@ -238,7 +238,7 @@ export interface FingerprintPayload {
   deps: RuntimeDepsFact | null;
 }
 
-export function fingerprintPayload(manifest: RuntimeManifest): FingerprintPayload {
+function fingerprintPayload(manifest: RuntimeManifest): FingerprintPayload {
   return {
     repos: manifest.repos.map((repo) => ({ role: repo.role, commit: repo.commit, dirty: repo.dirty })),
     cases: manifest.cases,
@@ -414,12 +414,12 @@ export function buildRuntimeManifest(input: BuildRuntimeManifestInput): RuntimeM
   return { ...withFingerprint, completeness: manifestCompleteness(withFingerprint) };
 }
 
-export function verifyManifestFingerprint(manifest: RuntimeManifest): boolean {
+function verifyManifestFingerprint(manifest: RuntimeManifest): boolean {
   return compatibilityFingerprint(manifest) === manifest.compatibilityFingerprint;
 }
 
 /** Runtime-side reader used by tests and by `/api/evidence/...` handlers. */
-export function parseRuntimeManifest(value: unknown): RuntimeManifest | null {
+function parseRuntimeManifest(value: unknown): RuntimeManifest | null {
   if (!value || typeof value !== "object") return null;
   const record = value as Record<string, unknown>;
   if (record.kind !== "hearth-runtime-manifest") return null;
@@ -428,7 +428,7 @@ export function parseRuntimeManifest(value: unknown): RuntimeManifest | null {
   return record as unknown as RuntimeManifest;
 }
 
-export interface ProvenanceInputDescriptor {
+interface ProvenanceInputDescriptor {
   inputs?: ProvenanceRef[];
   parents?: ArtifactProvenance["parents"];
   producedBy?: Partial<ArtifactProvenance["producedBy"]>;
@@ -501,6 +501,6 @@ export function buildArtifactProvenance(input: BuildArtifactProvenanceInput): Ar
   return provenance;
 }
 
-export function artifactProvenanceCompleteness(provenance: ArtifactProvenance): ManifestCompleteness {
+function artifactProvenanceCompleteness(provenance: ArtifactProvenance): ManifestCompleteness {
   return provenanceCompleteness(provenance);
 }

@@ -588,7 +588,7 @@ function normalizePlanMarkdown(value: string): string {
   return text;
 }
 
-export function validatePlanMarkdown(value: string): string | null {
+function validatePlanMarkdown(value: string): string | null {
   const text = normalizePlanMarkdown(value);
   if (!text) return "规划执行器没有返回计划正文";
   if (text.length < 120) return "计划正文过短，无法形成可执行方案";

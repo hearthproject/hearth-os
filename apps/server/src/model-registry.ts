@@ -26,7 +26,7 @@ const CONTEXT_DEFAULTS_MIGRATION_KEY = "model.contextDefaults.v1";
 const CONTEXT_WINDOWS_MIGRATION_KEY = "model.contextWindows.v2";
 const ALL_PROTOCOLS: ModelProtocol[] = ["openai-chat", "openai-responses", "anthropic-messages", "gemini"];
 
-export const EXECUTOR_MODEL_PROTOCOLS: Record<ExecutorId, ModelProtocol[]> = {
+const EXECUTOR_MODEL_PROTOCOLS: Record<ExecutorId, ModelProtocol[]> = {
   native: ALL_PROTOCOLS,
   codex: ["openai-responses"],
   "deepseek-harness": ["openai-chat", "openai-responses", "anthropic-messages"]
@@ -503,7 +503,7 @@ export class ModelRegistry {
   }
 }
 
-export function isLocalModelEndpoint(baseUrl: string): boolean {
+function isLocalModelEndpoint(baseUrl: string): boolean {
   try {
     const hostname = new URL(baseUrl).hostname.toLowerCase();
     if (hostname === "localhost" || hostname === "::1" || hostname.endsWith(".local")) return true;

@@ -272,7 +272,7 @@ export class ContextProjector {
   }
 }
 
-export function effectivePermissions(task: TaskRecord, executorId: ExecutorId, allowCodexNetwork: boolean): TaskPermissions {
+function effectivePermissions(task: TaskRecord, executorId: ExecutorId, allowCodexNetwork: boolean): TaskPermissions {
   const base = task.permissions ?? {
     readRoots: [],
     writeRoots: [],

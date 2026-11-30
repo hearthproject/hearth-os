@@ -71,7 +71,7 @@ function markReady(health: ExecutorHealth): ExecutorHealth {
   return { ...health, canRun: true, state: "ready", installState: "available" };
 }
 
-export function markExecutorUnavailable(
+function markExecutorUnavailable(
   health: ExecutorHealth,
   issue: string,
   state: ExecutorHealth["state"] = "unconfigured"

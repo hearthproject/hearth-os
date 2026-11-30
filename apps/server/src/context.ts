@@ -76,7 +76,7 @@ export interface ContextRetentionReceipt {
   deletedHandoffs: number;
 }
 
-export class HandoffFenceError extends Error {
+class HandoffFenceError extends Error {
   readonly code = "HANDOFF_GENERATION_STALE";
 
   constructor(message: string) {

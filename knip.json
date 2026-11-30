@@ -1,16 +1,16 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "rules": {
-    "files": "warn",
-    "exports": "warn",
-    "types": "warn",
-    "duplicates": "warn",
+    "files": "error",
+    "exports": "error",
+    "types": "error",
+    "duplicates": "off",
     "enumMembers": "warn",
-    "dependencies": "warn",
-    "devDependencies": "warn",
+    "dependencies": "error",
+    "devDependencies": "error",
     "optionalPeerDependencies": "warn",
-    "unlisted": "warn",
-    "binaries": "warn",
+    "unlisted": "error",
+    "binaries": "error",
     "unresolved": "error"
   },
   "ignore": [
@@ -19,6 +19,30 @@
     ".workbuddy/**",
     "work/**",
     "docs/.vitepress/cache/**",
-    "docs/.vitepress/dist/**"
-  ]
+    "docs/.vitepress/dist/**",
+    "scripts/**",
+    "bench/fixtures/**",
+    "apps/server/src/library/mcp-main.ts",
+    "apps/server/src/library/mcp-server.ts",
+    "apps/server/src/mcp-bridge-main.ts",
+    "apps/web/public/sw.js",
+    "packages/eventlog/src/store/repositories.ts"
+  ],
+  "ignoreDependencies": [
+    "@deepseek-ai/dsh-sandbox-windows-acl",
+    "@playwright/mcp",
+    "mammoth",
+    "pdfjs-dist",
+    "turndown-plugin-gfm",
+    "@tauri-apps/cli",
+    "esbuild",
+    "png-to-ico",
+    "@deepseek-ai/dsh-sdk-client",
+    "@openai/codex"
+  ],
+  "ignoreBinaries": [
+    "rg",
+    "reg"
+  ],
+  "ignoreExportsUsedInFile": true
 }

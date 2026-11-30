@@ -8,7 +8,7 @@
  * channel without touching the server contract.
  */
 
-export type PlanBlockKind = "heading" | "item" | "text" | "code" | "blank";
+type PlanBlockKind = "heading" | "item" | "text" | "code" | "blank";
 
 export interface PlanBlock {
   id: string;

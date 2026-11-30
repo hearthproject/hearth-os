@@ -11,7 +11,7 @@ export interface ActionPolicyClassification {
   canAlwaysAllow: boolean;
 }
 
-export interface ClassifyActionInput {
+interface ClassifyActionInput {
   kind?: string;
   toolName?: string;
   action?: ResolvedAction | null;
@@ -79,7 +79,7 @@ const WRITE_NAME_PATTERN = /^(create|update|delete|remove|send|publish|post|comm
 const SENSITIVE_BROWSER_ELEMENT = /(?:支付|付款|转账|汇款|购买|下单|提交订单|确认支付|删除|移除|注销|清空|发送|发布|提交|确认|授权|同意|结账|购买|pay|purchase|buy|checkout|transfer|delete|remove|send|publish|submit|confirm|authorize|accept)/i;
 const AMBIGUOUS_BROWSER_INTERACTIONS = new Set(["click_at", "drag", "type_at"]);
 
-export function classifyAction(input: ClassifyActionInput): ActionPolicyClassification {
+function classifyAction(input: ClassifyActionInput): ActionPolicyClassification {
   const toolName = input.toolName?.trim() || toolNameFromKind(input.kind);
   if (toolName) return classifyTool(toolName, input.action ?? null);
   if (input.kind) return classifyApprovalKind(input.kind, input.action ?? null);

@@ -9,17 +9,17 @@ const FORCED_GLM_LEVELS: ReasoningEffort[] = ["low", "high", "max"];
 const LEGACY_GLM_LEVELS: ReasoningEffort[] = ["off", "minimal", "medium", "high", "max"];
 const FULL_LEVELS: ReasoningEffort[] = ["off", "minimal", "low", "medium", "high", "max"];
 
-export function isGlmModel(model: string): boolean {
+function isGlmModel(model: string): boolean {
   return /^glm-/i.test(model.trim());
 }
 
 /** GLM models that think unconditionally and reject thinking:disabled. */
-export function isForcedThinkingGlm(model: string): boolean {
+function isForcedThinkingGlm(model: string): boolean {
   return /^glm-(5\.3|5\.4|5\.5|6\b)/i.test(model.trim());
 }
 
 /** GLM-5.2 accepts the legacy effort vocabulary (minimal/medium/high/xhigh). */
-export function isLegacyEffortGlm(model: string): boolean {
+function isLegacyEffortGlm(model: string): boolean {
   return /^glm-5\.2(?:\D|$)/i.test(model.trim());
 }
 

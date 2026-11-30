@@ -37,7 +37,7 @@ export function loadExecutorSettings(path: string): ExecutorSettings {
   }
 }
 
-export function saveExecutorSettings(
+function saveExecutorSettings(
   path: string,
   patch: {
     defaultApprovalMode?: ApprovalMode | undefined;
@@ -70,7 +70,7 @@ export function saveExecutorSettings(
   return { ...next, updatedAt };
 }
 
-export function viewExecutorSettings(path: string): ExecutorSettingsView {
+function viewExecutorSettings(path: string): ExecutorSettingsView {
   if (!existsSync(path)) return { ...defaultExecutorSettings(), updatedAt: null };
   try {
     const parsed = JSON.parse(readFileSync(path, "utf8")) as Partial<ExecutorSettings> & { updatedAt?: unknown };
@@ -160,7 +160,7 @@ function mergeExecutorRuntimeSettings(
   return merged;
 }
 
-export function normalizeExecutorSettings(input: {
+function normalizeExecutorSettings(input: {
   defaultApprovalMode?: ApprovalMode | undefined;
   preferredExecutorId?: ExecutorId | null | undefined;
   followUpMode?: TaskFollowUpMode | undefined;

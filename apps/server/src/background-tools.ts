@@ -6,7 +6,7 @@ import { isBackgroundToolReadOnly } from "./tool-policy.ts";
 
 export type BackgroundToolRunner = (job: BackgroundToolJob, signal: AbortSignal) => Promise<{ output: string; exitCode: number | null }>;
 
-export interface BackgroundToolAuthorizeInput {
+interface BackgroundToolAuthorizeInput {
   job: BackgroundToolJob;
   signal: AbortSignal;
 }

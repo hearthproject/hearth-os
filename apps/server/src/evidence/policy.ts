@@ -4,12 +4,12 @@ import type { TaskRecord } from "@hearth/core";
 import { posix } from "node:path";
 import { canonicalJson, digestOf } from "./contracts.ts";
 
-export const EFFECT_LEVELS = ["read", "write", "external", "money", "destructive"] as const;
+const EFFECT_LEVELS = ["read", "write", "external", "money", "destructive"] as const;
 export type EffectLevel = (typeof EFFECT_LEVELS)[number];
 
-export type PolicyDecisionKind = "allow" | "ask" | "deny";
+type PolicyDecisionKind = "allow" | "ask" | "deny";
 
-export interface PolicyRule {
+interface PolicyRule {
   id: string;
   description: string;
   priority: number;
@@ -190,7 +190,7 @@ function normalizePath(path: string): string {
   return posix.normalize(path.replaceAll("\\", "/").replace(/^[A-Za-z]:/, "").replace(/^\/+/, ""));
 }
 
-export function matchesRule(rule: PolicyRule, action: PolicyAction): boolean {
+function matchesRule(rule: PolicyRule, action: PolicyAction): boolean {
   const match = rule.match;
   if (match.tools?.length && !match.tools.includes(action.tool)) return false;
   if (match.toolPatterns?.length) {

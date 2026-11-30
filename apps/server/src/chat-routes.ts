@@ -1047,7 +1047,7 @@ function findExistingLocalPath(message: string): { path: string; isFile: boolean
   return null;
 }
 
-export function extractLocalFilePath(message: string): string | null {
+function extractLocalFilePath(message: string): string | null {
   const found = findExistingLocalPath(message);
   return found?.isFile ? found.path : null;
 }
@@ -1057,7 +1057,7 @@ export function extractWorkspacePath(message: string): string | null {
   return found ? (found.isFile ? dirname(found.path) : found.path) : null;
 }
 
-export function taskChatContext(messages: Array<{ role: string; content: string; taskId?: string | null }>): string {
+function taskChatContext(messages: Array<{ role: string; content: string; taskId?: string | null }>): string {
   let remaining = 12_000;
   const chunks: string[] = [];
   for (const message of messages.filter((item) => !item.taskId && ["user", "assistant"].includes(item.role)).slice(-8).reverse()) {

@@ -1,6 +1,6 @@
 export type LogLevel = "debug" | "info" | "warn" | "error";
 
-export interface LogRecord {
+interface LogRecord {
   time: string;
   level: LogLevel;
   event: string;

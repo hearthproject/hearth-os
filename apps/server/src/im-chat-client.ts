@@ -17,7 +17,7 @@ export interface ImChatClient {
   ): Promise<ImChatResult>;
 }
 
-export class ImChatError extends Error {
+class ImChatError extends Error {
   readonly code: string;
   readonly statusCode: number;
 

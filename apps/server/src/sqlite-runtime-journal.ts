@@ -74,7 +74,7 @@ export function runtimeJournalEvents(
     }));
 }
 
-export function journalEventFromEnvelope(event: EventEnvelope): JournalEvent[] {
+function journalEventFromEnvelope(event: EventEnvelope): JournalEvent[] {
   const payload = event.payload;
   if (!payload || typeof payload !== "object") return [];
   const record = payload as Record<string, unknown>;

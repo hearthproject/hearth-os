@@ -41,7 +41,7 @@ export interface CompleteResult {
   };
 }
 
-export type StreamDeltaKind = "content" | "reasoning";
+type StreamDeltaKind = "content" | "reasoning";
 export type StreamDeltaHandler = (text: string, kind: StreamDeltaKind) => void;
 
 const MODEL_RETRY_ATTEMPTS = 5;
@@ -610,7 +610,7 @@ export function anthropicUrl(baseUrl: string): string {
   return base.endsWith("/messages") ? base : `${base}/messages`;
 }
 
-export function geminiBase(baseUrl: string): string {
+function geminiBase(baseUrl: string): string {
   return baseUrl.replace(/\/+$/, "").replace(/\/models$/, "");
 }
 

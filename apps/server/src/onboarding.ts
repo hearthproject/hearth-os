@@ -1,7 +1,7 @@
 import type { ExecutorId, OnboardingSnapshot, OnboardingState } from "@hearth/core";
 import type { HearthStore } from "@hearth/eventlog";
 
-export const ONBOARDING_SETTINGS_KEY = "onboarding.v1";
+const ONBOARDING_SETTINGS_KEY = "onboarding.v1";
 
 export interface OnboardingDependencies {
   store: HearthStore;

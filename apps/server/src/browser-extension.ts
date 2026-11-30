@@ -45,7 +45,7 @@ export interface ExtensionStatus {
   paired: boolean;
 }
 
-export interface McpContent {
+interface McpContent {
   type?: string;
   text?: string;
   data?: string;

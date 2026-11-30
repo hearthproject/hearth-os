@@ -38,7 +38,7 @@ export interface HandoffVerificationInput {
   evidenceRefs?: string[];
 }
 
-export interface HandoffVerificationCheck {
+interface HandoffVerificationCheck {
   name: string;
   ok: boolean;
   detail: string;
@@ -50,7 +50,7 @@ export interface HandoffVerificationResult {
   evidenceRefs: string[];
 }
 
-export class HandoffError extends Error {
+class HandoffError extends Error {
   readonly code: string;
   readonly statusCode: number;
 
@@ -192,7 +192,7 @@ export class HandoffService {
   }
 }
 
-export function assertPermissionsSubset(child: TaskPermissions, parent: TaskPermissions | undefined): void {
+function assertPermissionsSubset(child: TaskPermissions, parent: TaskPermissions | undefined): void {
   if (!parent) {
     if (child.readRoots.length || child.writeRoots.length || child.networkHosts.length || child.tools.length) {
       throw new HandoffError("HANDOFF_PERMISSION_ESCALATION", "父任务没有声明权限，交接包不能自行扩大权限");

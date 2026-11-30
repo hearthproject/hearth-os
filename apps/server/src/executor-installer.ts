@@ -53,7 +53,7 @@ function normalizeRegistryUrl(value: string): string {
   return value.endsWith("/") ? value.slice(0, -1) : value;
 }
 
-export type ExecutorInstallPhase = "install" | "verify" | "bind" | "probe";
+type ExecutorInstallPhase = "install" | "verify" | "bind" | "probe";
 
 export interface ExecutorInstallProgress {
   phase: ExecutorInstallPhase;

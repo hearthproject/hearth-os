@@ -4,7 +4,7 @@
  * persisted in the event log or the conversation snapshot.
  */
 
-export interface SystemContextSection {
+interface SystemContextSection {
   id: string;
   label: string;
   chars: number;
@@ -36,7 +36,7 @@ export function readSystemContext(taskId: string): SystemContextRecord | null {
   return records.get(taskId) ?? null;
 }
 
-export function clearSystemContext(): void {
+function clearSystemContext(): void {
   records.clear();
 }
 

@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { runCommand, type CommandRunner } from "./github.ts";
 
-export interface TaskRuntimeSpec {
+interface TaskRuntimeSpec {
   python?: {
     version: string;
     workingDirectory: string;

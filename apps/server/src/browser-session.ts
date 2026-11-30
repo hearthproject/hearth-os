@@ -9,7 +9,7 @@ import type { BrowserSnapshot } from "./browser-snapshot.ts";
 import type { SecretBox } from "./secrets.ts";
 
 export type BrowserBackendMode = "managed" | "extension";
-export type BrowserControlState = "agent" | "awaiting_user" | "user" | "closed" | "unavailable";
+type BrowserControlState = "agent" | "awaiting_user" | "user" | "closed" | "unavailable";
 export type BrowserTakeoverKind = "login" | "captcha" | "payment_confirmation" | "complex_interaction" | "other";
 
 export interface BrowserTab {
@@ -20,7 +20,7 @@ export interface BrowserTab {
   createdAt: string;
 }
 
-export interface BrowserAssertion {
+interface BrowserAssertion {
   kind: string;
   expected: string;
   passed: boolean;
@@ -52,7 +52,7 @@ export interface BrowserSessionState {
   extension: ExtensionBrowserConnection | null;
 }
 
-export interface PersistedBrowserTab {
+interface PersistedBrowserTab {
   id: string;
   url: string;
   title: string;

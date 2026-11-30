@@ -31,7 +31,7 @@ export interface PricingSnapshot {
   source: string;
 }
 
-export interface CostComponent {
+interface CostComponent {
   component: "input" | "cached_input" | "cache_write" | "output" | "reasoning";
   tokens: number;
   usd: number;
@@ -55,9 +55,9 @@ export interface UsageLike {
   reasoningOutputTokens?: number;
 }
 
-export const EMPTY_PRICING_ROWS: PriceRow[] = [];
+const EMPTY_PRICING_ROWS: PriceRow[] = [];
 
-export function loadPricingFile(path: string): PriceRow[] {
+function loadPricingFile(path: string): PriceRow[] {
   if (!existsSync(path)) return [];
   const raw = JSON.parse(readFileSync(path, "utf8")) as unknown;
   const rows = Array.isArray(raw) ? raw : (raw as { rows?: unknown }).rows;
@@ -65,7 +65,7 @@ export function loadPricingFile(path: string): PriceRow[] {
   return rows.map((row) => validatePriceRow(row));
 }
 
-export function validatePriceRow(value: unknown): PriceRow {
+function validatePriceRow(value: unknown): PriceRow {
   if (!value || typeof value !== "object") throw new Error("价格行必须是对象");
   const record = value as Record<string, unknown>;
   const modelPattern = typeof record.modelPattern === "string" ? record.modelPattern : typeof record.model === "string" ? record.model : "";

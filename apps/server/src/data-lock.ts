@@ -33,7 +33,7 @@ function isProcessAlive(pid: number): boolean {
   }
 }
 
-export function processStartedAt(pid: number): string | null {
+function processStartedAt(pid: number): string | null {
   if (pid === process.pid) {
     return new Date(Date.now() - process.uptime() * 1000).toISOString();
   }

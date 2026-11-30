@@ -158,6 +158,6 @@ export function variantMetrics(manifests: RuntimeManifest[]): Record<string, unk
   };
 }
 
-export function variantCanonical(spec: HarnessVariantSpec): string {
+function variantCanonical(spec: HarnessVariantSpec): string {
   return canonicalJson(spec);
 }

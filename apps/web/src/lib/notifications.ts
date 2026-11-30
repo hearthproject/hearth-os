@@ -1,6 +1,6 @@
 import type { EventEnvelope } from "./types.ts";
 
-export type NotificationTone = "approval" | "effect";
+type NotificationTone = "approval" | "effect";
 
 export interface AppNotification {
   key: string;

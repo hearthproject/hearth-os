@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 
-export type MergeStatus =
+type MergeStatus =
   | "merged"
   | "conflict"
   | "acceptance_failed"
@@ -12,7 +12,7 @@ export type MergeStatus =
   | "nothing_to_merge"
   | "failed";
 
-export interface AcceptanceResult {
+interface AcceptanceResult {
   command: string;
   ok: boolean;
   exitCode: number | null;
@@ -176,7 +176,7 @@ function baseReceipt(options: MergeWorktreeOptions, values: Partial<MergeReceipt
   };
 }
 
-export function writeMergeReceipt(receipt: MergeReceipt, receiptDir: string): string {
+function writeMergeReceipt(receipt: MergeReceipt, receiptDir: string): string {
   mkdirSync(receiptDir, { recursive: true });
   const path = join(receiptDir, `${receipt.id}.json`);
   writeFileSync(path, `${JSON.stringify(receipt, null, 2)}\n`, "utf8");

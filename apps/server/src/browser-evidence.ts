@@ -27,7 +27,7 @@ export interface BrowserEvidenceInput {
   action: () => Promise<unknown>;
 }
 
-export class BrowserEvidenceError extends Error {
+class BrowserEvidenceError extends Error {
   readonly code: string;
 
   constructor(code: string, message: string) {

@@ -32,14 +32,14 @@ export interface AgentToolDefinition {
   parameters: Record<string, unknown>;
 }
 
-export interface AgentToolCall {
+interface AgentToolCall {
   id: string;
   name: string;
   arguments: unknown;
   rawArguments: string;
 }
 
-export type AgentContentPart =
+type AgentContentPart =
   | { type: "text"; text: string }
   | { type: "image"; mediaType: string; path?: string; data?: string; alt?: string }
   | { type: "file"; mediaType: string; path: string; name?: string };

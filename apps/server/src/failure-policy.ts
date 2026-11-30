@@ -47,7 +47,7 @@ export function classifyFailureClass(input: FailureClassificationInput): Failure
   return "internal";
 }
 
-export function failureClassForCode(code: string | null | undefined): FailureClass | null {
+function failureClassForCode(code: string | null | undefined): FailureClass | null {
   switch (code) {
     case "MODEL_RATE_LIMIT":
       return "rate_limit";

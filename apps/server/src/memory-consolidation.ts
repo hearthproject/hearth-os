@@ -78,7 +78,7 @@ export function planMemoryConsolidation(
   return { groups: selected, sources: selectedSources, skipped };
 }
 
-export function validateConsolidationGroup(group: MemoryConsolidationGroup): string[] {
+function validateConsolidationGroup(group: MemoryConsolidationGroup): string[] {
   const errors: string[] = [];
   if (group.conflicts.length > 0) errors.push("同主题内容存在冲突，必须人工确认");
   if (!group.proposedContent.trim()) errors.push("巩固内容为空");

@@ -1226,7 +1226,7 @@ function readGoalIntent(outDir: string, runId: string): GoalRoundIntent | null {
   }
 }
 
-export function buildGoalRoundPrompt(
+function buildGoalRoundPrompt(
   goalInput: GoalContract,
   rounds: GoalRoundRecord[],
   nextIndex: number,

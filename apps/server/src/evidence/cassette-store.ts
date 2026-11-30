@@ -23,7 +23,7 @@ function blobPath(root: string, ref: string): string {
   return join(root, hex.slice(0, 2), hex);
 }
 
-export function writeContentBlob(root: string, value: unknown): { ref: string; sha256: string; bytes: number } {
+function writeContentBlob(root: string, value: unknown): { ref: string; sha256: string; bytes: number } {
   const serialized = typeof value === "string" ? value : canonicalJson(value);
   const sha256 = sha256Hex(serialized);
   const path = blobPath(root, `sha256:${sha256}`);
@@ -207,15 +207,15 @@ export function loadCassette(store: EvidenceStore, cassetteId: string): LoadedCa
   };
 }
 
-export function listCassettes(store: EvidenceStore, runId?: string): CassetteMetadata[] {
+function listCassettes(store: EvidenceStore, runId?: string): CassetteMetadata[] {
   return store.listCassettes(runId);
 }
 
-export function replayedTurn(result: ReplayedModelTurn): AgentModelTurn {
+function replayedTurn(result: ReplayedModelTurn): AgentModelTurn {
   return result.turn;
 }
 
-export function replayedResult(result: ReplayedToolResult): AgentToolResult {
+function replayedResult(result: ReplayedToolResult): AgentToolResult {
   return result.result;
 }
 

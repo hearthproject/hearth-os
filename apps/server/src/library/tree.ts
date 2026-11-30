@@ -665,5 +665,5 @@ function mimeFor(name: string): string | null {
   } as Record<string, string>)[extname(name).toLowerCase()] ?? "application/octet-stream";
 }
 
-export { nodeId, refFor };
+;
 

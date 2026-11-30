@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 
-export const TENANT_SCOPES = [
+const TENANT_SCOPES = [
   "observability:read",
   "workers:write",
   "runs:write",

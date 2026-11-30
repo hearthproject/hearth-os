@@ -3,30 +3,30 @@ import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { basename, delimiter, isAbsolute, join, relative, resolve } from "node:path";
 import { classifyResolvedAction } from "./action-policy.ts";
 
-export const ACTION_RESOLVER_VERSION = "hearth-action-v1";
+const ACTION_RESOLVER_VERSION = "hearth-action-v1";
 
-export const PERMISSION_MODES = ["read-only", "guarded", "workspace", "full"] as const;
+const PERMISSION_MODES = ["read-only", "guarded", "workspace", "full"] as const;
 export type PermissionMode = (typeof PERMISSION_MODES)[number];
 
-export const APPROVAL_CONTEXTS = ["interactive", "scheduled", "webhook", "remote", "delegated"] as const;
-export type ApprovalContext = (typeof APPROVAL_CONTEXTS)[number];
+const APPROVAL_CONTEXTS = ["interactive", "scheduled", "webhook", "remote", "delegated"] as const;
+type ApprovalContext = (typeof APPROVAL_CONTEXTS)[number];
 
-export const ACTION_KINDS = ["shell", "file_write", "file_delete", "network", "email", "calendar", "desktop", "browser", "host_file", "mcp"] as const;
-export type ActionKind = (typeof ACTION_KINDS)[number];
+const ACTION_KINDS = ["shell", "file_write", "file_delete", "network", "email", "calendar", "desktop", "browser", "host_file", "mcp"] as const;
+type ActionKind = (typeof ACTION_KINDS)[number];
 
-export const ACTION_RISKS = ["low", "medium", "high", "critical"] as const;
-export type ActionRisk = (typeof ACTION_RISKS)[number];
+const ACTION_RISKS = ["low", "medium", "high", "critical"] as const;
+type ActionRisk = (typeof ACTION_RISKS)[number];
 
-export const SIDE_EFFECT_CLASSES = [
+const SIDE_EFFECT_CLASSES = [
   "none",
   "local_reversible",
   "local_irreversible",
   "external_reversible",
   "external_irreversible"
 ] as const;
-export type SideEffectClass = (typeof SIDE_EFFECT_CLASSES)[number];
+type SideEffectClass = (typeof SIDE_EFFECT_CLASSES)[number];
 
-export interface ActionCommand {
+interface ActionCommand {
   executable: string;
   argv?: string[] | undefined;
   cwd?: string | undefined;
@@ -40,13 +40,13 @@ export interface ActionFileTarget {
   expectedSha256?: string | undefined;
 }
 
-export interface ActionNetworkTarget {
+interface ActionNetworkTarget {
   host: string;
   port?: number | undefined;
   method?: string | undefined;
 }
 
-export interface ActionDesktopTarget {
+interface ActionDesktopTarget {
   deviceId: string;
   sessionId: string;
   frameId: string;
@@ -57,11 +57,11 @@ export interface ActionDesktopTarget {
   payload: Record<string, unknown>;
 }
 
-export interface ResolvedDesktopTarget extends ActionDesktopTarget {
+interface ResolvedDesktopTarget extends ActionDesktopTarget {
   payloadDigest: string;
 }
 
-export interface ActionMcpTarget {
+interface ActionMcpTarget {
   serverId: string;
   toolName: string;
   argumentsDigest: string;
@@ -72,12 +72,12 @@ export interface ActionMcpTarget {
  * the user's Desktop). It is always gated by an approval because the path is not
  * covered by the task's read roots.
  */
-export interface ActionHostFileTarget {
+interface ActionHostFileTarget {
   path: string;
   mode: "read";
 }
 
-export interface ActionBrowserTarget {
+interface ActionBrowserTarget {
   url: string;
   tabId?: string | undefined;
   elementRef?: string | undefined;
@@ -89,7 +89,7 @@ export interface ActionBrowserTarget {
   screenshotDigest?: string | undefined;
 }
 
-export interface ResolvedBrowserTarget extends ActionBrowserTarget {
+interface ResolvedBrowserTarget extends ActionBrowserTarget {
   host: string;
   scheme: "http" | "https";
 }
@@ -109,7 +109,7 @@ export interface ActionProposal {
   sideEffectClass?: SideEffectClass | undefined;
 }
 
-export interface ResolvedCommand {
+interface ResolvedCommand {
   executableRealPath: string;
   executableSha256: string;
   argv: string[];
@@ -118,14 +118,14 @@ export interface ResolvedCommand {
   env: Record<string, string>;
 }
 
-export interface ResolvedFile {
+interface ResolvedFile {
   pathRealPath: string;
   exists: boolean;
   sha256: string | null;
   mode: ActionFileTarget["mode"];
 }
 
-export interface ResolvedHostFile {
+interface ResolvedHostFile {
   pathRealPath: string;
   exists: boolean;
   sha256: string | null;
@@ -329,7 +329,7 @@ export function actionDigest(value: unknown): string {
   return createHash("sha256").update(stableStringify(value)).digest("hex");
 }
 
-export function isInsideRoot(root: string, target: string): boolean {
+function isInsideRoot(root: string, target: string): boolean {
   const base = resolve(root);
   const candidate = resolve(target);
   const rel = relative(normalizeCase(base), normalizeCase(candidate));

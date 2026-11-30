@@ -1946,7 +1946,7 @@ function taskImageParts(task: TaskRecord): AgentContentPart[] {
     });
 }
 
-export function planModeSystemPrompt(task: TaskRecord, availableTools?: string[]): string {
+function planModeSystemPrompt(task: TaskRecord, availableTools?: string[]): string {
   const toolLine = availableTools?.length ? `可用工具：${availableTools.join("、")}。` : "";
   return [
     "你是 Hearth 的计划模式 Agent。当前阶段只做调查和规划，绝对不修改文件、不运行写入命令、不安装依赖、不提交代码。",
@@ -1967,7 +1967,7 @@ export function planModeSystemPrompt(task: TaskRecord, availableTools?: string[]
   ].filter(Boolean).join("\n");
 }
 
-export function nativeSystemPromptSections(
+function nativeSystemPromptSections(
   task: TaskRecord,
   expectedOutputs: string[],
   availableTools?: string[],

@@ -18,7 +18,7 @@ import type { HearthService } from "./service.ts";
 import type { SandboxService } from "./sandbox.ts";
 import { TaskGraphError, TaskGraphService } from "./task-graph.ts";
 
-export const SAFE_DELEGATION_TOOLS = [
+const SAFE_DELEGATION_TOOLS = [
   "read_file",
   "list_files",
   "search_text",

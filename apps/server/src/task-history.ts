@@ -6,7 +6,7 @@ import { WORKSPACE_DIR } from "./config.ts";
 
 const MAX_TURNS = 100;
 
-export interface TaskTurnFileView {
+interface TaskTurnFileView {
   path: string;
   created: boolean;
   insertions: number | null;
@@ -18,7 +18,7 @@ export interface TaskTurnFileView {
   snapshotAvailable: boolean;
 }
 
-export interface TaskTurnView {
+interface TaskTurnView {
   runId: string;
   attempt: number;
   turn: number;
@@ -28,7 +28,7 @@ export interface TaskTurnView {
   verification?: TaskTurnVerification;
 }
 
-export interface TaskTurnVerification {
+interface TaskTurnVerification {
   toolCalls: number;
   failedTests: string[];
   diagnostics: Array<{ file: string; line?: number; code?: string; message: string }>;
@@ -112,11 +112,11 @@ export function readTaskTurns(
   };
 }
 
-export function taskRootFor(taskId: string, workspaceRoot = WORKSPACE_DIR): string {
+function taskRootFor(taskId: string, workspaceRoot = WORKSPACE_DIR): string {
   return join(workspaceRoot, "tasks", taskId);
 }
 
-export function outDirForRun(taskRoot: string, run: RunRecord): string {
+function outDirForRun(taskRoot: string, run: RunRecord): string {
   return run.workspace === taskRoot ? join(taskRoot, "out", run.id) : join(run.workspace, "out");
 }
 
@@ -134,7 +134,7 @@ export function workspaceRootForRun(taskRoot: string, run: RunRecord): string {
   return resolve(taskRoot);
 }
 
-export function readManifestForTurn(outDir: string, turn: number): FileHistoryManifest | null {
+function readManifestForTurn(outDir: string, turn: number): FileHistoryManifest | null {
   const path = join(outDir, ".hearth", "file-history", `turn-${turn}`, "manifest.json");
   if (!existsSync(path)) return null;
   try {
@@ -153,7 +153,7 @@ export function readManifestForTurn(outDir: string, turn: number): FileHistoryMa
   }
 }
 
-export function insideRoot(root: string, candidate: string): boolean {
+function insideRoot(root: string, candidate: string): boolean {
   const rel = relative(root, candidate);
   return rel !== "" && !rel.startsWith("..") && !isAbsolute(rel);
 }

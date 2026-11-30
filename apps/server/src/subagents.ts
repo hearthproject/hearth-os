@@ -53,7 +53,7 @@ export interface SubagentFinishedInfo {
   commit?: string | undefined;
 }
 
-export type SubagentRunner = (options: NativeRunOptions) => Promise<NativeRunResult>;
+type SubagentRunner = (options: NativeRunOptions) => Promise<NativeRunResult>;
 
 export interface SubagentToolOptions {
   task: TaskRecord;

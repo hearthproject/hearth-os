@@ -46,7 +46,7 @@ const ACTIVE_STATUSES: TaskStatus[] = ["queued", "running", "waiting_input", "wa
 const ATTENTION_STATUSES: TaskStatus[] = ["failed", "recoverable", "waiting_input", "waiting_approval", "paused"];
 const FINISHED_STATUSES: TaskStatus[] = ["completed", "cancelled"];
 
-export interface ToolDetail {
+interface ToolDetail {
   key: string;
   title: string;
   command?: string;

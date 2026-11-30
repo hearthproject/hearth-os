@@ -232,7 +232,7 @@ export function bundlePreparedAttachments(
   };
 }
 
-export function findAttachmentPath(id: string, attachmentRoot: string): string | null {
+function findAttachmentPath(id: string, attachmentRoot: string): string | null {
   const safe = id.replace(/[^0-9a-fA-F-]/g, "");
   if (safe !== id) return null;
   try {
@@ -245,7 +245,7 @@ export function findAttachmentPath(id: string, attachmentRoot: string): string |
   }
 }
 
-export function formatBytes(bytes: number): string {
+function formatBytes(bytes: number): string {
   if (bytes >= 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)}MB`;
   if (bytes >= 1024) return `${Math.round(bytes / 1024)}KB`;
   return `${bytes}B`;

@@ -774,11 +774,11 @@ export class ScheduleService {
   }
 }
 
-export function validateCron(cron: string, timezone: string): string {
+function validateCron(cron: string, timezone: string): string {
   return cleanCron(cron, timezone);
 }
 
-export function timezoneIsValid(timezone: string): boolean {
+function timezoneIsValid(timezone: string): boolean {
   try {
     new Intl.DateTimeFormat("en-US", { timeZone: timezone }).format(new Date());
     return true;

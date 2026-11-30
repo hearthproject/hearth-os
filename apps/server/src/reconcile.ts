@@ -284,7 +284,7 @@ export class ReconcileService {
   }
 }
 
-export function targetKeyForEffect(effect: Pick<EffectRecord, "kind" | "target">): string {
+function targetKeyForEffect(effect: Pick<EffectRecord, "kind" | "target">): string {
   return `${effect.kind}:${stableStringify(effect.target)}`;
 }
 
@@ -302,6 +302,6 @@ function isOpen(status: ReconcileItem["status"]): boolean {
   return status === "open" || status === "checking" || status === "needs_human" || status === "conflicting";
 }
 
-export function recommendedResolveActions(item: ReconcileItem): ReconcileAction[] {
+function recommendedResolveActions(item: ReconcileItem): ReconcileAction[] {
   return [...item.suggestedActions];
 }

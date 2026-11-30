@@ -21,7 +21,7 @@ export interface BrowserPointerOptions {
 
 const BROWSER_ELEMENT_REF = /^\d+:e\d+$/;
 
-export function isBrowserElementRef(value: string): boolean {
+function isBrowserElementRef(value: string): boolean {
   return BROWSER_ELEMENT_REF.test(value);
 }
 
@@ -201,7 +201,7 @@ export class ManagedBrowserPage implements BrowserPage {
   }
 }
 
-export async function frameForRef(page: Page, value: string): Promise<{ frame: Frame; locator: Locator } | null> {
+async function frameForRef(page: Page, value: string): Promise<{ frame: Frame; locator: Locator } | null> {
   const ref = requireBrowserElementRef(value);
   for (const frame of page.frames()) {
     const locator = frame.locator(`[data-hearth-ref="${cssEscape(ref)}"]`);

@@ -200,7 +200,7 @@ export function resolveNativeHelperPath(explicitHelperPath?: string): string {
     );
 }
 
-export function windowsNativeProviderAvailable(): boolean {
+function windowsNativeProviderAvailable(): boolean {
   return process.platform === "win32";
 }
 
