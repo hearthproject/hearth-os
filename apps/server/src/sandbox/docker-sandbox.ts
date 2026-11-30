@@ -29,6 +29,38 @@ export interface DockerSandboxOptions {
 }
 
 const DEFAULT_IMAGE = "node:22-bookworm-slim";
+const CONTAINER_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";
+const HOST_ONLY_ENV = new Set([
+  "PATH",
+  "Path",
+  "PATHEXT",
+  "SystemRoot",
+  "WINDIR",
+  "COMSPEC",
+  "SYSTEMDRIVE",
+  "SystemDrive",
+  "TEMP",
+  "TMP",
+  "HOME",
+  "USERPROFILE",
+  "APPDATA",
+  "LOCALAPPDATA",
+  "PROGRAMDATA",
+  "PROGRAMFILES",
+  "PROGRAMFILES(X86)",
+  "ProgramW6432",
+  "CommonProgramFiles",
+  "PSModulePath",
+  "HOMEDRIVE",
+  "HOMEPATH",
+  "USERNAME",
+  "USERDOMAIN",
+  "LOGONSERVER",
+  "NUMBER_OF_PROCESSORS",
+  "PROCESSOR_ARCHITECTURE",
+  "PROCESSOR_IDENTIFIER",
+  "OS"
+]);
 
 function defaultRunner(dockerPath: string): DockerCommandRunner {
   return (argv) =>
@@ -163,8 +195,9 @@ export class DockerSandboxProvider implements SandboxProvider {
       "HEARTH_SANDBOX=docker"
     ];
     if (this.readOnlyRootfs) args.push("--read-only");
+    args.push("-e", `PATH=${CONTAINER_PATH}`);
     for (const [key, value] of Object.entries(policy.env)) {
-      if (key === "TMP" || key === "TEMP" || key === "HOME") continue;
+      if (HOST_ONLY_ENV.has(key)) continue;
       args.push("-e", `${key}=${value}`);
     }
     args.push(this.image, ...request.argv);

@@ -75,6 +75,20 @@ describe("DockerSandboxProvider", () => {
     expect(confined.env.PATH ?? confined.env.Path).toBeTruthy();
   });
 
+  it("does not leak host paths into the container environment", async () => {
+    const root = workspace();
+    const provider = new DockerSandboxProvider({ runner: runner().run, probe: false });
+    const base = policy(root);
+    const confined = await provider.confine({
+      argv: ["sh", "-c", "echo $PATH"],
+      cwd: root,
+      policy: { ...base, env: { ...base.env, PATH: "C:\\Windows\\System32", SystemRoot: "C:\\Windows", LANG: "C.UTF-8" } }
+    });
+    expect(confined.argv).toContain("PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin");
+    expect(confined.argv).toContain("LANG=C.UTF-8");
+    expect(confined.argv.join("\n")).not.toContain("C:\\Windows");
+  });
+
   it("fails closed for an allowlist without an egress proxy", async () => {
     const root = workspace();
     const provider = new DockerSandboxProvider({ runner: runner().run, probe: false });
