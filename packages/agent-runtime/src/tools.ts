@@ -24,6 +24,7 @@ import { todoReadTool, todoWriteTool } from "./harness/todo.ts";
 import { submitPlanTool } from "./harness/plan.ts";
 import { diagnosticsTool, runTestsTool } from "./harness/verification.ts";
 import { finishActiveWork, runningActiveWork, startActiveWork } from "./harness/active-work.ts";
+import { applyToolMetadata } from "./tool-metadata.ts";
 
 const MAX_READ_BYTES = 2 * 1024 * 1024;
 const MAX_LIST_ENTRIES = 500;
@@ -40,7 +41,7 @@ const SKIP_DIRS = new Set([".git", "node_modules", "dist", "build", "coverage", 
 //模型能使用的工具和实现
 export function createBuiltinTools(): AgentTool[] {
   const tools = [readFileTool, readDesktopFileTool, readToolOutputTool, readDocumentTool, renderPdfPageTool, listFilesTool, searchTextTool, globTool, grepTool, writeFileTool, writeSpreadsheetTool, writeDocumentTool, editFileTool, applyPatchTool, shellTool, shellInputTool, shellResizeTool, shellOutputTool, shellWaitTool, shellKillTool, todoWriteTool, todoReadTool, runTestsTool, diagnosticsTool, submitPlanTool, rewindTool, rewindTurnTool, captureScreenTool, fetchUrlTool, askUserTool, finishTaskTool, ...createMemoryTools(), ...createGoalTools()];
-  return [...tools, createWorkflowTool(tools)];
+  return applyToolMetadata([...tools, createWorkflowTool(tools)]);
 }
 
 const WORKFLOW_TOOLS = new Set(["read_file", "read_tool_output", "read_document", "list_files", "search_text", "glob", "grep"]);

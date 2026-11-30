@@ -11,6 +11,8 @@ import { goalContinuationPrompt, readGoalByRoot } from "./harness/goal.ts";
 import { storeOversizedToolResult } from "./harness/tool-output-store.ts";
 import { ToolCatalog, TOOL_CALL_NAME, TOOL_SEARCH_NAME, toolCallDefinition, toolSearchDefinition } from "./harness/tool-catalog.ts";
 import { formatToolArgumentIssues, validateToolArguments } from "./harness/tool-schema.ts";
+import { coerceToolArguments } from "./tool-arguments.ts";
+import { effectFromMetadata } from "./tool-metadata.ts";
 import { HookRunner, type HookEvent, type HookRunResult } from "./harness/hooks.ts";
 import { planModeAllowsCommand, planModeAllowsTool } from "./harness/plan.ts";
 import { buildPlan, renderPlanContext, setPlan } from "./harness/plan-state.ts";
@@ -647,6 +649,12 @@ export async function runAgent(options: AgentRuntimeOptions): Promise<AgentRunRe
   }
 
   function rejectInvalidArguments(tool: AgentTool, call: AgentToolCall): string | null {
+    const coerced = coerceToolArguments(tool.definition.parameters, call.arguments);
+    if (coerced.changed) call.arguments = coerced.value;
+    if (coerced.issues.length > 0) {
+      emit({ type: "tool.rejected", turn: turns, callId: call.id, name: call.name, issues: coerced.issues.map((message) => ({ path: "$", message })) });
+      return `工具 ${call.name} 的参数类型不匹配：${coerced.issues.join("；")}。请修正后重试。`;
+    }
     const issues = validateToolArguments(tool.definition.parameters, call.arguments);
     if (issues.length === 0) return null;
     emit({ type: "tool.rejected", turn: turns, callId: call.id, name: call.name, issues });
@@ -678,7 +686,7 @@ export async function runAgent(options: AgentRuntimeOptions): Promise<AgentRunRe
     }
     if (READ_ONLY_TOOL_NAMES.has(call.name)) return "read";
     if (LOCAL_WRITE_TOOL_NAMES.has(call.name)) return "local_write";
-    return "unknown";
+    return effectFromMetadata(call.name);
   }
 
   function isConcurrencySafe(tool: AgentTool | undefined, call: AgentToolCall): boolean {

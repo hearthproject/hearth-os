@@ -26,9 +26,30 @@ export interface AgentToolDefinition {
   effect?: AgentToolEffect;
   /** Dynamic effect override for argument-dependent tools such as shell. */
   effectForArgs?: (args: unknown) => AgentToolEffect;
+  /** Whether the operation is safe to replay after a crash. */
+  idempotency?: AgentToolIdempotency;
+  /** Resources the tool touches; used by the sandbox and approval policy. */
+  resources?: AgentToolResource[];
+  /** Approval requirement for the tool. */
+  approval?: "never" | "on-write" | "always";
+  /** Whether every invocation is written to the operation ledger. */
+  audited?: boolean;
 }
 
 export type AgentToolEffect = "read" | "local_write" | "external_write" | "destructive" | "unknown";
+
+export type AgentToolIdempotency = "idempotent" | "at-most-once" | "non-idempotent";
+
+export type AgentToolResource =
+  | "filesystem"
+  | "network"
+  | "process"
+  | "browser"
+  | "screen"
+  | "desktop"
+  | "memory"
+  | "task"
+  | "user";
 
 export interface AgentToolCall {
   id: string;

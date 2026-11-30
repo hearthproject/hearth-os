@@ -1,4 +1,5 @@
 import type { ModelProtocol, ReasoningCapability, RunUsage } from "@hearth/core";
+import { applyAnthropicCacheBreakpoints, applyOpenAiPromptCache, promptPrefixHash } from "@hearth/agent-runtime";
 import type { ModelSettings } from "./model-settings.ts";
 import { reasoningCapabilityFor } from "./reasoning-capability.ts";
 
@@ -288,14 +289,14 @@ async function completeOpenAiResponses(
   const response = await fetch(openAiResponsesUrl(settings.baseUrl), {
     method: "POST",
     headers: bearerHeaders(settings),
-    body: JSON.stringify({
+    body: JSON.stringify(applyOpenAiPromptCache({
       ...responsesBody(messages),
       model: settings.model,
       stream: false,
       temperature: options.temperature ?? 0.2,
       max_output_tokens: options.maxTokens ?? 1_200,
       ...responsesReasoningFields(options.reasoningEffort)
-    }),
+    }, promptPrefixHash(messages.map((message) => ({ role: message.role, content: message.content }))), settings.baseUrl)),
     signal: withTimeout(options.signal, options.timeoutMs ?? 60_000)
   });
   const payload = await readJson(response);
@@ -312,12 +313,12 @@ async function streamOpenAiResponses(
   const response = await fetch(openAiResponsesUrl(settings.baseUrl), {
     method: "POST",
     headers: bearerHeaders(settings),
-    body: JSON.stringify({
+    body: JSON.stringify(applyOpenAiPromptCache({
       ...responsesBody(messages),
       model: settings.model,
       stream: true,
       ...responsesReasoningFields(options.reasoningEffort)
-    }),
+    }, promptPrefixHash(messages.map((message) => ({ role: message.role, content: message.content }))), settings.baseUrl)),
     signal: withTimeout(options.signal, options.timeoutMs ?? 180_000)
   });
   if (!response.ok) throw apiError(response.status, await readJson(response), response.headers.get("retry-after"));
@@ -357,7 +358,7 @@ async function completeAnthropic(
       model: settings.model,
       max_tokens: options.maxTokens ?? 1_200,
       temperature: options.temperature ?? 0.2,
-      ...anthropicPayload(messages),
+      ...applyAnthropicCacheBreakpoints(anthropicPayload(messages)),
       stream: false
     }),
     signal: withTimeout(options.signal, options.timeoutMs ?? 60_000)
@@ -376,7 +377,7 @@ async function streamAnthropic(
   const response = await fetch(anthropicUrl(settings.baseUrl), {
     method: "POST",
     headers: anthropicHeaders(settings),
-    body: JSON.stringify({ model: settings.model, max_tokens: options.maxTokens ?? 4_096, ...anthropicPayload(messages), stream: true }),
+    body: JSON.stringify({ model: settings.model, max_tokens: options.maxTokens ?? 4_096, ...applyAnthropicCacheBreakpoints(anthropicPayload(messages)), stream: true }),
     signal: withTimeout(options.signal, options.timeoutMs ?? 180_000)
   });
   if (!response.ok) throw apiError(response.status, await readJson(response), response.headers.get("retry-after"));
