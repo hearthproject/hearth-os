@@ -369,7 +369,7 @@ hearth-os/
 | `MAX_FILES_PER_TASK` | 500 | 单个任务保留的浏览器证据文件上限 | `apps/server/src/browser-evidence.ts` |
 | `WECHAT_MAX_FILE_BYTES` | 26214400 (25 MiB) | 微信单文件发送上限 | `apps/server/src/im-media.ts` |
 | `DEFAULT_MAX_FILE_BYTES` | 8388608 (8 MiB) | 资料库单文件索引上限 | `apps/server/src/library/indexer.ts` |
-| `COMPACT_BUFFER_TOKENS` | 16000 tokens | 上下文压缩预留缓冲 token | `packages/agent-runtime/src/runtime.ts` |
+| `COMPACT_BUFFER_TOKENS` | 16000 tokens | 上下文压缩预留缓冲 token | `packages/agent-runtime/src/runtime/helpers.ts` |
 <!-- END:CONSTANTS -->
 
 ## 文档

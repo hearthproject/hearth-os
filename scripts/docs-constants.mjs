@@ -50,7 +50,7 @@ const entries = [
   },
   {
     name: "COMPACT_BUFFER_TOKENS",
-    file: "packages/agent-runtime/src/runtime.ts",
+    file: "packages/agent-runtime/src/runtime/helpers.ts",
     meaning: "上下文压缩预留缓冲 token",
     unit: "tokens"
   }
