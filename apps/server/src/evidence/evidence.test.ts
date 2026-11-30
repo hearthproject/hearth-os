@@ -19,7 +19,7 @@ import { PricingRegistry } from "./pricing.ts";
 import { CostLedger, DegradationController, budgetsForTask } from "./cost.ts";
 import { buildPolicyFromTask, defaultPolicy, evaluatePolicy, policyHash, preflightPolicy, validatePolicySpec, type PolicySpec } from "./policy.ts";
 import { runVerificationSpec, validateVerificationSpec, productionGate, evalAdapter, defaultCommandRunner } from "./verification.ts";
-import { effectiveConfig, validateVariant, BASELINE_VARIANT, type VariantBaseline } from "./variant.ts";
+import { effectiveConfig, validateVariant, BASELINE_VARIANT, variantById, type VariantBaseline } from "./variant.ts";
 import { CassetteSession, loadCassette } from "./cassette-store.ts";
 import { buildDivergenceReport } from "./replay.ts";
 
@@ -386,6 +386,24 @@ describe("pricing and cost", () => {
     expect(unpriced.unpricedReason).toContain("pricing_missing");
   });
 
+  it("ships a vendor price list so a fresh install is not unpriced", () => {
+    const registry = new PricingRegistry({
+      fallbackPath: join(process.cwd(), "config", "pricing.json")
+    });
+    const snapshot = registry.active();
+    expect(snapshot.rows.length).toBeGreaterThan(0);
+    expect(snapshot.source).toContain("pricing.json");
+    const estimate = registry.estimate({
+      providerId: "deepseek",
+      modelId: "deepseek-v4.1-flash-1017",
+      usage: { inputTokens: 1_000_000, cachedInputTokens: 100_000, outputTokens: 100_000 }
+    });
+    expect(estimate.priced).toBe(true);
+    // 900k miss * $0.30/M + 100k cached * $0.006/M + 100k output * $1.20/M
+    expect(estimate.usd).toBeCloseTo(0.3906, 4);
+    expect(estimate.snapshotId).toBe(snapshot.id);
+  });
+
   it("enforces task and daily budgets with real USD", () => {
     const dir = tempDir();
     const store = new EvidenceStore(join(dir, "evidence.sqlite"));
@@ -433,13 +451,31 @@ describe("harness variants", () => {
     const baseline: VariantBaseline = {
       contextPolicyVersion: "default", compactionThreshold: 0.68, maxParallelTools: 4, toolPolicy: "full",
       directTools: [], approvalMode: "necessary", retryMaxRetries: 2, promptRegistryVersion: "native-v1",
-      maxTurns: 40, maxToolCalls: 200, degradationPolicy: "budget-v1"
+      maxTurns: 40, maxToolCalls: 200, degradationPolicy: "budget-v1", ledgerMode: "on"
     };
     const base = effectiveConfig(baseline, BASELINE_VARIANT);
     const compact = effectiveConfig(baseline, { schemaVersion: 1, id: "compact", label: "紧凑", description: "", overrides: { compactionThreshold: 0.5 } });
     expect(base.digest).not.toBe(compact.digest);
     expect(compact.compactionThreshold).toBe(0.5);
     expect(validateVariant({ schemaVersion: 1, id: "bad", label: "", overrides: { compactionThreshold: 2 } }).ok).toBe(false);
+  });
+
+  it("ships long-horizon and ledger-off variants that change only their declared knobs", () => {
+    const baseline: VariantBaseline = {
+      contextPolicyVersion: "default", compactionThreshold: 0.68, maxParallelTools: 4, toolPolicy: "full",
+      directTools: [], approvalMode: "necessary", retryMaxRetries: 2, promptRegistryVersion: "native-v1",
+      maxTurns: 40, maxToolCalls: 200, degradationPolicy: "budget-v1", ledgerMode: "on"
+    };
+    const long = effectiveConfig(baseline, variantById("long-horizon"));
+    expect(long.retryMaxRetries).toBe(0);
+    expect(long.maxTurns).toBe(80);
+    expect(long.maxToolCalls).toBe(240);
+    expect(long.compactionThreshold).toBe(baseline.compactionThreshold);
+    expect(long.toolPolicy).toBe(baseline.toolPolicy);
+    const off = effectiveConfig(baseline, variantById("ledger-off"));
+    expect(off.ledgerMode).toBe("off");
+    expect(off.retryMaxRetries).toBe(baseline.retryMaxRetries);
+    expect(validateVariant({ schemaVersion: 1, id: "bad-ledger", label: "", overrides: { ledgerMode: "sometimes" } }).ok).toBe(false);
   });
 });
 

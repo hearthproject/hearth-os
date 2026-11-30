@@ -388,6 +388,8 @@ export async function runAttempt(host: SchedulerHost, input: {
       }
       let subagentManager: SubagentTaskManager | undefined;
       const observedTeamMembers = new Set<string>();
+      const effectiveHarness = host.evidence?.effectiveConfigForTask(task);
+      const ledgerForTask = effectiveHarness?.ledgerMode === "off" ? undefined : host.operationLedger;
       if (host.library) extraNativeTools.push(...createLibraryTools(host.library));
       if (host.skills) extraNativeTools.push(...createSkillTools({ skills: host.skills, taskId, runId }));
       if (executorId === "native" && host.mcpServers) {
@@ -454,7 +456,7 @@ export async function runAttempt(host: SchedulerHost, input: {
           evidenceRoot: join(taskRoot, ".hearth", "agents"),
           runId,
           taskId,
-          ...(host.operationLedger ? { operationLedger: host.operationLedger } : {}),
+          ...(ledgerForTask ? { operationLedger: ledgerForTask } : {}),
           onAuthorizeTool: (request: AgentToolAuthorizationRequest) => host.authorizeNativeTool({
             task,
             run,
@@ -523,11 +525,11 @@ export async function runAttempt(host: SchedulerHost, input: {
         run,
         prepared,
         budget,
-        harness: host.evidence?.effectiveConfigForTask(task) ?? undefined,
+        harness: effectiveHarness ?? undefined,
         degradation: host.evidence?.budgetDirective(runId, `task:${taskId}`) ?? undefined,
         signal: controller.signal,
         fullPermission,
-        operationLedger: host.operationLedger,
+        operationLedger: ledgerForTask,
         runtimeJournal: new SqliteRuntimeJournal(host.service.store, taskId, runId),
         team: resolvedAgentMode,
         onTeamMember: (member) => {

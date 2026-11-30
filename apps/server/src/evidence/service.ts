@@ -172,7 +172,8 @@ const VARIANT_BASELINE: VariantBaseline = {
   promptRegistryVersion: "native-v1",
   maxTurns: 40,
   maxToolCalls: 200,
-  degradationPolicy: "budget-v1"
+  degradationPolicy: "budget-v1",
+  ledgerMode: "on"
 };
 
 function variantFromStored(record: Record<string, unknown>): HarnessVariantSpec | null {

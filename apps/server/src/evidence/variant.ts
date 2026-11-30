@@ -23,6 +23,8 @@ export interface HarnessVariantSpec {
     maxTurns?: number;
     maxToolCalls?: number;
     degradationPolicy?: string;
+    /** Operation ledger: `off` keeps the filesystem journal but drops intent/effect reconciliation. */
+    ledgerMode?: "on" | "off";
   };
 }
 
@@ -39,6 +41,7 @@ export interface EffectiveHarnessConfig {
   maxTurns: number;
   maxToolCalls: number;
   degradationPolicy: string;
+  ledgerMode: "on" | "off";
   digest: string;
   /** Raw overlay actually declared by the variant; used to decide which knobs to touch. */
   overrides: HarnessVariantSpec["overrides"];
@@ -56,6 +59,7 @@ export interface VariantBaseline {
   maxTurns: number;
   maxToolCalls: number;
   degradationPolicy: string;
+  ledgerMode: "on" | "off";
 }
 
 export const BASELINE_VARIANT: HarnessVariantSpec = {
@@ -88,6 +92,20 @@ export const BUILTIN_VARIANTS: HarnessVariantSpec[] = [
     label: "并行工具调用",
     description: "允许更多并行工具调用，观察长尾延迟与错误率。",
     overrides: { maxParallelTools: 4 }
+  },
+  {
+    schemaVersion: 1,
+    id: "long-horizon",
+    label: "长程任务",
+    description: "只放宽轮次与工具预算、关闭自动重试，用于 30-60 步任务；不改上下文与工具策略。",
+    overrides: { retryMaxRetries: 0, maxTurns: 80, maxToolCalls: 240 }
+  },
+  {
+    schemaVersion: 1,
+    id: "ledger-off",
+    label: "关闭操作账本",
+    description: "关闭 operation ledger 的 intent/effect 对账，保留 journal；用于 RQ1 机制消融。",
+    overrides: { ledgerMode: "off" }
   }
 ];
 
@@ -120,6 +138,9 @@ export function validateVariant(value: unknown): { ok: true; spec: HarnessVarian
     const number = Number(overrides.maxParallelTools);
     if (!Number.isInteger(number) || number < 1 || number > 32) errors.push("maxParallelTools 必须是 1..32 的整数");
   }
+  if (overrides.ledgerMode !== undefined && overrides.ledgerMode !== "on" && overrides.ledgerMode !== "off") {
+    errors.push("ledgerMode 必须是 on 或 off");
+  }
   return errors.length === 0
     ? { ok: true, spec: record as unknown as HarnessVariantSpec }
     : { ok: false, errors };
@@ -139,7 +160,8 @@ export function effectiveConfig(base: VariantBaseline, variant: HarnessVariantSp
     promptRegistryVersion: overrides.promptRegistryVersion ?? base.promptRegistryVersion,
     maxTurns: overrides.maxTurns ?? base.maxTurns,
     maxToolCalls: overrides.maxToolCalls ?? base.maxToolCalls,
-    degradationPolicy: overrides.degradationPolicy ?? base.degradationPolicy
+    degradationPolicy: overrides.degradationPolicy ?? base.degradationPolicy,
+    ledgerMode: overrides.ledgerMode ?? base.ledgerMode
   };
   return { ...merged, overrides: variant.overrides, digest: digestOf(merged) };
 }
