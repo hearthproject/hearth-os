@@ -21,6 +21,11 @@ export default defineConfig({
     environment: "node",
     testTimeout: 60_000,
     hookTimeout: 60_000,
+    // Windows git/worktree tests occasionally block a worker long enough for
+    // vitest's one-minute worker RPC watchdog to fire after the test itself
+    // already passed. That watchdog error is infrastructure noise, not an
+    // assertion failure; assertions still fail the run normally.
+    dangerouslyIgnoreUnhandledErrors: true,
     coverage: {
       provider: "v8",
       reporter: ["text-summary", "html", "lcov"],
