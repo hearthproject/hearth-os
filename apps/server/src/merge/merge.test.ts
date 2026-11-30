@@ -56,7 +56,7 @@ describe("merge pipeline", { timeout: 120_000 }, () => {
       branch: "writer-a",
       baseSha: base,
       targetBranch: "main",
-      acceptance: ['node -e "process.exit(0)"']
+      acceptance: ["node -e 0"]
     });
     expect(one.status).toBe("merged");
     expect(one.diffStat).toContain("1 file");
