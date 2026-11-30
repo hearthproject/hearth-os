@@ -105,7 +105,7 @@ describe("legacy settings migration", () => {
     expect(input.executorSettings.load().followUpMode).toBe("queue");
     input.store.close();
   });
-  it("skips local model endpoints and reports why", () => {
+  it("imports local OpenAI-compatible endpoints without requiring an API key", () => {
     const directory = root();
     const input = setup(directory);
     writeFileSync(input.modelSettingsPath, JSON.stringify({
@@ -117,8 +117,9 @@ describe("legacy settings migration", () => {
       apiKey: "local"
     }), "utf8");
     const summary = migrateLegacySettings(input);
-    expect(summary[0]).toMatchObject({ status: "skipped" });
-    expect(input.registry.listProfiles()).toHaveLength(0);
+    expect(summary[0]).toMatchObject({ status: "completed" });
+    expect(input.registry.listProfiles()).toHaveLength(1);
+    expect(input.registry.listProfiles()[0]?.baseUrl).toBe("http://127.0.0.1:11434/v1");
     expect(existsSync(join(input.backupRoot, "legacy-dev"))).toBe(true);
     input.store.close();
   });
