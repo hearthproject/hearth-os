@@ -36,6 +36,7 @@ npm ci && npm run dev
 ## 文档与证据
 
 - [能力矩阵](docs/evidence/capability-matrix.md) — 每项能力的代码位置、证据等级与留空。
+- [补强完成审计](docs/evidence/opinion-completion-2026-11-30.md) — G1–G7 的已完成项、证据与仍未执行项。
 - [8 分钟演示](docs/demo/runbook.md) — 离线崩溃/恢复/重放/评测。
 - [技术报告](docs/reports/durable-execution.md)、[Cassette Replay](docs/reports/cassette-replay.md)。
 - [评测仓库](https://github.com/hearthproject/hearth-eval) — case、实验、评分、复核与对比。
