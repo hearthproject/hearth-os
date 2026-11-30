@@ -28,3 +28,19 @@
 ## Exit criteria
 
 核心文件 <1500 行、knip 0、全量测试绿、无 facade 残留时，重构完成。
+
+## Status（2026-11-30）
+
+已完成：
+
+- `packages/eventlog/src/schema.ts` 从 `database.ts` 抽出 `SCHEMA` 与 `CURRENT_SCHEMA_VERSION`（946 行），`database.ts` 降到 6248 行；`database.test.ts` 22 条全绿。
+- `scripts/check-file-size.mjs` 成为 CI 门禁：新文件 >1500 行直接失败；存量文件记录基线，只允许下降，不允许增长；`packages/*` 不得 import `apps/*`。
+- `packages/eval-core` 的 runner 已 <1500 行（1446）。
+
+未完成（债务清单与基线见 `scripts/check-file-size.mjs`）：
+
+- `scheduler.ts` 4861、`app.ts` 4020、`ChatPage.tsx` 3297、`core/types.ts` 3217、`native-executor.ts` 2098、`tools.ts` 2018、`runtime.ts` 1927、`goals.ts` 1509；
+- knip 仍有 unused exports/types，未清零；
+- repository 接口/migration runner 仍留在 `HearthStore` 内。
+
+拆分顺序不变：先 store，再 scheduler 纯函数，再 routes/executor/runtime；每一步只移动代码，保持公共 API 与事件契约不变。

@@ -51,7 +51,10 @@
     "first:run": "node scripts/first-run.mjs",
     "release:build": "node scripts/build-tauri.mjs",
     "release:prepare": "node scripts/release.mjs",
-    "prepare": "husky"
+    "prepare": "husky",
+    "data:export": "tsx scripts/data/export-trajectories.ts",
+    "lint:filesize": "node scripts/check-file-size.mjs",
+    "release:audit": "node scripts/release-audit.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.9",

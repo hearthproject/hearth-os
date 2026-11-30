@@ -51,6 +51,9 @@ jobs:
       - name: Lint
         run: npm run lint 2>&1 | tee lint.log
 
+      - name: File size and package boundary
+        run: npm run lint:filesize 2>&1 | tee filesize.log
+
       - name: Dead-code audit
         run: npm run knip 2>&1 | tee knip.log
 
@@ -215,4 +218,36 @@ jobs:
           name: nightly-logs
           path: "*.log"
           if-no-files-found: ignore
+          retention-days: 7
+
+  # 合成 benchmark 端到端：不调用真实模型，只验证 bench 管线、报告 schema 与 provenance。
+  bench-fixture:
+    name: Synthetic benchmark fixture
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run synthetic fixture
+        run: npm run bench:fixture 2>&1 | tee bench-fixture.log
+
+      - name: Upload fixture report
+        uses: actions/upload-artifact@v4
+        with:
+          name: bench-fixture-report
+          path: bench/reports/
+          if-no-files-found: warn
           retention-days: 7
