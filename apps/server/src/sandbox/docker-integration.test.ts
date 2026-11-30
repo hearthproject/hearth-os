@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
@@ -55,6 +55,7 @@ describeDocker("DockerSandboxProvider real container", () => {
       windowsHide: true
     });
     expect(result.status, result.stderr).toBe(0);
+    expect(existsSync(join(workspace, "probe.txt")), `${confined.argv.join(" ")}\n${JSON.stringify(selection.policy)}\n${result.stdout}\n${result.stderr}`).toBe(true);
     expect(readFileSync(join(workspace, "probe.txt"), "utf8")).toBe("workspace");
     expect(result.stdout).toContain("read-only");
   }, 180_000);
