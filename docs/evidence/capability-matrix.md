@@ -1,6 +1,6 @@
 # Hearth OS 能力证据矩阵
 
-更新：2026-11-29。标签定义：`implemented` 有完整实现与单元/集成测试；`fixture_verified` 用确定性 fixture / fake model 端到端验证；`real_run_pending` 具备执行能力但本次未跑真实数据；`not_implemented` 当前不支持。
+更新：2026-11-30。标签定义：`implemented` 有完整实现与单元/集成测试；`fixture_verified` 用确定性 fixture / fake model 端到端验证；`real_run_pending` 具备执行能力但本次未跑真实数据；`not_implemented` 当前不支持。
 
 ## Wave 0 — 基线与门禁
 
@@ -54,6 +54,7 @@
 | BenchmarkReport | implemented | `scripts/bench/report.ts` | `bench-report.test.ts` | — |
 | synthetic fixture | fixture_verified | `scripts/bench/fixture.ts`、`bench/fixtures/terminal-mini` | `npm run bench:fixture` | 3 题合成数据 |
 | 不执行 runbook | implemented | `docs/benchmark/runbook.md` | docs build | 真实跑分未执行 |
+| 真实跑分安全闸 | implemented | `scripts/bench/real-run.ts`、`run-suite.ts` | `HEARTH_ALLOW_REAL_BENCH=1` 拒绝路径；预算/任务上限；报告 `budget` | 设置变量后的完整 provider 路径未本地跑 |
 
 ## Wave 5 — 多 Agent 写闭环
 
@@ -75,8 +76,8 @@
 | 结构化日志 | implemented | `apps/server/src/observability/logger.ts` | `logger.test.ts`；merge/worker 路由已接入 | 旧 console 调用尚未全部替换 |
 | Trace query API | implemented | `apps/server/src/app.ts` `/api/observability/*` | `observability-routes.test.ts` | 内存 exporter，重启清空 |
 | Observability UI | implemented | `apps/web/src/pages/ObservabilityPage.tsx` | `ObservabilityPage.render.test.tsx` | 无持久化历史与跨进程 trace |
-| Worker registry / lease / dispatch | implemented | `apps/server/src/workers/registry.ts`、HTTP 路由 | `registry.test.ts` 3 场景 | 单进程内存；无远程 worker 客户端 |
-| Tenant token / quota | implemented | `apps/server/src/tenants/quota.ts` | `quota.test.ts`、路由 token scope | 租户配额未接入 scheduler 的真实 run |
+| Worker registry / lease / dispatch | implemented | `apps/server/src/workers/registry.ts`、`client.ts`、HTTP 路由 | `registry.test.ts` 3 场景；`client.test.ts` 4 场景 | registry 为单进程内存；远程客户端已实现，未跑跨机部署 |
+| Tenant token / quota | implemented | `apps/server/src/tenants/quota.ts`、`scheduler.ts` | `quota.test.ts`、路由 token scope；scheduler 真实 run acquire/release/usage | local 默认并发 2；USD 配额需 provider pricing 才能精确记账 |
 | 100 并发 soak | fixture_verified | `scripts/soak-100.ts` | `npm run bench:soak`、`soak.test.ts`、`docs/evaluation/soak-100.md` | fake model/tools，非真实 provider |
 | Ops 文档 | implemented | `docs/ops/observability.md`、`docs/ops/capacity.md` | 与指标名/桶一致 | SLO 为内部目标，未做真实压测 |
 
@@ -89,7 +90,7 @@
 | 统一 token 估算 + provider 锚点 | implemented | `packages/agent-runtime/src/tokens.ts` | `tokens.test.ts` 3 项；预算/压缩复用 | 仍是估算，不是各厂商精确 tokenizer |
 | Prompt cache breakpoint | implemented | `packages/agent-runtime/src/prompt-cache.ts`、`model-client.ts` | `prompt-cache.test.ts`；协议测试 | OpenAI 仅官方域名加 `prompt_cache_key` |
 | 工具检索 / rerank | implemented | `packages/agent-runtime/src/tool-retrieval.ts`、`harness/tool-catalog.ts` | `tool-retrieval.test.ts` 5 项；`tool.selection` 事件 | 默认 lexical+rerank，向量 lane 需调用方注入 |
-| Library HNSW + SQLite 持久化 | implemented | `apps/server/src/library/hnsw.ts`、`service.ts` | `hnsw.test.ts` 5 项；service/routes 测试 | 持久化 ≤3000 chunk；索引空时回退暴力 cosine |
+| Library HNSW + SQLite 持久化 | implemented | `apps/server/src/library/hnsw.ts`、`service.ts` | `hnsw.test.ts` 7 项（含 10k 查询与持久化回载）；service/routes 测试 | 持久化上限可经 `HEARTH_HNSW_PERSIST_MAX_NODES` 调整，默认 10k；索引空时回退暴力 cosine |
 | Memory 混合召回 + RRF + 衰减 | implemented | `apps/server/src/memory-recall.ts`、`memory.ts` | `memory-recall.test.ts` 6 项；`memory.test.ts` 26 项 | dense lane 是本地 n-gram，不是 provider embedding |
 | Memory 冲突 / 衰减 / 来源 UI | implemented | `apps/web/src/pages/MemoryPage.tsx`、`styles/memory.css` | `MemoryPage.render.test.tsx` | 只读面板；冲突解决仍走 API |
 | MEM/TOOL A/B fixture | fixture_verified | `hearth-eval packages/eval-core/src/memory-tool-ab.test.ts`、`docs/reports/wave-7-memory-tool-ab.md` | 可复算 paired delta；seed 20261130 | 合成 fixture，不是模型跑分 |
@@ -98,8 +99,10 @@
 
 | 能力 | 证据等级 | 代码位置 | 测试/证据 | 已知限制 |
 | --- | --- | --- | --- | --- |
-| 文件行数与包边界门禁 | implemented | `scripts/check-file-size.mjs`、CI `lint:filesize` | 新文件 >1500 行失败；存量基线棘轮；包不得 import apps | 存量 8 个文件仍在债务清单 |
+| 文件行数与包边界门禁 | implemented | `scripts/check-file-size.mjs`、CI `lint:filesize` | 新文件 >1500 行失败；存量基线棘轮；包不得 import apps | 存量 7 个文件仍在债务清单 |
 | eventlog schema 拆分 | implemented | `packages/eventlog/src/schema.ts` | `database.ts` 7190→5994；`database.test.ts` 22 条 | task/run repository 方法未物理搬出 |
+| Scheduler 纯函数状态机 | implemented | `apps/server/src/scheduler/state-machine.ts` | `state-machine.test.ts` 7 条迁移矩阵 | run loop/budget/recovery 仍在 `scheduler.ts` |
+| Executor 沙箱与产物规范化拆分 | implemented | `apps/server/src/sandbox/native-sandbox.ts`、`evidence/deliverable-normalization.ts` | `native-executor.test.ts` 62 条；`native-executor.ts` 2043→1091 行 | 业务字段别名仍由 normalization 模块兼容，未删除 |
 | repository 接口与迁移执行器 | implemented | `store/meta-repository.ts`、`store/repositories.ts`、`migrations/runner.ts` | 迁移 up/down 测试 2 条；meta repository 委托 | 其余 repository 仍为 facade 方法 |
 | 拆分顺序 ADR | implemented | `docs/adr/0010-refactor-sequence.md` | 状态与债务清单已更新 | scheduler/app/executor 未完成 |
 | EV runner <1500 行 | implemented | `apps/eval-server/src/runner.ts` | 1446 行 | 仅行数达标，未按域拆文件 |
