@@ -1,8 +1,9 @@
+import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { runShellSession } from "./shell-session.ts";
+import { killWindowsProcessTree, runShellSession } from "./shell-session.ts";
 
 const tempDirs: string[] = [];
 
@@ -35,5 +36,25 @@ describe("runShellSession abort", () => {
     expect(result.running).toBe(false);
     await new Promise((resolve) => setTimeout(resolve, 4_500));
     expect(() => rmSync(marker, { force: false })).toThrow();
+  });
+});
+
+describe("killWindowsProcessTree portability", () => {
+  it.skipIf(process.platform === "win32")("terminates a POSIX child instead of spawning missing Windows binaries", async () => {
+    const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore", detached: true });
+    await new Promise<void>((resolve, reject) => {
+      child.once("spawn", () => resolve());
+      child.once("error", reject);
+    });
+    const closed = new Promise<void>((resolve) => child.once("close", () => resolve()));
+    killWindowsProcessTree(child.pid!);
+    try {
+      await Promise.race([
+        closed,
+        new Promise((_, reject) => setTimeout(() => reject(new Error("child survived SIGKILL fallback")), 3_000))
+      ]);
+    } finally {
+      if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+    }
   });
 });

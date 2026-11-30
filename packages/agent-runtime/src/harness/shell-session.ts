@@ -484,8 +484,28 @@ export function killShellSession(sessionId: string, backgroundTasks?: Background
  * created in the same instant as the parent kill. Enumerate the live tree
  * first, then kill children bottom-up so a just-spawned grandchild cannot
  * survive as an orphan.
+ *
+ * Scheduler cleanup calls this on every platform, so a non-Windows host must
+ * degrade to SIGKILL instead of spawning binaries that do not exist there.
+ * Child-process failures are asynchronous `error` events; without a listener
+ * Node turns them into uncaught exceptions that fail the whole test run.
  */
 export function killWindowsProcessTree(pid: number): void {
+  if (process.platform !== "win32") {
+    try {
+      // Negative pid targets the process group when the child was spawned
+      // detached; a group id can only exist for a leader with that pid, so this
+      // cannot hit an unrelated group. Fall back to the single process.
+      process.kill(-pid, "SIGKILL");
+    } catch {
+      try {
+        process.kill(pid, "SIGKILL");
+      } catch {
+        // Already gone or not ours: cleanup is best effort.
+      }
+    }
+    return;
+  }
   const script = [
     "$all = Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId;",
     "$children = @{};",
@@ -517,6 +537,7 @@ export function killWindowsProcessTree(pid: number): void {
       windowsHide: true,
       stdio: "ignore"
     });
+    killer.on("error", () => { /* taskkill missing or access denied: fallback below */ });
     killer.unref();
   } catch {
     // Best effort; the caller still has child.kill as a last resort.
@@ -527,6 +548,7 @@ export function killWindowsProcessTree(pid: number): void {
       windowsHide: true,
       stdio: "ignore"
     });
+    child.on("error", () => { /* PowerShell blocked by policy: taskkill already ran */ });
     child.unref();
   } catch {
     // Best effort; the caller still has child.kill as a last resort.
