@@ -19,7 +19,7 @@ hero:
 <nav class="home-quicklinks" aria-label="Documentation">
   <a href="#product">
     <span class="home-quicklinks__label">Product</span>
-    <span class="home-quicklinks__meta">Chat, Library, Context, and executors</span>
+    <span class="home-quicklinks__meta">Chat, Library, handoff, and executors</span>
   </a>
   <a href="/hearth-os/en/design/">
     <span class="home-quicklinks__label">Design</span>
@@ -112,7 +112,7 @@ Hearth is not another chat shell, and it is not an agent that only serves code. 
 <DocCardGrid :columns="2" :items="[
   {
     title: 'Delivery and status',
-    text: 'Phase 1 MVP is accepted; phases 2–6 have working code loops, while real-user and long-running acceptance is still in progress.',
+    text: '0.9.0 completes the Harness capabilities, single/team agent modes, executor-native teams, and the 0.9.0 installer check; real-model benchmarks, updater signing, and clean-machine uninstall remain open.',
     link: '/en/delivery/status',
     meta: 'Current status'
   },

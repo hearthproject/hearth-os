@@ -12,22 +12,27 @@ outline: [2]
 
 | Area | Content | Entry |
 |---|---|---|
-| Design | 1 overall design plus 15 parallel module designs in three groups, including technology choices and storage architecture | [Overall design](/en/design/) |
-| Delivery | Six phases, 24 sub-stages, Phase 2–6 delivery status, and real acceptance boundaries | [Delivery route](/en/delivery/) |
-| Evaluation and results | Native 30-case baseline, final report, reproduction, and scoring boundaries | [Evaluation and Results](/en/evaluation/) |
+| Design | Chinese canonical: 1 overall design plus 33 parallel module designs in three groups; this English mirror covers 16 modules | [Overall design](/en/design/) |
+| Architecture | 18 code-level notes on assembly, scheduling, runtime ledger, host lifecycle, sandbox, executors, storage, web, and channels (Chinese only) | [Architecture](/architecture/) |
+| Delivery | Six phases, 24 sub-stages, current status, the 2026-11 acceptance report, and the 0.9.0 release note | [Delivery route](/en/delivery/) |
+| Evidence | Wave 0–9 capability matrix with code locations, evidence levels, and known limits (Chinese only) | [Capability matrix](/evidence/capability-matrix) |
+| Evaluation and results | Native 30-case baseline, final report, Wave 0 baseline, reproduction, and scoring boundaries; the console lives in the separate `hearth-eval` repository | [Evaluation and Results](/en/evaluation/) |
+| Operations | OpenTelemetry, Prometheus, workers/leases, tenant quotas, and capacity (Chinese only) | [Observability](/ops/observability) |
+| Releases | 0.9.0 release note, artifacts, and install acceptance (Chinese only) | [0.9.0](/releases/0.9.0) |
 | Development log | Day01–Day08 entries with commits, diffstats, and boundaries | [Day08](/en/log/day-08) |
-| Appendix | Engineering, risks, decisions, build-vs-integrate, glossary, checklists, and maintenance material | [Appendix](/en/reference/) |
+| Appendix | Engineering, risks, decisions, build-vs-integrate, glossary, checklists, ADRs, and maintenance material | [Appendix](/en/reference/) |
 | Site entry | Home page and language switch | [Home](/en/) |
 
-The fifteen design modules are Entrances and Experience, Tasks and Durable Execution, Goals/Completion and Evidence, Control and Authority, Executors and Routing, Native Agent Runtime, Delegation/Handoff and Sandboxing, Approvals and External Effects, Runtime and Safety, Storage and Context Architecture, Personal Context and Attention, Memory and Capability Evolution, Evaluation and Cost, Multi-device and Long-running Operation, and Agent Reference Patterns. They are parallel reads, not organized by code directory.
+The Chinese site carries 33 design modules: entrances and experience, tasks and durable execution, plan mode, goal mode, control and authority, executors and routing, native agent runtime, single/team agent modes, executor-native team modes, Team v2 merge contract, Windows native sandbox, coding harness, projects and workspaces, delegation/handoff and sandboxing, approvals and external effects, runtime and safety, storage and context architecture, store boundaries and migration, personal context, memory, tool and memory runtime, library and retrieval, browser automation, evaluation and cost, observability, context compaction, conversation context, plan and task tracking, multimodal content, operations, Windows desktop, desktop compression, and agent reference patterns. They are parallel reads, not organized by code directory.
 
 A first pass can follow "why it exists → what exists now → what is still missing → how it is built":
 
 1. Read the [overall design](/en/design/) for product positioning, task flow, technology choices, and module boundaries;
-2. Read the fifteen modules as needed, in any order;
-3. Check the [delivery route](/en/delivery/) for the real state of the six phases: Phase 1 is accepted, while Phases 2–6 have code loops but no real acceptance yet;
-4. Read [Evaluation and Results](/en/evaluation/) for the native 30-case experiment IDs, scores, and the untested-final-commit boundary;
-5. Before continuing development, read [Engineering](/en/reference/engineering), [Key decisions](/en/reference/decisions), [Risks and stop conditions](/en/reference/risks), and the [Day08 development log](/en/log/day-08).
+2. Read the available English modules as needed, in any order; the Chinese design index lists all 33;
+3. Check the [current delivery status](/en/delivery/status) for the 0.9.0 capability set and open items, then the [delivery route](/en/delivery/) for phase history;
+4. Read the [capability matrix](/evidence/capability-matrix) for evidence levels and known limits;
+5. Read [Evaluation and Results](/en/evaluation/) for the native 30-case experiment IDs, scores, and untested-final-commit boundary;
+6. Before continuing development, read [Engineering](/en/reference/engineering), [Key decisions](/en/reference/decisions), [Risks and stop conditions](/en/reference/risks), the ADRs, and the [Day08 development log](/en/log/day-08).
 
 To judge quickly whether the project is worth a longer read, start with "Product positioning and goals" in the overall design and the phase overview in the delivery route. Read the engineering constraints and default checklists before implementing.
 
