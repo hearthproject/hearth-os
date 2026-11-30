@@ -67,6 +67,11 @@ jobs:
       - name: Merge integration tests
         run: npm run test:merge 2>&1 | tee merge-test.log
 
+      - name: Docker sandbox conformance
+        run: |
+          docker pull node:22-bookworm-slim
+          HEARTH_TEST_DOCKER=1 npx vitest run apps/server/src/sandbox/docker-integration.test.ts 2>&1 | tee docker-test.log
+
       - name: Web component tests
         run: npm run test:web 2>&1 | tee test-web.log
 

@@ -20,7 +20,7 @@
 | 权限 Profile 默认 workspace | implemented | `packages/core/src/permissions.ts`、`apps/server/src/service.ts` | `packages/core/src/permissions.test.ts`、`apps/server/src/app.test.ts` | 旧字段 `fullAccess` 仅由显式 danger 产生 |
 | Scheduler 不隐式提权 | implemented | `apps/server/src/scheduler.ts`、`native-executor.ts` | `apps/server/src/scheduler.test.ts`、`native-executor.test.ts` | — |
 | 审批提权与审计 | implemented | `apps/server/src/app.ts`、`apps/server/src/approval-ticket.ts` | `approval-ticket.test.ts`、`app.test.ts`、`SecurityPanel.render.test.tsx` | — |
-| Docker 沙箱 | implemented | `apps/server/src/sandbox/docker-sandbox.ts` | `docker-sandbox.test.ts`（fake runner） | 本机无 Docker，真实容器未跑 |
+| Docker 沙箱 | implemented | `apps/server/src/sandbox/docker-sandbox.ts` | `docker-sandbox.test.ts`（fake runner）、`docker-integration.test.ts`（真实容器 2/2，2026-11-30 与 Linux CI） | 仅 Linux 容器语义；镜像需预拉取 |
 | Egress proxy allowlist | implemented | `apps/server/src/sandbox/egress-proxy.ts` | `egress-proxy.test.ts` | 协作式代理，不是内核级防火墙 |
 | 平台矩阵 fail-closed | implemented | `apps/server/src/native-executor.ts` | `sandbox/conformance.test.ts` | macOS 无后端时显式要求 break-glass |
 | 安全面板 | implemented | `apps/web/src/components/SecurityPanel.tsx`、`SecuritySettingsPanel.tsx` | `SecurityPanel.render.test.tsx` | — |
