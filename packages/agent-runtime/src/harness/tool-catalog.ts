@@ -1,4 +1,5 @@
 import type { AgentTool, AgentToolDefinition } from "../types.ts";
+import { retrieveTools, type ToolRetrievalHit } from "../tool-retrieval.ts";
 
 /** Tools that stay directly callable even when the catalog defers the rest. */
 export const CORE_TOOL_NAMES = [
@@ -51,6 +52,7 @@ export interface ToolSearchResult {
   description: string;
   parameters: Record<string, unknown>;
   score: number;
+  reason: ToolRetrievalHit["reason"];
 }
 
 export function toolSearchDefinition(hiddenCount: number): AgentToolDefinition {
@@ -140,29 +142,24 @@ export class ToolCatalog {
   }
 
   search(query: string, limit = 5): ToolSearchResult[] {
-    const terms = query.toLowerCase().split(/\s+/).map((term) => term.trim()).filter(Boolean);
-    if (terms.length === 0) return [];
-    const results: ToolSearchResult[] = [];
-    for (const tool of this.tools) {
-      if (this.isDirect(tool.definition.name)) continue;
-      const name = tool.definition.name.toLowerCase();
-      const description = tool.definition.description.toLowerCase();
-      let score = 0;
-      for (const term of terms) {
-        if (name === term) score += 12;
-        else if (name.includes(term)) score += 5;
-        if (name.startsWith(term)) score += 4;
-        if (description.includes(term)) score += 2;
-      }
-      if (score === 0) continue;
-      results.push({
+    const candidates = this.tools
+      .filter((tool) => !this.isDirect(tool.definition.name))
+      .map((tool) => ({
         name: tool.definition.name,
+        description: tool.definition.description
+      }));
+    const hits = retrieveTools(query, candidates, { limit: Math.max(1, Math.min(10, limit)) });
+    return hits.flatMap((hit) => {
+      const tool = this.byName.get(hit.name);
+      if (!tool) return [];
+      return [{
+        name: hit.name,
         description: tool.definition.description,
         parameters: tool.definition.parameters,
-        score
-      });
-    }
-    return results.sort((left, right) => right.score - left.score || left.name.localeCompare(right.name)).slice(0, Math.max(1, Math.min(10, limit)));
+        score: hit.score,
+        reason: hit.reason
+      }];
+    });
   }
 
   expose(names: string[]): void {

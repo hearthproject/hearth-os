@@ -1388,6 +1388,23 @@ export function nativeProgressForEvent(event: RuntimeEvent): { kind: string; mes
       detail: { executorId: "native", eventType: "turn.started", status: "running" }
     };
   }
+  if (event.type === "tool.selection") {
+    return {
+      kind: "tool",
+      message: `工具检索：${event.query} → ${event.selected.length > 0 ? event.selected.join(", ") : "无匹配"}`,
+      detail: {
+        executorId: "native",
+        eventType: "tool.selection",
+        status: "completed",
+        selection: {
+          query: event.query,
+          selected: event.selected,
+          reasons: event.reasons,
+          hiddenCandidates: event.hiddenCandidates
+        }
+      }
+    };
+  }
   if (event.type === "tool.started") {
     const visibleArguments = redactBrowserToolArguments(event.call.name, event.call.arguments);
     return {

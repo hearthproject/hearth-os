@@ -873,6 +873,13 @@ export interface TaskProgressDetail {
   errorCode?: string;
   retryable?: boolean;
   severity?: "blocking" | "advisory";
+  /** Deferred tool catalog retrieval: the metric behind `tool_selection`. */
+  selection?: {
+    query: string;
+    selected: string[];
+    reasons: string[];
+    hiddenCandidates: number;
+  };
   sandbox?: {
     backend: string;
     mode: string;

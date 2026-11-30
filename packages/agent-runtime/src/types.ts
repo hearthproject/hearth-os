@@ -347,6 +347,7 @@ export type RuntimeEvent =
   | { type: "tool.orphaned"; turn: number; callId: string; name: string; message: string }
   | { type: "tool.batch.started"; turn: number; calls: AgentToolCall[]; parallel: boolean }
   | { type: "tool.batch.finished"; turn: number; calls: AgentToolCall[]; parallel: boolean; durationMs: number }
+  | { type: "tool.selection"; query: string; selected: string[]; reasons: string[]; hiddenCandidates: number }
   | { type: "checkpoint.created"; seq: number; kind: string; journalSeq?: number }
   | { type: "checkpoint.failed"; seq: number; kind: string; message: string }
   | { type: "compacted"; before: number; after: number; reason?: "microcompact" | "auto" | "reactive" | "forced" }

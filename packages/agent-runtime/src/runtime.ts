@@ -157,6 +157,13 @@ export async function runAgent(options: AgentRuntimeOptions): Promise<AgentRunRe
       if (!query) throw new Error("请提供 search query");
       const limit = Math.max(1, Math.min(10, Number(args.limit) || 5));
       const matches = catalog.search(query, limit);
+      emit({
+        type: "tool.selection",
+        query,
+        selected: matches.map((match) => match.name),
+        reasons: matches.map((match) => `${match.name}:${match.reason}`),
+        hiddenCandidates: hiddenToolCount
+      });
       if (matches.length === 0) {
         const names = catalog.definitions().map((definition) => definition.name).slice(0, 40).join(", ");
         return { content: `没有匹配的工具。当前可直连：${names}`, isError: false };
