@@ -26,7 +26,9 @@
     "apps/server/src/library/mcp-server.ts",
     "apps/server/src/mcp-bridge-main.ts",
     "apps/web/public/sw.js",
-    "packages/eventlog/src/store/repositories.ts"
+    "packages/eventlog/src/store/repositories.ts",
+    "packages/agent-runtime/dist/**",
+    "packages/agent-runtime/examples/**"
   ],
   "ignoreDependencies": [
     "@deepseek-ai/dsh-sandbox-windows-acl",
@@ -38,7 +40,8 @@
     "esbuild",
     "png-to-ico",
     "@deepseek-ai/dsh-sdk-client",
-    "@openai/codex"
+    "@openai/codex",
+    "@hearth/core"
   ],
   "ignoreBinaries": [
     "rg",
