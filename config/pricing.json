@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "version": "vendor-list-2026-11-30",
+  "source": "https://api-docs.deepseek.com/quick_start/pricing (peak rates, fetched 2026-11-30)",
+  "rows": [
+    {
+      "providerId": null,
+      "modelPattern": "deepseek-v4.1-flash",
+      "inputPerMTok": 0.3,
+      "cachedInputPerMTok": 0.006,
+      "cacheWritePerMTok": null,
+      "outputPerMTok": 1.2,
+      "reasoningPerMTok": 1.2,
+      "source": "DeepSeek API pricing, peak rate",
+      "asOf": "2026-11-30"
+    },
+    {
+      "providerId": null,
+      "modelPattern": "deepseek-v4-pro",
+      "inputPerMTok": 1.32,
+      "cachedInputPerMTok": 0.044,
+      "cacheWritePerMTok": null,
+      "outputPerMTok": 3.96,
+      "reasoningPerMTok": 3.96,
+      "source": "DeepSeek API pricing, peak rate",
+      "asOf": "2026-11-30"
+    },
+    {
+      "providerId": null,
+      "modelPattern": "deepseek-chat",
+      "inputPerMTok": 0.3,
+      "cachedInputPerMTok": 0.006,
+      "cacheWritePerMTok": null,
+      "outputPerMTok": 1.2,
+      "reasoningPerMTok": 1.2,
+      "source": "DeepSeek API pricing, peak rate",
+      "asOf": "2026-11-30"
+    }
+  ]
+}

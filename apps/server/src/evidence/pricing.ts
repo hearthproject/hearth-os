@@ -96,12 +96,24 @@ function validatePriceRow(value: unknown): PriceRow {
 export class PricingRegistry {
   private snapshot: PricingSnapshot;
 
-  constructor(input: { rows?: PriceRow[]; version?: string; source?: string; dataDir?: string; envPath?: string | null; now?: Date } = {}) {
+  constructor(input: {
+    rows?: PriceRow[];
+    version?: string;
+    source?: string;
+    dataDir?: string;
+    envPath?: string | null;
+    /** Shipped vendor list used only when the operator file is absent/empty. */
+    fallbackPath?: string | null;
+    now?: Date;
+  } = {}) {
     const now = input.now ?? new Date();
     const filePath = input.envPath ?? (input.dataDir ? join(input.dataDir, "pricing.json") : null);
     const fileRows = filePath ? loadPricingFile(filePath) : [];
-    const rows = [...(input.rows ?? []), ...fileRows];
-    this.snapshot = this.build(rows, input.version ?? "custom", input.source ?? (filePath ? `file:${filePath}` : "none"), now);
+    const fallbackRows = fileRows.length === 0 && input.fallbackPath ? loadPricingFile(input.fallbackPath) : [];
+    const rows = [...(input.rows ?? []), ...fileRows, ...fallbackRows];
+    const source = input.source
+      ?? (fileRows.length > 0 && filePath ? `file:${filePath}` : fallbackRows.length > 0 ? `file:${input.fallbackPath}` : "none");
+    this.snapshot = this.build(rows, input.version ?? (fallbackRows.length > 0 && fileRows.length === 0 ? "vendor-list" : "custom"), source, now);
   }
 
   private build(rows: PriceRow[], version: string, source: string, now: Date): PricingSnapshot {

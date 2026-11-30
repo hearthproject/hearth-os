@@ -420,7 +420,8 @@ export async function buildServer(options: BuildServerOptions = {}) {
   const evidenceStore = new EvidenceStore(join(evidenceDataDir, "evidence.sqlite"));
   const pricing = new PricingRegistry({
     dataDir: evidenceDataDir,
-    envPath: process.env.HEARTH_PRICING_FILE ?? null
+    envPath: process.env.HEARTH_PRICING_FILE ?? null,
+    fallbackPath: join(REPO_ROOT, "config", "pricing.json")
   });
   const evalRepoPath = process.env.HEARTH_EVAL_REPO
     ?? (existsSync(join(REPO_ROOT, "..", "hearth-eval")) ? join(REPO_ROOT, "..", "hearth-eval") : null);
