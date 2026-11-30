@@ -21,7 +21,7 @@ import { LibraryTreeService } from "./tree.ts";
 const TRASH_DAYS = 30;
 const MAX_HANDOFF_ARCHIVE_BYTES = 16 * 1024 * 1024;
 const HNSW_PERSIST_KEY = "library.hnsw.graph.v1";
-const HNSW_PERSIST_MAX_NODES = 3_000;
+const HNSW_PERSIST_MAX_NODES = Number(process.env.HEARTH_HNSW_PERSIST_MAX_NODES ?? 10_000);
 
 export class LibraryError extends Error {
   readonly code: string;

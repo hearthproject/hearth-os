@@ -50,4 +50,35 @@ describe("HNSW index", () => {
     expect(() => index.search([1, 2, 3], 1)).toThrow(/dimensions/);
     expect(() => index.add("bad", [1, 2])).toThrow(/dimensions/);
   });
+
+  it("answers a 10k chunk query within the offline fixture budget", () => {
+    const dimensions = 8;
+    const tenK = new HnswIndex(dimensions, { m: 8, efConstruction: 16, efSearch: 24 });
+    const started = performance.now();
+    for (let id = 0; id < 10_000; id += 1) tenK.add(`chunk-${id}`, vector(id, dimensions));
+    const buildMs = performance.now() - started;
+    expect(tenK.size).toBe(10_000);
+    const query = vector(4_242, dimensions);
+    const hits = tenK.search(query, 5);
+    const totalMs = performance.now() - started;
+    expect(hits[0]?.id).toBe("chunk-4242");
+    expect(hits).toHaveLength(5);
+    expect(buildMs).toBeLessThan(10_000);
+    expect(totalMs).toBeLessThan(12_000);
+  });
+
+  it("persists and reloads a 10k graph", () => {
+    const dimensions = 8;
+    const tenK = new HnswIndex(dimensions, { m: 8, efConstruction: 16, efSearch: 24 });
+    const vectors = new Map<string, number[]>();
+    for (let id = 0; id < 10_000; id += 1) {
+      const value = vector(id, dimensions);
+      vectors.set(`chunk-${id}`, value);
+      tenK.add(`chunk-${id}`, value);
+    }
+    const serialized = tenK.serialize();
+    const loaded = HnswIndex.load(serialized, vectors);
+    expect(loaded.size).toBe(10_000);
+    expect(loaded.search(vector(7_777, dimensions), 1)[0]?.id).toBe("chunk-7777");
+  });
 });
