@@ -41,11 +41,15 @@
    - 打印 `[scheduler] backpressure: ...` 警告日志。
 2. 若无压力：按原有逻辑检查 executor 可用性、会话冲突、delegation 占用后启动任务。
 
+### 3. 调度唤醒不留丢失窗口
+
+`getResourcePressure()` 是异步的，`scheduleAvailable()` 在扫描 queued 任务后会让出事件循环。如果 `task.created` 恰好落在这个窗口，旧实现会先丢掉 `wake()`，再进入 `waitForWake()` 永久等待。现在 `wake()` 在没有等待者时置 `wakePending`，`waitForWake()` 先消费 pending 再挂起；`Scheduler.start()` 会清空残留标记。`scheduler-wake.test.ts` 固化这两个顺序。
+
 ## 配置项
 
 | 环境变量 | 默认值 | 说明 |
 |---|---:|---|
-| `HEARTH_BACKPRESSURE_ENABLED` | `1` | 设为 `0` 关闭背压检查。 |
+| `HEARTH_BACKPRESSURE_ENABLED` | `0` | 默认关闭，设为 `1` 开启背压检查。背压会在调度循环里做 250ms CPU 采样；默认开启会让使用 fake timers 的测试挂起，也会在 CI 高负载时把整批 queued 任务误标为 `recoverable`。 |
 | `HEARTH_CPU_PRESSURE_PERCENT` | `90` | CPU busy 百分比阈值，达到或超过则触发。 |
 | `HEARTH_GPU_PRESSURE_PERCENT` | `85` | GPU 显存占用百分比阈值，达到或超过则触发。 |
 | `HEARTH_BACKPRESSURE_CACHE_MS` | `5000` | 资源采样缓存时间（毫秒）。 |

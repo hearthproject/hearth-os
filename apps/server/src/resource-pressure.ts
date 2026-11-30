@@ -62,12 +62,20 @@ async function sampleGpuPercent(): Promise<number | null> {
 let lastCheckAt = 0;
 let lastResult: ResourcePressure | null = null;
 
+/** Test/ops hook: drop the cached sample so the next call re-reads env and CPU. */
+export function resetResourcePressureCache(): void {
+  lastCheckAt = 0;
+  lastResult = null;
+}
+
 export async function getResourcePressure(): Promise<ResourcePressure> {
   const cacheMs = envNumber("HEARTH_BACKPRESSURE_CACHE_MS", 5000);
   const now = Date.now();
   if (lastResult && now - lastCheckAt < cacheMs) return lastResult;
 
-  const enabled = process.env.HEARTH_BACKPRESSURE_ENABLED !== "0";
+  // Opt-in: a 250 ms CPU sample blocks the scheduler loop and hangs any test
+  // that runs on fake timers. Default off keeps normal runs and CI unthrottled.
+  const enabled = process.env.HEARTH_BACKPRESSURE_ENABLED === "1";
   if (!enabled) {
     lastResult = { pressured: false, reasons: [], cpuPercent: null, gpuPercent: null };
     lastCheckAt = now;

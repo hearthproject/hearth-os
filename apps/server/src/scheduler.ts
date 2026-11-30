@@ -285,6 +285,7 @@ export class HearthScheduler {
   private loopPromise: Promise<void> | null = null;
   private startupTimer: NodeJS.Timeout | null = null;
   private wakeResolver: (() => void) | null = null;
+  private wakePending = false;
   private stopped = true;
   private lastWorkspaceDigest: { runId: string; at: number; digest: string } | null = null;
   private stopping = false;
@@ -410,6 +411,7 @@ export class HearthScheduler {
     if (!this.stopped) return;
     this.stopped = false;
     this.stopping = false;
+    this.wakePending = false;
     this.unsubscribe = this.service.bus.subscribe((event) => {
       if (event.type === "task.created" || event.type === "task.updated") this.wake();
       if (event.type === "task.updated" && event.taskId && isTerminalStatus(this.service.store.getTask(event.taskId)?.status)) {

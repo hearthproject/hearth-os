@@ -264,6 +264,12 @@ export function markExecutorUnavailable(host: SchedulerHost, task: TaskRecord, e
 
 export async function waitForWake(host: SchedulerHost): Promise<void> {
     if (host.stopped) return;
+    // A task event can land while scheduleAvailable is awaiting the resource
+    // sample; remember it instead of blocking until the next unrelated event.
+    if (host.wakePending) {
+      host.wakePending = false;
+      return;
+    }
     await new Promise<void>((resolve) => {
       host.wakeResolver = resolve;
     });
@@ -272,7 +278,8 @@ export async function waitForWake(host: SchedulerHost): Promise<void> {
 export function wake(host: SchedulerHost): void {
     const resolve = host.wakeResolver;
     host.wakeResolver = null;
-    resolve?.();
+    if (resolve) resolve();
+    else host.wakePending = true;
 }
 
 export function assertCompleted(host: SchedulerHost, result: ExecutionOutcome): void {
