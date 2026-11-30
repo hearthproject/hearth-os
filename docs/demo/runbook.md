@@ -1,6 +1,13 @@
-# Five-minute demo: crash, recover, replay, eval
+# Eight-minute offline demo: crash, recover, replay, eval
 
-更新：2026-11-30。目标：在一台干净机器上用 5 分钟证明四件事，不调用真实模型。
+更新：2026-11-30。目标：不调用真实模型，在一台干净机器上 8 分钟内证明四件事：
+
+1. 操作账本在 8 个崩溃点不重复副作用；
+2. 18 项长跑/恢复矩阵通过；
+3. Cassette 严格重放能拒绝指纹漂移；
+4. 评测 catalog 63 题校验通过。
+
+全程离线，不需要 API key。演示脚本：`npm run demo:8min`；最近一次输出在 `docs/demo/eight-minute-last-run.md`。
 
 ## 0. 准备（60 秒）
 
@@ -8,12 +15,11 @@
 cd D:/App/hearth-os
 npm ci
 npm run build
-npm run dev
 ```
 
-预期：API 在 `127.0.0.1:8787`，Web 打开后能看到聊天页。首次启动会建 `.hearth/hearth.db`。
+预期：构建 exit 0。API/Web 可不启动；本演示只用 CLI 与测试。
 
-## 1. 跑一个合成任务（60 秒）
+## 1. 合成任务（90 秒）
 
 ```bash
 npm run bench:fixture
@@ -21,75 +27,87 @@ npm run bench:fixture
 
 预期：
 
-- `bench/fixtures/terminal-mini` 三题完成；
-- 输出 `bench/reports/terminal-mini.json`；
+- 三题 `pass / fail / timeout`；
+- `bench/reports/terminal-mini.json` 落盘；
 - 报告标 `synthetic_fixture`，不是模型跑分。
 
-## 2. 崩溃与恢复（90 秒）
+讲解点：fixture 只验证 harness 的完成/失败/超时分类，不证明模型能力。
 
-1. 启动一个长任务（聊天里发一个需要多步工具的目标）；
-2. 在工具执行中 `Ctrl+C` 杀掉 server；
-3. 重启 `npm run dev`；
-4. 打开任务页，预期状态为 `recoverable` 或继续执行，而不是从零重复。
-
-看三处证据：
-
-- 事件账本：`sqlite3 .hearth/hearth.db "select type, task_id, seq from events order by seq desc limit 10;"`；
-- run journal：`.hearth/runs/<runId>/journal.jsonl`（有 intent/result/checkpoint）；
-- 任务页恢复提示：未知副作用显示为 `orphaned`，要求确认。
-
-## 3. 重放一次轨迹（60 秒）
+## 2. 崩溃与恢复矩阵（150 秒）
 
 ```bash
-npx vitest run packages/agent-runtime/src/harness/cassette.test.ts
+npm run test:longrun
 ```
 
-预期四类断言通过：record、strict replay、fingerprint mismatch、side-effect receipt。若手工跑：
+预期：`18 passed`。重点看三条：
 
-- 用 `strict_replay` 指向已录 cassette；
-- 改一个 prompt 字符，预期 `CASSETTE_MISS`，并给出差异字段。
+- `survives 500 turns with bounded checkpoints`；
+- `resumes twice from committed checkpoints without replaying tools`；
+- `keeps a stalled child visible and resumes it from a persisted session`。
 
-## 4. 评测与报告（60 秒）
+讲解点：这里的“kill”是确定性故障注入，不是真实 `kill -9`；它证明状态机，不证明真实内核时序。真实进程被杀由 `runtime-operations` 的 unknown 语义兜底。
+
+## 3. 账本与重放（120 秒）
+
+```bash
+npx vitest run packages/agent-runtime/src/operations/runtime-operations.test.ts packages/agent-runtime/src/harness/cassette.test.ts
+```
+
+预期：`23 passed`。
+
+- 账本 11 条：prepare/dispatch/settle 前后、T2 失败、超时、外部写无回执 → `unknown`，拒绝自动重放。
+- Cassette 12 条：record、strict replay、fingerprint mismatch、side-effect receipt。
+
+讲解点：重复副作用为 0 是测试断言，不是口头承诺。
+
+## 4. 评测 catalog（90 秒）
 
 ```bash
 cd D:/App/hearth-eval
-npm ci
 npx tsx packages/eval-cli/src/index.ts validate --repo . --json
 ```
 
-预期：`ok: true`，53 个 case，10 个 family，`memory: 5`。
+预期：`ok: true`，`cases: 63`，10 个 family，`issues: []`。
+
+讲解点：63 题里有 10 道长程题（30–60 步、600–900s）。catalog 通过不代表跑过；`ablation.md` 明确写 0 次执行。
+
+## 5. Docker（可选，90 秒）
 
 ```bash
-npx vitest run packages/eval-core/src/memory-tool-ab.test.ts
+docker pull node:22-bookworm-slim
+cd D:/App/hearth-os
+$env:HEARTH_TEST_DOCKER='1'
+npx vitest run apps/server/src/sandbox/docker-integration.test.ts
 ```
 
-预期：MEM/TOOL 各 10 对合成 fixture，`direction: better`，seed 可复算。页面 `/leaderboard` 显示 `synthetic` 标签，真实筛选为空。
+预期：`2 passed`。一条验证只读 rootfs + workspace 写入，一条验证默认断网。没有 Docker 就跳过，不影响前四步。
 
-## 5. 收尾检查（30 秒）
+## 6. 收尾（30 秒）
 
 ```bash
-cd D:/App/hearth-os && npm run typecheck && git status --short
-cd D:/App/hearth-eval && npm run typecheck && git status --short
+cd D:/App/hearth-os && git status --short
+cd D:/App/hearth-eval && git status --short
 ```
 
-预期：typecheck 0；`git status` 只显示你刚产生的临时文件，不显示未提交的源码。
+预期：只显示演示产生的临时文件（`bench/reports/`、`docs/demo/eight-minute-last-run.md`），不显示源码改动。
 
-## 录屏截图位
+## 录屏分镜
 
-| 时间 | 画面 | 说明 |
+| 时间 | 画面 | 讲解 |
 | --- | --- | --- |
-| 0:00 | 终端 `npm run dev` | 服务启动 |
-| 0:30 | 聊天页长任务 | 工具调用进行中 |
-| 1:30 | 杀掉进程 | 终端 `^C` |
-| 1:45 | 重启后任务页 | `recoverable` / 继续 |
-| 2:30 | journal 文件 | intent/result/checkpoint |
-| 3:30 | cassette 测试 | 4 类通过 |
-| 4:30 | eval CLI validate | `ok: true` |
-| 5:00 | leaderboard | synthetic 标签，真实为空 |
+| 0:00 | 终端准备 | 这不是模型 demo，是运行时证据 demo |
+| 0:30 | `bench:fixture` | 三种终态分类 |
+| 2:00 | `test:longrun` | 18 项，500 轮、两次恢复 |
+| 4:30 | 账本测试 | 8 个崩溃点、unknown 不重放 |
+| 6:00 | cassette | 指纹漂移拒绝重放 |
+| 7:00 | eval validate | 63 题、10 长程 |
+| 7:30 | Docker（可选） | 2/2 真容器 |
+| 8:00 | 收尾 | 未执行项如实留白 |
 
 ## 不要做的事
 
-- 不要把 `bench:fixture` 的合成结果说成真实通过率；
-- 不要在录屏里展示真实 API key；
-- 不要用 `git add -A` 把 `.hearth/`、`.hearth-scratch/` 或截图提交；
+- 不要把 `bench:fixture` 的合成结果说成真实通过率。
+- 不要在录屏里展示真实 API key。
+- 不要用 `git add -A` 把 `.hearth/`、`bench/reports/` 或截图提交。
 - 恢复演示不要选择有外部副作用的工具（发邮件、发消息）。
+- 不要把 `test:longrun` 的确定性故障注入说成真实 `kill -9`。
