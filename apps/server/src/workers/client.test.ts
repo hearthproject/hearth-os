@@ -22,9 +22,12 @@ describe("HttpWorkerClient", () => {
 
     const worker = await client.register({ capacity: 2 });
     expect(worker.id).toBe("worker-1");
-    expect(calls[0]?.url).toBe("https://worker.example/api/workers");
-    expect((calls[0]?.init?.headers as Record<string, string>).authorization).toBe("Bearer secret");
-    expect(JSON.parse(String(calls[0]?.init?.body))).toEqual({ capacity: 2 });
+    const first = calls[0];
+    if (!first) throw new Error("register did not issue a request");
+    expect(first.url).toBe("https://worker.example/api/workers");
+    if (!first.init) throw new Error("register request is missing init");
+    expect((first.init.headers as Record<string, string>).authorization).toBe("Bearer secret");
+    expect(JSON.parse(String(first.init.body))).toEqual({ capacity: 2 });
 
     await client.heartbeat("worker-1");
     expect(calls[1]?.url).toBe("https://worker.example/api/workers/worker-1/heartbeat");
