@@ -93,3 +93,30 @@
 | Memory 混合召回 + RRF + 衰减 | implemented | `apps/server/src/memory-recall.ts`、`memory.ts` | `memory-recall.test.ts` 6 项；`memory.test.ts` 26 项 | dense lane 是本地 n-gram，不是 provider embedding |
 | Memory 冲突 / 衰减 / 来源 UI | implemented | `apps/web/src/pages/MemoryPage.tsx`、`styles/memory.css` | `MemoryPage.render.test.tsx` | 只读面板；冲突解决仍走 API |
 | MEM/TOOL A/B fixture | fixture_verified | `hearth-eval packages/eval-core/src/memory-tool-ab.test.ts`、`docs/reports/wave-7-memory-tool-ab.md` | 可复算 paired delta；seed 20261130 | 合成 fixture，不是模型跑分 |
+
+## Wave 8 — 结构性重构
+
+| 能力 | 证据等级 | 代码位置 | 测试/证据 | 已知限制 |
+| --- | --- | --- | --- | --- |
+| 文件行数与包边界门禁 | implemented | `scripts/check-file-size.mjs`、CI `lint:filesize` | 新文件 >1500 行失败；存量基线棘轮；包不得 import apps | 存量 9 个文件仍在债务清单 |
+| eventlog schema 拆分 | implemented | `packages/eventlog/src/schema.ts` | `database.ts` 7190→6248；`database.test.ts` 22 条 | 剩余 repository 方法未拆 |
+| 拆分顺序 ADR | implemented | `docs/adr/0010-refactor-sequence.md` | 状态与债务清单已更新 | scheduler/app/executor 未完成 |
+| EV runner <1500 行 | implemented | `apps/eval-server/src/runner.ts` | 1446 行 | 仅行数达标，未按域拆文件 |
+
+## Wave 9 — 数据、CLI、报告
+
+| 能力 | 证据等级 | 代码位置 | 测试/证据 | 已知限制 |
+| --- | --- | --- | --- | --- |
+| 轨迹导出 SFT/DPO | implemented | `scripts/data/export-trajectories.ts`、`packages/agent-runtime/src/trajectory-export.ts` | `trajectory-export.test.ts` 4 条；`npm run data:export` | 无真实训练数据；DPO 只来自显式 `task.preference` |
+| 持久执行技术报告 | implemented | `docs/reports/durable-execution.md` | docs build | 崩溃矩阵为故障注入，不是真实断电 |
+| Cassette 重放技术报告 | implemented | `docs/reports/cassette-replay.md` | docs build；`harness/cassette.test.ts` | 无真实 provider cassette |
+| 五分钟 demo runbook | implemented | `docs/demo/runbook.md` | 命令与本仓 scripts 对齐 | 截图位未录 |
+
+## Wave 10 — 发布收口
+
+| 能力 | 证据等级 | 代码位置 | 测试/证据 | 已知限制 |
+| --- | --- | --- | --- | --- |
+| README 证据优先 | implemented | `README.md` | 四级证据表 + 报告/矩阵链接 | 真实跑分仍 `real_run_pending` |
+| CONTRIBUTING / SECURITY | implemented | `CONTRIBUTING.md`、`SECURITY.md` | 规则与门禁命令 | 无 CLA |
+| Release artifact audit | implemented | `scripts/release-audit.mjs`、`npm run release:audit` | 必需文件/版本/脚本检查 | `--strict` 未进 CI |
+| 安装包验收 | real_run_pending | — | 0.9.0 发行物未做干净机安装 | 自动更新签名/Authenticode 未验收 |

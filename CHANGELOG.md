@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+### Wave 7 — 工具 ACI、token、缓存、检索、记忆
+
+- 工具元数据注册表：31 个内置工具登记 effect/idempotency/resources/approval/audited，未知工具 fail-closed，新增 lint。
+- 工具参数修复与 schema coercion：code fence、智能引号、尾逗号、单引号、无引号 key、字符串内换行；类型不匹配才拒绝。
+- 统一 token 估算：CJK 每字 1 token，其余 4 字符/token；provider usage 锚点校准，偏差 15% 刷新。
+- Prompt cache：Anthropic 最后消息 block 加 `cache_control`；OpenAI 官方域名加 `prompt_cache_key`。
+- 延迟工具目录：BM25-lite + 精确名/动词/可选向量 rerank；`tool_search` 发 `tool.selection` 事件，进度落 query/selected/reasons。
+- 资料库 HNSW：真实图构建、确定性 level、序列化只存链接；≤3000 chunk 持久化，空索引回退暴力 cosine。
+- 记忆混合召回：lexical + 本地 n-gram dense + RRF(k=60)，按 tier 指数衰减；冲突检测与来源视图；新增 `/memory` 检查面板。
+
+### Wave 9 — 数据、CLI、报告
+
+- `scripts/data/export-trajectories.ts` + `npm run data:export`：事件账本导出 SFT/DPO JSONL，脱敏、schema 校验；DPO 只来自显式 `task.preference`。
+- 技术报告：`docs/reports/durable-execution.md`、`docs/reports/cassette-replay.md`。
+- 五分钟演示：`docs/demo/runbook.md`。
+
 ## 0.9.0 - 2026-11-27
 
 ### 团队模式改为执行器原生能力

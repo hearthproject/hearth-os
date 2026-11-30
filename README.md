@@ -13,6 +13,7 @@
 
 <p align="center">
   <a href="https://hearthproject.github.io/hearth-os/"><strong>文档站</strong></a> ·
+  <a href="#证据优先">证据</a> ·
   <a href="#界面一览">界面截图</a> ·
   <a href="#现在能做什么">能力</a> ·
   <a href="#快速开始">快速开始</a> ·
@@ -23,7 +24,7 @@
 
 <p align="center">
   <img alt="0.9.0 pre-release" src="https://img.shields.io/badge/0.9.0-pre--release-b8471d">
-  <img alt="1280 tests passing on 2026-11-28" src="https://img.shields.io/badge/tests-1280%20passing-2f7d4f">
+  <img alt="evidence first" src="https://img.shields.io/badge/evidence-first-2f7d4f">
   <img alt="Node.js 22.13+" src="https://img.shields.io/badge/node-22.13%2B-3c8773">
   <img alt="Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-1b1815">
   <img alt="Local first" src="https://img.shields.io/badge/local--first-yes-8d3412">
@@ -36,7 +37,30 @@ Hearth 不是另一个聊天壳，也不是只服务于代码的 Agent。它是�
 
 模型可以更换，执行器可以替换，界面可以重写，但任务状态、授权范围、完成证据、产物摘要和外部回执必须留下来。Hearth 要回答的不是“模型能不能写出一段话”，而是“这件事有没有真正完成，失败后能不能接着做，外部动作能不能被核对”。
 
-> **当前状态（2026-11-28，v0.9.0 开发线）：** 本版完成 Harness 六项能力：统一证据契约与产物 Provenance、Runtime Cassette Replay 与 Checkpoint Fork、生产/评测共用 Verifier、Policy as Code、真实 USD 成本与质量感知降级、Harness / Context Policy Lab。本轮补齐 Eval 受控任务入口、审批前 Policy 决策、降级 Directive 的 Runtime 执行、任务级 Harness Variant，并在 OS 与 Eval 两侧提供证据控制台。证据独立落 `<DATA_DIR>/evidence.sqlite` + 内容寻址 blob，Eval 只经版本化 HTTP 读取，不碰 OS SQLite。两项扩展方向按计划延后：继续扩充 Case 和 UI、继续增加执行器数量。验证：typecheck 0 错误、162 个测试文件 1280 通过（1295 总数，15 跳过）、跨仓 evidence E2E 42/42；0.3.4 历史安装包仍在 Releases，0.9.0 发行物尚未做正式安装验收。自动更新签名、Authenticode、干净机卸载重装、真实账户与真实模型首跑仍未验收。逐项证据见[当前交付状态](https://hearthproject.github.io/hearth-os/delivery/status.html)。
+> **当前状态（2026-11-30，v0.9.0 开发线）：** 本版完成 Harness 六项能力：统一证据契约与产物 Provenance、Runtime Cassette Replay 与 Checkpoint Fork、生产/评测共用 Verifier、Policy as Code、真实 USD 成本与质量感知降级、Harness / Context Policy Lab。Wave 7 补齐工具元数据/参数修复/统一 token/prompt cache、HNSW 资料库索引与记忆混合召回；Wave 9 补齐轨迹导出、Eval CLI、技术报告与 demo runbook。证据独立落 `<DATA_DIR>/evidence.sqlite` + 内容寻址 blob，Eval 只经版本化 HTTP 读取，不碰 OS SQLite。真实模型跑分、自动更新签名、Authenticode、干净机卸载重装仍未验收；逐项证据见[能力矩阵](docs/evidence/capability-matrix.md)。
+
+## 证据优先
+
+这个仓库先给证据，再给结论。每个能力都按四级标注：
+
+| 等级 | 含义 |
+| --- | --- |
+| `implemented` | 有实现、单测/集成测试 |
+| `fixture_verified` | 用确定性 fixture / fake model 端到端验证 |
+| `real_run_pending` | 具备执行能力，但本次没有真实数据 |
+| `not_implemented` | 当前不支持 |
+
+- 能力总表：[`docs/evidence/capability-matrix.md`](docs/evidence/capability-matrix.md)
+- 拆解与验证记录：[`docs/evidence/`](docs/evidence/)
+- 五分钟演示（崩溃/恢复/重放/评测）：[`docs/demo/runbook.md`](docs/demo/runbook.md)
+- 技术报告：[`docs/reports/durable-execution.md`](docs/reports/durable-execution.md)、[`docs/reports/cassette-replay.md`](docs/reports/cassette-replay.md)
+- 真实跑分状态：`real_run_pending`。仓库里没有可引用的真实通过率；合成 fixture 不进入能力声明。
+
+复现门禁：
+
+```bash
+npm run typecheck && npm test && npm run build && npm run docs:build
+```
 
 ## 界面一览
 
