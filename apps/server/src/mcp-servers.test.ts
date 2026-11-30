@@ -84,6 +84,11 @@ describe("local MCP server management", () => {
   }, 15_000);
 
   it("calls a discovered tool with schema validation and bounds the result", async () => {
+    // Node startup plus a full JSON-RPC round trip can exceed the default 3s
+    // call budget on a loaded CI runner. Keep the production timeout small in
+    // the dedicated timeout test below; here the behavior under test is
+    // validation, redaction and truncation.
+    const service = new McpServerService({ store, secretBox, timeoutMs: 10_000 });
     const server = await service.create({
       name: "Callable",
       command: process.execPath,
