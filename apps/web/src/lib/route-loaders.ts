@@ -1,5 +1,6 @@
 export const pageLoaders = {
   library: () => import("../pages/LibraryPage.tsx"),
+  memory: () => import("../pages/MemoryPage.tsx"),
   schedules: () => import("../pages/SchedulesPage.tsx"),
   evidence: () => import("../pages/EvidencePage.tsx"),
   observability: () => import("../pages/ObservabilityPage.tsx"),
@@ -10,6 +11,7 @@ export const pageLoaders = {
 
 const PATH_LOADERS: Record<string, () => Promise<unknown>> = {
   "/library": pageLoaders.library,
+  "/memory": pageLoaders.memory,
   "/schedules": pageLoaders.schedules,
   "/evidence": pageLoaders.evidence,
   "/observability": pageLoaders.observability,
