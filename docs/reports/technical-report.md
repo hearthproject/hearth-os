@@ -151,7 +151,7 @@ Sandbox Provider（Windows AppContainer / Docker）
 | 消融执行 | 0 | 无 key |
 | judge 评分 | 258（118 pass） | 历史 DB |
 | 人工复核 | 0 | DB |
-| Docker 真实容器 | 2/2 | 真实 `docker run` |
+| Docker 真实容器 | 2/2（Windows + Linux CI） | 真实 `docker run` |
 | Harbor pilot | 未执行 | 无 key / 数据集 |
 
 ## 6. 负结果
@@ -159,14 +159,15 @@ Sandbox Provider（Windows AppContainer / Docker）
 1. **压缩 90/90 no-op。** 机制存在，但没有真实压缩；任何“省 token”表述在此快照上都不成立。
 2. **judge 不稳定。** 258 条 judge 中 28 条整批 0 通过；历史 `judge-unavailable` 51 次、`judge-retry` 88 次（复核原因分布）。这不是模型能力，是评测基础设施噪音。
 3. **产物全丢。** 327/327 历史 `output_dir` 不存在。保留策略从新 run 才开始生效；旧数据不能做 failure taxonomy。
-4. **Docker 首次真跑失败。** 宿主 `PATH` 泄漏进容器导致 entrypoint 127；合同测试发现不了，真实容器才发现。修复后 2/2。
+4. **Docker 首次真跑失败。** 宿主 `PATH` 泄漏进容器导致 entrypoint 127；合同测试发现不了，真实容器才发现。修复后 Windows 2/2。
+5. **Linux CI 又暴露 uid 错配。** 容器默认 `node` 用户（uid 1000）写 runner 用户的 0700 临时工作区被拒，容器退出码仍是 0；改为 POSIX 宿主上传 `--user <uid>:<gid>` 后 Linux CI 2/2。两个失败都说明合同测试替代不了真实容器。
 
 ## 7. 限制
 
 - 没有模型 key，所有真实模型数字缺失；本文不把 fixture、fake model 或单元测试当成能力分数。
 - 长程题只验证了 case 结构和 command grader 的 golden；没有 30–60 步真实轨迹。
 - 人评样本无产物，κ 不可计算；独立评审人未指定。
-- Docker 只在 Windows Docker Desktop 的 linux/amd64 上验证；云主机内核不允许嵌套容器（`unshare: operation not permitted`），未在云主机复现。
+- Docker 已在 Windows Docker Desktop 与 GitHub Actions `ubuntu-latest` 原生 Docker 复验（2/2，run 46416106003）；云主机内核不允许嵌套容器（`unshare: operation not permitted`），未在云主机复现。
 - Harbor adapter 只有合同测试；没有 Harbor 数据集、没有真实 Terminal-Bench 运行。
 - 历史 v1 30 题是单次、自建、小样本，不引用为通过率。
 
@@ -212,4 +213,4 @@ npm run eval:human:status
 1. 配 key，跑 10 道 LONG × 3 次 × 4 变体；先 `ablation:create`，再 `ablation:report`。
 2. 跑 Harbor pilot 10 题 + 参考基线 5 题；`results.md` 只填有实验 ID 的六个数。
 3. 真实 run 产出产物后重新 `eval:human:export`，完成 ≥30 条双盲人评，写 κ 与 false pass。
-4. 在云主机或 CI Linux runner 上复现 Docker 验收；当前云主机内核禁止 `unshare`，需要换 runner 或 privileged 环境。
+4. 在 Linux CI runner 上复现 Docker 验收已完成（run 46416106003）；云主机内核禁止 `unshare`，保留为已知限制。
