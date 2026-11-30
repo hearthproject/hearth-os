@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 
@@ -87,12 +87,26 @@ function requiredGit(cwd: string, args: readonly string[], timeoutMs = 30_000): 
   return result.stdout.trim();
 }
 
+function canonicalPath(path: string): string {
+  let absolute = resolve(path);
+  try {
+    absolute = realpathSync.native(absolute);
+  } catch {
+    // Missing path: keep the resolved string so the caller reports not-a-repo.
+  }
+  return process.platform === "win32" ? absolute.toLowerCase() : absolute;
+}
+
 function isRepoRoot(path: string): boolean {
   if (!existsSync(path)) return false;
   const result = git(path, ["rev-parse", "--show-toplevel"]);
   if (!result.ok) return false;
   const root = result.stdout.trim();
-  return resolve(root) === resolve(path);
+  if (!root) return false;
+  // Git prints forward slashes and, on Windows, the long form of 8.3 paths
+  // (C:/Users/RUNNER~1/... becomes C:/Users/runneradmin/...). Compare real
+  // paths case-insensitively there instead of by raw string.
+  return canonicalPath(root) === canonicalPath(path);
 }
 
 function parseChanges(raw: string): MergeFileChange[] {
