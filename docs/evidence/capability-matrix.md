@@ -79,3 +79,17 @@
 | Tenant token / quota | implemented | `apps/server/src/tenants/quota.ts` | `quota.test.ts`、路由 token scope | 租户配额未接入 scheduler 的真实 run |
 | 100 并发 soak | fixture_verified | `scripts/soak-100.ts` | `npm run bench:soak`、`soak.test.ts`、`docs/evaluation/soak-100.md` | fake model/tools，非真实 provider |
 | Ops 文档 | implemented | `docs/ops/observability.md`、`docs/ops/capacity.md` | 与指标名/桶一致 | SLO 为内部目标，未做真实压测 |
+
+## Wave 7 — ACI、Token、工具检索、记忆
+
+| 能力 | 证据等级 | 代码位置 | 测试/证据 | 已知限制 |
+| --- | --- | --- | --- | --- |
+| 工具元数据注册表 | implemented | `packages/agent-runtime/src/tool-metadata.ts` | `tool-metadata.test.ts` 4 项；`tools.test.ts` lint | 新工具必须登记，否则 lint 失败 |
+| 参数修复与 coercion | implemented | `packages/agent-runtime/src/tool-arguments.ts` | `tool-arguments.test.ts` 5 项；runtime 拒绝路径 | 只修复一次，仍失败则记 `tool.rejected` |
+| 统一 token 估算 + provider 锚点 | implemented | `packages/agent-runtime/src/tokens.ts` | `tokens.test.ts` 3 项；预算/压缩复用 | 仍是估算，不是各厂商精确 tokenizer |
+| Prompt cache breakpoint | implemented | `packages/agent-runtime/src/prompt-cache.ts`、`model-client.ts` | `prompt-cache.test.ts`；协议测试 | OpenAI 仅官方域名加 `prompt_cache_key` |
+| 工具检索 / rerank | implemented | `packages/agent-runtime/src/tool-retrieval.ts`、`harness/tool-catalog.ts` | `tool-retrieval.test.ts` 5 项；`tool.selection` 事件 | 默认 lexical+rerank，向量 lane 需调用方注入 |
+| Library HNSW + SQLite 持久化 | implemented | `apps/server/src/library/hnsw.ts`、`service.ts` | `hnsw.test.ts` 5 项；service/routes 测试 | 持久化 ≤3000 chunk；索引空时回退暴力 cosine |
+| Memory 混合召回 + RRF + 衰减 | implemented | `apps/server/src/memory-recall.ts`、`memory.ts` | `memory-recall.test.ts` 6 项；`memory.test.ts` 26 项 | dense lane 是本地 n-gram，不是 provider embedding |
+| Memory 冲突 / 衰减 / 来源 UI | implemented | `apps/web/src/pages/MemoryPage.tsx`、`styles/memory.css` | `MemoryPage.render.test.tsx` | 只读面板；冲突解决仍走 API |
+| MEM/TOOL A/B fixture | fixture_verified | `hearth-eval packages/eval-core/src/memory-tool-ab.test.ts`、`docs/reports/wave-7-memory-tool-ab.md` | 可复算 paired delta；seed 20261130 | 合成 fixture，不是模型跑分 |

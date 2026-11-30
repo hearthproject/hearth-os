@@ -55,6 +55,7 @@ const zhDesignSidebar = [
       { text: '存储与上下文架构', link: '/design/storage' },
       { text: '个人上下文', link: '/design/personal-context' },
       { text: '记忆', link: '/design/memory' },
+      { text: '工具与记忆运行时', link: '/design/tool-memory-runtime' },
       { text: '浏览器自动化', link: '/design/browser' },
       { text: '评估与成本', link: '/design/evaluation' },
       { text: '数据、备份与运维', link: '/design/operations' },
