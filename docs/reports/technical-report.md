@@ -181,6 +181,7 @@ npm run lint:filesize
 npm run knip
 npm run typecheck
 npm test
+npm run test:merge     # 真实 git clone/commit/merge 集成套件
 npm run test:sandbox   # Windows ConPTY 单独跑
 
 # Docker 真容器

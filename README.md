@@ -95,10 +95,11 @@ npm run lint:filesize
 npm run knip
 npm run typecheck
 npm test
+npm run test:merge
 npm run test:web
 ```
 
-`npm test` 将 Windows ConPTY 套件拆到 `npm run test:sandbox`；`npm run test:longrun` 跑崩溃/恢复矩阵。测试通过不等于真实验收完成，逐项证据见[能力矩阵](docs/evidence/capability-matrix.md)。
+`npm test` 不跑需要真实 OS 资源的套件：Windows ConPTY 在 `npm run test:sandbox`，真实 git clone/merge 在 `npm run test:merge`，崩溃/恢复矩阵在 `npm run test:longrun`。CI 会全部执行；测试通过不等于真实验收完成，逐项证据见[能力矩阵](docs/evidence/capability-matrix.md)。
 
 运行时临时文件（备份快照、执行器探针、GitHub PR body/comment、onboarding 验证等）默认使用系统临时目录；可用 `HEARTH_TEMP_DIR` 覆盖到其他目录，目录不存在时自动创建。
 
