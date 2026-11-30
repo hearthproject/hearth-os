@@ -575,10 +575,10 @@ describe("builtin tools", () => {
     expect(existsSync(heartbeat)).toBe(true);
     killShellSession(result.metadata!.sessionId!);
     const killedAt = Date.now();
-    await delay(2_000);
+    await delay(3_000);
     const beats = readFileSync(heartbeat, "utf8").trim().split(/\s+/).map(Number);
     expect(beats.length).toBeGreaterThan(0);
-    expect(beats.some((beat) => beat > killedAt + 500)).toBe(false);
+    expect(beats.some((beat) => beat > killedAt + 1_500)).toBe(false);
   }, 60_000);
 
   it("runs a bounded read-only workflow and rejects write steps", async () => {

@@ -1,4 +1,4 @@
-import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -451,8 +451,17 @@ export function killShellSession(sessionId: string, backgroundTasks?: Background
     if (process.platform === "win32") {
       if (session.child.pid) {
         killWindowsProcessTree(session.child.pid);
+        const child = session.child;
+        setTimeout(() => {
+          try {
+            child.kill("SIGKILL");
+          } catch {
+            // Already exited.
+          }
+        }, 3_000).unref();
+      } else {
+        session.child.kill("SIGKILL");
       }
-      session.child.kill("SIGKILL");
     } else if (session.child.pid) {
       process.kill(-session.child.pid, "SIGTERM");
     } else {
@@ -498,19 +507,29 @@ export function killWindowsProcessTree(pid: number): void {
     "v1.0",
     "powershell.exe"
   );
-  spawnSync(powershell, ["-NoProfile", "-NonInteractive", "-Command", script], {
-    windowsHide: true,
-    stdio: "ignore",
-    timeout: 5_000
-  });
+  // Async by design: the old spawnSync version blocked the runtime event loop
+  // for up to 10s, starving abort handling and vitest's worker heartbeat.
+  // taskkill /T walks the tree itself and returns in milliseconds. The old
+  // spawnSync version blocked the event loop for up to 10s; the PowerShell
+  // enumeration is kept only as an async fallback for orphaned children.
   try {
-    spawnSync(join(process.env.SystemRoot ?? "C:\\Windows", "System32", "taskkill.exe"), ["/pid", String(pid), "/T", "/F"], {
+    const killer = spawn(join(process.env.SystemRoot ?? "C:\\Windows", "System32", "taskkill.exe"), ["/pid", String(pid), "/T", "/F"], {
       windowsHide: true,
-      stdio: "ignore",
-      timeout: 5_000
+      stdio: "ignore"
     });
+    killer.unref();
   } catch {
-    // Best effort; the child.kill below is the last resort.
+    // Best effort; the caller still has child.kill as a last resort.
+  }
+  try {
+    const encoded = Buffer.from(script, "utf16le").toString("base64");
+    const child = spawn(powershell, ["-NoProfile", "-NonInteractive", "-EncodedCommand", encoded], {
+      windowsHide: true,
+      stdio: "ignore"
+    });
+    child.unref();
+  } catch {
+    // Best effort; the caller still has child.kill as a last resort.
   }
 }
 
