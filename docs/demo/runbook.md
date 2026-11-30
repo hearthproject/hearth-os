@@ -1,11 +1,12 @@
 # Eight-minute offline demo: crash, recover, replay, eval
 
-更新：2026-11-30。目标：不调用真实模型，在一台干净机器上 8 分钟内证明四件事：
+更新：2026-11-30。目标：不调用真实模型，在一台干净机器上 8 分钟内证明五件事：
 
-1. 操作账本在 8 个崩溃点不重复副作用；
-2. 18 项长跑/恢复矩阵通过；
-3. Cassette 严格重放能拒绝指纹漂移；
-4. 评测 catalog 63 题校验通过。
+1. 真实 `SIGKILL` 后，账本留下未结算操作，恢复时不重复副作用；
+2. 操作账本在 8 个确定性崩溃点不重复副作用；
+3. 18 项长跑/恢复矩阵通过；
+4. Cassette 严格重放能拒绝指纹漂移；
+5. 评测 catalog 63 题校验通过。
 
 全程离线，不需要 API key。演示脚本：`npm run demo:8min`；最近一次输出在 `docs/demo/eight-minute-last-run.md`。
 
@@ -45,9 +46,19 @@ npm run test:longrun
 - `resumes twice from committed checkpoints without replaying tools`；
 - `keeps a stalled child visible and resumes it from a persisted session`。
 
-讲解点：这里的“kill”是确定性故障注入，不是真实 `kill -9`；它证明状态机，不证明真实内核时序。真实进程被杀由 `runtime-operations` 的 unknown 语义兜底。
+讲解点：这里的“kill”是确定性故障注入，不是真实 `kill -9`；它证明状态机，不证明真实内核时序。真实进程被杀见下一节。
 
-## 3. 账本与重放（120 秒）
+## 3. 真实 kill -9（60 秒）
+
+```bash
+npm run demo:crash
+```
+
+预期：7 个 PASS，`signal=SIGKILL`，账本从 `dispatched` 变 `unknown`，同一 tool call 重跑执行 0 次，效果文件 sha256 不变。证据在 `docs/demo/crash-recovery-last-run.md`。
+
+讲解点：子进程真的在 T1 之后、T2 之前被杀；父进程重新打开 JSONL 账本，标 unknown，再由 runtime 的 replay guard 拒绝执行。这是内核级终止，不是 hook。
+
+## 4. 账本与重放（120 秒）
 
 ```bash
 npx vitest run packages/agent-runtime/src/operations/runtime-operations.test.ts packages/agent-runtime/src/harness/cassette.test.ts
@@ -60,7 +71,7 @@ npx vitest run packages/agent-runtime/src/operations/runtime-operations.test.ts 
 
 讲解点：重复副作用为 0 是测试断言，不是口头承诺。
 
-## 4. 评测 catalog（90 秒）
+## 5. 评测 catalog（90 秒）
 
 ```bash
 cd D:/App/hearth-eval
@@ -71,7 +82,7 @@ npx tsx packages/eval-cli/src/index.ts validate --repo . --json
 
 讲解点：63 题里有 10 道长程题（30–60 步、600–900s）。catalog 通过不代表跑过；`ablation.md` 明确写 0 次执行。
 
-## 5. Docker（可选，90 秒）
+## 6. Docker（可选，90 秒）
 
 ```bash
 docker pull node:22-bookworm-slim
@@ -82,7 +93,7 @@ npx vitest run apps/server/src/sandbox/docker-integration.test.ts
 
 预期：`2 passed`。一条验证只读 rootfs + workspace 写入，一条验证默认断网。没有 Docker 就跳过，不影响前四步。
 
-## 6. 收尾（30 秒）
+## 7. 收尾（30 秒）
 
 ```bash
 cd D:/App/hearth-os && git status --short
@@ -98,8 +109,9 @@ cd D:/App/hearth-eval && git status --short
 | 0:00 | 终端准备 | 这不是模型 demo，是运行时证据 demo |
 | 0:30 | `bench:fixture` | 三种终态分类 |
 | 2:00 | `test:longrun` | 18 项，500 轮、两次恢复 |
-| 4:30 | 账本测试 | 8 个崩溃点、unknown 不重放 |
-| 6:00 | cassette | 指纹漂移拒绝重放 |
+| 4:00 | `demo:crash` | 真 SIGKILL、unknown、0 重复副作用 |
+| 5:00 | 账本测试 | 8 个确定性崩溃点、unknown 不重放 |
+| 6:10 | cassette | 指纹漂移拒绝重放 |
 | 7:00 | eval validate | 63 题、10 长程 |
 | 7:30 | Docker（可选） | 2/2 真容器 |
 | 8:00 | 收尾 | 未执行项如实留白 |

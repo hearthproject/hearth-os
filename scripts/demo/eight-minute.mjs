@@ -36,7 +36,7 @@ function finish(ok) {
     "| --- | --- | --- | --- |",
     ...results.map((item) => `| ${item.step} | \`${item.command}\` | ${item.ok ? "pass" : "fail"} | ${(item.durationMs / 1000).toFixed(1)}s |`),
     "",
-    "This demo uses fixtures and deterministic crash injection. It does not call a model and does not produce a benchmark score.",
+    "This demo uses fixtures, one real SIGKILL recovery, and deterministic crash injection. It does not call a model and does not produce a benchmark score.",
     ""
   ];
   mkdirSync(dirname(logPath), { recursive: true });
@@ -47,12 +47,13 @@ function finish(ok) {
 run("1 fixture bench", repoRoot, "npm", ["run", "bench:fixture"]);
 run("2 crash/recovery matrix", repoRoot, "npm", ["run", "test:longrun"]);
 run("3 ledger + cassette", repoRoot, "npx", ["vitest", "run", "packages/agent-runtime/src/operations/runtime-operations.test.ts", "packages/agent-runtime/src/harness/cassette.test.ts"]);
-run("4 eval catalog", evalRoot, "npx", ["tsx", "packages/eval-cli/src/index.ts", "validate", "--repo", ".", "--json"]);
+run("4 real kill -9 recovery", repoRoot, "npm", ["run", "demo:crash"]);
+run("5 eval catalog", evalRoot, "npx", ["tsx", "packages/eval-cli/src/index.ts", "validate", "--repo", ".", "--json"]);
 
 if (process.env.HEARTH_DEMO_DOCKER === "1") {
-  run("5 docker sandbox", repoRoot, "npx", ["vitest", "run", "apps/server/src/sandbox/docker-integration.test.ts"]);
+  run("6 docker sandbox", repoRoot, "npx", ["vitest", "run", "apps/server/src/sandbox/docker-integration.test.ts"]);
 } else {
-  console.log("\n[5 docker sandbox] skipped (set HEARTH_DEMO_DOCKER=1 to run)");
+  console.log("\n[6 docker sandbox] skipped (set HEARTH_DEMO_DOCKER=1 to run)");
 }
 
 finish(true);

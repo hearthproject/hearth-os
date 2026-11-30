@@ -28,6 +28,7 @@
     "test:longrun": "vitest run --config vitest.longrun.config.ts",
     "pretest:longrun": "npm run build -w @hearth/agent-runtime",
     "demo:8min": "node scripts/demo/eight-minute.mjs",
+    "demo:crash": "tsx scripts/demo/crash-recovery.ts",
     "storage:prune": "tsx scripts/storage-prune.ts",
     "bench:aci": "tsx scripts/bench/aci-bench.ts post-change.json",
     "bench:legacy": "tsx scripts/bench/legacy-aci.ts pre-change.json",

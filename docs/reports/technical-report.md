@@ -201,7 +201,7 @@ npm run eval:human:status
 
 ## 9. 威胁与效度
 
-- **内部效度：** 崩溃注入是确定性 hook，不是真实 kill -9；它能证明账本状态机，但不能证明真实进程被杀时的时序。
+- **内部效度：** 8 个崩溃点仍是确定性 hook；另有一个真实 `SIGKILL` 演示（`npm run demo:crash`）证明 T1 后、T2 前进程被杀时账本留下 `dispatched`、恢复标 `unknown`、重跑不执行工具。单个真实样本不能覆盖所有内核时序。
 - **外部效度：** 63 道题是自建题，不能替代 Terminal-Bench/SWE-bench；pilot 必须标 subset。
 - **统计效度：** 没有 120 次执行，paired bootstrap 只有实现与单测，没有真实配对样本。
 - **结论效度：** 所有“未执行”都留在表里；不用 0 代替缺失，不用旧数据倒推新成本。
