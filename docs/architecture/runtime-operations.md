@@ -23,7 +23,7 @@ M1 引入 T1/T2 操作合同：
 
 ## 存储
 
-- 服务端：SQLite `run_operations`；与 runtime journal、背景进程注册表一起进入 schema v40。
+- 服务端：SQLite `run_operations`；与 runtime journal、背景进程注册表一起在 schema v40 引入，当前 schema 已演进到 v45。
 - standalone / 评测：`JsonlOperationLedger`，每次状态转换追加一行并 `fsync`；重启时回放，损坏的尾行忽略。
 - runtime 只依赖 `OperationLedger` 接口，不直接依赖 `node:sqlite`；server 通过 `SqliteOperationLedger` 注入。
 

@@ -155,7 +155,7 @@ Runtime 在每个模型回合、每个工具步骤、等待输入和最终完成
 工具调用不再只靠内存里的 Promise。审批通过后先写 `prepare`（意图、参数摘要、`beforeDigest`），再写 `dispatch`，工具返回后才 `settle`；超时、中止或外部写缺回执记为 `unknown`，下一进程拒绝自动重放，并把未结算结果交给模型先核对。
 
 - 服务端 `SqliteOperationLedger` 写入 `run_operations`；standalone / 评测使用 JSONL 账本。
-- 服务端 runtime journal 并入 SQLite `events`（schema v40）；消息、工具结算、检查点和 run 边界是同一份事实。
+- 服务端 runtime journal 并入 SQLite `events`（schema v45）；消息、工具结算、检查点和 run 边界是同一份事实。
 - 后台 shell 写入 `background_processes`（session、PID、真实创建时间、命令、日志路径、task/run、状态与退出码）；宿主重启时按 PID + 创建时间判定，活的杀进程树、复用的只标 `lost`。
 - 终态 run 输出 `run-evidence.json`，并执行物理 cleanup；已登记 shell 进程会被真正终止，`confirmed / failed` 写回操作账本。
 

@@ -12,11 +12,26 @@
 - 资料库 HNSW：真实图构建、确定性 level、序列化只存链接；≤3000 chunk 持久化，空索引回退暴力 cosine。
 - 记忆混合召回：lexical + 本地 n-gram dense + RRF(k=60)，按 tier 指数衰减；冲突检测与来源视图；新增 `/memory` 检查面板。
 
+### Wave 8 — 模块拆分与行数门禁
+
+- `apps/server/src/app.ts` 4020 → 707 行：schemas、tool-decision、task-security 与 routes-a…d / routes-context 拆到 `app/`。
+- `apps/server/src/scheduler.ts` 4861 → 1353 行：loop、run-task、run-attempt、runtime-events、state-machine 拆到 `scheduler/`；状态机 7 条迁移矩阵测试。
+- `packages/eventlog/src/database.ts` 5994 → 15 行：`store/` 聚合模块与 `migrations/` 承接；`HearthStore` 继承链保留兼容 API。
+- `apps/server/src/native-executor.ts` 2043 → 1091 行：沙箱准备与产物规范化移到 `sandbox/native-sandbox.ts`、`evidence/deliverable-normalization.ts`。
+- `apps/web/src/pages/ChatPage.tsx` 3297 → 1486 行：渲染树、展示组件与查询派生状态拆到 `pages/chat/`。
+- `packages/core/src/types.ts`、`packages/agent-runtime/src/tools.ts`、`runtime.ts` 按域拆分；公共导出改为 barrel。
+- `scripts/check-file-size.mjs` 债务清单清空；`npm run knip` exit 0。
+
 ### Wave 9 — 数据、CLI、报告
 
 - `scripts/data/export-trajectories.ts` + `npm run data:export`：事件账本导出 SFT/DPO JSONL，脱敏、schema 校验；DPO 只来自显式 `task.preference`。
 - 技术报告：`docs/reports/durable-execution.md`、`docs/reports/cassette-replay.md`。
 - 五分钟演示：`docs/demo/runbook.md`。
+
+### Wave 10 — 发布审计
+
+- `npm run release:audit` 与 `release:build` 产物审计；0.9.0 安装包与便携 zip 构建完成。
+- `docs/releases/install-acceptance.md` 记录静默安装、文件版本与资源落盘核对；签名与干净机验收仍留空。
 
 ## 0.9.0 - 2026-11-27
 

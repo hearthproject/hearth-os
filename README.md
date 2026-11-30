@@ -122,7 +122,7 @@ npm run typecheck && npm test && npm run build && npm run docs:build
 
 | 领域 | 状态 | 证据 | 留空 |
 |---|---|---|---|
-| 运行时稳定 | 完成 | 162 个测试文件、1280 个用例通过；长跑矩阵 18/18；每个终态 run 输出 `run-evidence.json` | 真实用户长期崩溃恢复演练 |
+| 运行时稳定 | 完成 | 195 个测试文件（194 通过、1 跳过）、1428 个用例（1411 通过、17 跳过）；长跑矩阵最近记录 18/18；每个终态 run 输出 `run-evidence.json` | 真实用户长期崩溃恢复演练 |
 | Windows 沙箱 | 代码闭环 | 12 项真实测试：越界写、只读、junction 逃逸、密钥过滤、网络拒绝、PTY 与 Job 关闭 | 非管理员环境之外的发行版验证、企业策略兼容 |
 | 持久后台任务 | 完成 | SQLite `background_processes`、PID + 创建时间恢复、`lost` 标记与进程树清理 | 跨宿主重启的终端状态恢复（明确不做） |
 | 浏览器 | 代码闭环 | 13 个工具、独立 profile、证据目录与页面断言 | 日常 Chrome 扩展桥、验证码/风控站点 |
@@ -239,7 +239,7 @@ npm run tauri:build
 
 生成 `release\Hearth_0.9.0_x64-setup.exe`（NSIS 按用户安装，免 UAC，安装到 `%LOCALAPPDATA%\Programs\Hearth`）。安装后双击开始菜单的 Hearth 即可；关窗会隐藏到托盘，托盘菜单负责退出、环境体检、桌面助手、数据目录和日志目录。首次启动会让你选择现有 `.hearth` 或新建数据目录。也可以直接从 [GitHub Releases](https://github.com/hearthproject/hearth-os/releases) 下载同一个安装包或便携 zip，下载后用 `SHA256SUMS.txt` 核对。
 
-桌面版只保留 Tauri 实现：内置官方 Node 22.23.2、npm 10.9.8 和全部服务端功能，0.9.0 安装包 30.5 MiB、便携包 47.2 MiB。Codex 使用系统中的 `codex.exe`，不内置 479 MiB 平台二进制。
+桌面版只保留 Tauri 实现：内置官方 Node 22.23.2、npm 10.9.8 和全部服务端功能，0.9.0 发布包安装包 30.3 MiB、便携包 46.6 MiB（11-30 重建的安装包为 36.7 MiB，静默安装通过）。Codex 使用系统中的 `codex.exe`，不内置 479 MiB 平台二进制。
 
 构建、体积、数据目录、日志、托盘、环境体检和已知限制见 [docs/design/desktop.md](docs/design/desktop.md)；从 Electron 到约 131 MiB 的完整压缩过程、体积去向和使用前提见 [docs/design/desktop-compression.md](docs/design/desktop-compression.md)。
 
@@ -279,6 +279,7 @@ Codex 执行器优先使用统一模型绑定；没有绑定时读取现有的 `
 | 路径 | 内容 |
 |---|---|
 | `.hearth/hearth.sqlite` | 任务、运行、审批、效果、对账、记忆、上下文、设置、模型档案与事件 |
+| `.hearth/evidence.sqlite` | 统一证据契约、产物 Provenance 与内容寻址 blob 引用 |
 | `.hearth/master.key` | 本机 AES-256-GCM 密钥，用于加密设置字段 |
 | `.hearth/context/blobs/` | 超过内联阈值的上下文正文，以 SHA-256 命名 |
 | `.hearth/executors/` | 托管执行器安装目录与隔离的 Codex/DeepSeek Harness 运行目录 |
@@ -332,23 +333,27 @@ hearth-os/
 │   ├── core/                                         # 领域类型（types/core·work·memory·context）、执行模式与状态机
 │   ├── eventlog/                                     # **只追加事件账本**：SQLite WAL、schema v45、store/ 继承链与 migrations
 │   ├── agent-runtime/                                # **通用 Agent 内核**：工具循环、预算、压缩、沙箱契约
-│   │   ├── src/agent-runtime 域模块                    # runtime/（helpers 与压缩）、tools/（read·write·shell·remote）、types
+│   │   ├── src/runtime/ + src/tools/                 # 运行期 helper、压缩与按域工具（read·write·shell·remote）
 │   │   ├── src/harness/                              # 编码 harness：命令策略、快照、hooks、后台任务
 │   │   └── src/operations/                           # T1/T2 操作合同与 JSONL 账本
 │   ├── codex-executor/                               # Codex 适配器与 Profile 探测
 │   └── deepseek-executor/                            # DeepSeek Harness 适配器
 ├── docs/                                             # 中英双语 VitePress 文档站
-│   ├── design/                                       # 模块设计（含沙箱、原生运行时、桌面与压缩）
+│   ├── design/                                       # 33 篇模块设计（执行器团队、沙箱、桌面、存储与压缩）
 │   ├── architecture/                                 # 18 篇代码视角架构说明 + index.md
-│   ├── delivery/                                     # 六阶段、24 个小阶段与验收状态
-│   ├── evaluation/                                   # native 30 题基线与最终报告
+│   ├── delivery/                                     # 六阶段、24 个小阶段、当前状态与 2026-11 验收
+│   ├── evidence/                                     # 能力矩阵与 Wave 0–6 执行记录
+│   ├── evaluation/                                   # native 30 题、Wave 0 基线与专项验证
+│   ├── ops/                                          # 可观测性、Worker、配额与容量
+│   ├── research/                                      # 执行器边界与团队模式调研
+│   ├── releases/                                     # 0.9.0 发布说明与安装验收
 │   ├── log/                                          # Day01–Day08 开发日志
-│   ├── reference/                                    # 工程、决策、风险、术语与 source-map
+│   ├── reference/                                    # 工程、决策、风险、术语、ADR 与 source-map
 │   ├── en/                                           # 部分英文镜像
 │   ├── public/                                       # hero、brand/ 与 screenshots/
 │   ├── .vitepress/                                   # config.mts、delivery-sidebar.mjs 与主题
 │   └── index.md                                      # 文档站首页
-├── scripts/                                          # E2E、README 截图、架构图与发版脚本
+├── scripts/                                          # E2E、截图、架构图、数据导出、行数门禁与发版脚本
 ├── tools/windows-helper/                             # helper.mjs 与 windows.ps1 桌面助手
 ├── assets/                                           # 架构图与流程图（3 张 SVG）
 ├── package.json / package-lock.json                  # npm workspaces 与 dev / build / test / docs 脚本
@@ -393,6 +398,9 @@ hearth-os/
 - [构建、签名与发版](https://hearthproject.github.io/hearth-os/reference/releasing.html) — Tauri 构建、更新签名和发布产物。
 - [交付与进度](https://hearthproject.github.io/hearth-os/delivery/) — 历史路线与当前范围。
 - [当前交付状态](https://hearthproject.github.io/hearth-os/delivery/status.html) — 当前能力矩阵、验证证据与未完成验收。
+- [证据与能力矩阵](https://hearthproject.github.io/hearth-os/evidence/capability-matrix.html) — Wave 0–9 的代码位置、证据等级与已知限制。
+- [0.9.0 发布说明](https://hearthproject.github.io/hearth-os/releases/0.9.0.html) — 本版能力、结构拆分与安装验收。
+- [运维与观测](https://hearthproject.github.io/hearth-os/ops/observability.html) — OpenTelemetry、Prometheus、Worker 租约、配额与容量模型。
 - [2026-11 验收报告](https://hearthproject.github.io/hearth-os/delivery/acceptance-2026-11.html) — 测试矩阵、手动检查、留空项和回退。
 - [评测与结果](https://hearthproject.github.io/hearth-os/evaluation/) — native 30 题基线、最终报告与评测边界。
 - [开发日志](https://hearthproject.github.io/hearth-os/log/day-08.html) — 通用执行内核升级、评测拆分与 native 30 题结果。
@@ -420,14 +428,14 @@ hearth-os/
 
 ## 验证
 
-2026-11-23 的当前结果：
+2026-11-30 的当前结果：
 
 ```bash
-npm run version:check   # 版本一致：7 个 workspace + Cargo + Tauri + lockfile
+npm run version:check   # 版本一致：0.9.0，7 个 workspace + Cargo + Tauri + lockfile
 npm run typecheck       # 0 error
-npm test                # 140 个测试文件、946 个用例（931 通过、15 跳过）
-npm run test:longrun    # 18/18 崩溃点与恢复矩阵
-npm run build           # Web 构建通过（JS 643.06 kB / CSS 158.97 kB）
+npm test                # 195 个测试文件、1428 个用例（1411 通过、17 跳过）
+npm run test:longrun    # 最近记录 18/18 崩溃点与恢复矩阵
+npm run build           # Web 构建通过（主入口 JS 559.94 kB / CSS 225.25 kB）
 npm run docs:build      # 文档构建通过
 npm run first:run -- --fake  # 首跑脚本离线自检
 npm run storage:prune   # 默认预演（需已有 .hearth 数据目录）
