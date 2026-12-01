@@ -271,15 +271,30 @@ export async function waitForWake(host: SchedulerHost): Promise<void> {
       return;
     }
     await new Promise<void>((resolve) => {
-      host.wakeResolver = resolve;
+      let timer: ReturnType<typeof setTimeout> | null = null;
+      const finish = () => {
+        if (timer) { clearTimeout(timer); timer = null; }
+        if (host.wakeResolver !== finish) return;
+        host.wakeResolver = null;
+        host.wakePending = false;
+        resolve();
+      };
+      host.wakeResolver = finish;
+      if (host.wakePending || host.stopped) {
+        finish();
+        return;
+      }
+      timer = setTimeout(finish, 500);
+      (timer as any).unref?.();
     });
 }
 
 export function wake(host: SchedulerHost): void {
+    host.wakePending = true;
     const resolve = host.wakeResolver;
-    host.wakeResolver = null;
-    if (resolve) resolve();
-    else host.wakePending = true;
+    if (resolve) {
+      resolve();
+    }
 }
 
 export function assertCompleted(host: SchedulerHost, result: ExecutionOutcome): void {

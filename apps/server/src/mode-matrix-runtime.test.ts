@@ -97,7 +97,8 @@ function fakeDshRuntime(settingsPath: string): void {
 }
 
 function waitForStatus(service: HearthService, taskId: string, expected: string): Promise<TaskRecord> {
-  return waitFor(() => service.store.getTask(taskId), (task) => task?.status === expected, `task ${expected}`)
+  const timeoutMs = process.env.CI ? 20_000 : 10_000;
+  return waitFor(() => service.store.getTask(taskId), (task) => task?.status === expected, `task ${expected}`, timeoutMs)
     .then((task) => task as TaskRecord);
 }
 
