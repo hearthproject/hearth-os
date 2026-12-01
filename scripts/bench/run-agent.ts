@@ -2,7 +2,10 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { BENCH_RUN_BUDGET, CODING_REMINDERS, CODING_RUN_BUDGET, codingFinishIssue, codingSystemPrompt, createAgentState, createBuiltinTools, defaultTaskPermissions, environmentBlock, resolveSandboxPolicy, runAgent } from "../../packages/agent-runtime/src/index.ts";
 import type { AgentModel, AgentTool, SandboxRuntime } from "../../packages/agent-runtime/src/index.ts";
+import { JsonlOperationLedger } from "../../packages/agent-runtime/src/operations/journal-ledger.ts";
+import { variantById } from "../../apps/server/src/evidence/variant.ts";
 import { DockerSandboxProvider } from "../../apps/server/src/sandbox/docker-sandbox.ts";
+import { WindowsNativeSandboxProvider } from "../../apps/server/src/windows-native-sandbox.ts";
 import { streamAgentTurn } from "../../apps/server/src/model-agent.ts";
 import type { ModelSettings } from "../../apps/server/src/model-settings.ts";
 import type { ModelProtocol } from "../../packages/core/src/index.ts";
@@ -30,9 +33,14 @@ async function main(): Promise<void> {
   mkdirSync(outDir, { recursive: true });
   const maxDurationArg = arg("max-duration");
   const maxTokensArg = arg("max-tokens");
+  const variantId = arg("variant", "baseline");
+  const variant = variantById(variantId);
+  const overrides = variant.overrides;
   const budget = benchmarkMode
     ? {
         ...BENCH_RUN_BUDGET,
+        ...(overrides.maxTurns ? { maxTurns: overrides.maxTurns } : {}),
+        ...(overrides.maxToolCalls ? { maxToolCalls: overrides.maxToolCalls } : {}),
         ...(maxDurationArg ? { maxDurationMs: Math.max(1_000, Math.round(Number(maxDurationArg) * 1_000)) } : {}),
         ...(maxTokensArg ? { maxTokens: Math.max(1_000, Math.round(Number(maxTokensArg))) } : {})
       }
@@ -49,6 +57,13 @@ async function main(): Promise<void> {
     apiKey: required("api-key", process.env.HEARTH_MODEL_API_KEY ?? process.env.OPENAI_API_KEY),
     updatedAt: null
   };
+  const compactTriggerTokens = overrides.compactionThreshold
+    ? Math.max(8_000, Math.floor(settings.contextWindowTokens * overrides.compactionThreshold))
+    : undefined;
+  const runId = `bench-${process.pid}-${Date.now().toString(36)}`;
+  const operationLedger = benchmarkMode && overrides.ledgerMode !== "off"
+    ? new JsonlOperationLedger({ path: join(outDir, "operations.jsonl") })
+    : undefined;
 
   const permissions = defaultTaskPermissions({
     workspaceRoot,
@@ -61,8 +76,12 @@ async function main(): Promise<void> {
   });
   const state = createAgentState(workspaceRoot);
   const model: AgentModel = (messages, tools, onDelta, signal) => streamAgentTurn(settings, messages, tools, onDelta, { signal });
+  const sandboxMode = arg("sandbox", benchmarkMode ? "windows" : "none");
+  const shellHint = sandboxMode === "docker"
+    ? "\nThe shell executes inside a Linux Docker container. Use POSIX bash commands and paths under /workspace; Node is the Linux runtime."
+    : "";
   const systemPrompt = benchmarkMode
-    ? `You are running an offline benchmark task. Work only inside the provided workspace and follow the instruction exactly. Do not ask the user questions; use the shell and editing tools to finish the task. Call finish_task only after running the repository's tests or an equivalent check.\n\n${environmentBlock({
+    ? `You are running an offline benchmark task. Work only inside the provided workspace and follow the instruction exactly. Do not ask the user questions; use the shell and editing tools to finish the task. Call finish_task only after running the repository's tests or an equivalent check.${shellHint}\n\n${environmentBlock({
         cwd: workspaceRoot,
         outDir,
         profile: "coding",
@@ -76,10 +95,11 @@ async function main(): Promise<void> {
         mode: "build",
         extraInstructions: [`Goal file/workspace: ${workspaceRoot}`, `Expected outputs: ${outDir}`]
       });
-  const sandboxMode = arg("sandbox", benchmarkMode ? "docker" : "none");
   let sandbox: SandboxRuntime | undefined;
   if (sandboxMode && sandboxMode !== "none") {
-    if (sandboxMode !== "docker") throw new Error(`Unsupported --sandbox ${sandboxMode}; use docker or none`);
+    if (sandboxMode !== "docker" && sandboxMode !== "windows") {
+      throw new Error(`Unsupported --sandbox ${sandboxMode}; use docker, windows or none`);
+    }
     const selection = resolveSandboxPolicy({
       permissions,
       workspaceRoot,
@@ -88,7 +108,7 @@ async function main(): Promise<void> {
       defaultMode: "workspace-write"
     });
     if (!selection.policy) throw new Error(`Sandbox profile did not produce a policy: ${selection.warnings.join("; ")}`);
-    const provider = new DockerSandboxProvider();
+    const provider = sandboxMode === "docker" ? new DockerSandboxProvider() : new WindowsNativeSandboxProvider();
     await provider.probe();
     sandbox = { provider, policy: selection.policy };
   }
@@ -98,6 +118,17 @@ async function main(): Promise<void> {
     "run_tests", "diagnostics", "finish_task"
   ]);
   const tools: AgentTool[] = createBuiltinTools().filter((tool) => !benchmarkMode || BASE_TOOLS.has(tool.definition.name));
+  const toolEvents: Array<{ callId: string; name: string; effect: string; args: Record<string, string>; at: string }> = [];
+  const traceArgs = (value: unknown): Record<string, string> => {
+    if (!value || typeof value !== "object") return {};
+    const record = value as Record<string, unknown>;
+    const picked: Record<string, string> = {};
+    for (const key of ["path", "file_path", "filePath", "target", "to", "from", "command", "cmd", "url"]) {
+      const item = record[key];
+      if (typeof item === "string" && item.length > 0) picked[key] = item.slice(0, 500);
+    }
+    return picked;
+  };
 
   const result = await runAgent({
     model,
@@ -112,8 +143,14 @@ async function main(): Promise<void> {
     state,
     profile: "coding",
     mode: "build",
+    runId,
+    ...(operationLedger ? { operationLedger } : {}),
+    ...(compactTriggerTokens ? { compactTriggerTokens } : {}),
+    ...(overrides.toolPolicy === "deferred"
+      ? { directTools: overrides.directTools ?? [], deferRemaining: true }
+      : {}),
     toolTimeoutMs: benchmarkMode ? 5 * 60_000 : 10 * 60_000,
-    maxParallelTools: benchmarkMode ? 2 : 4,
+    maxParallelTools: overrides.maxParallelTools ?? (benchmarkMode ? 2 : 4),
     keepRecentToolOutputs: 3,
     ...(benchmarkMode ? {} : { reminders: CODING_REMINDERS }),
     contextWindowTokens: settings.contextWindowTokens,
@@ -121,7 +158,17 @@ async function main(): Promise<void> {
     isFullPermission: () => false,
     validateFinish: (result, context) => codingFinishIssue(context, result),
     onEvent: (event) => {
-      if (event.type === "tool.started") console.error(`[tool] ${event.call.name}`);
+      if (event.type === "tool.started") {
+        const definition = tools.find((tool) => tool.definition.name === event.call.name)?.definition;
+        toolEvents.push({
+          callId: event.call.id,
+          name: event.call.name,
+          effect: definition?.effect ?? "unknown",
+          args: traceArgs(event.call.arguments),
+          at: new Date().toISOString()
+        });
+        console.error(`[tool] ${event.call.name}`);
+      }
       if (event.type === "tool.finished") console.error(`[tool] ${event.call.name} ${event.result.isError ? "error" : "ok"} ${event.durationMs}ms`);
       if (event.type === "notice") console.error(`[notice] ${event.message}`);
     }
@@ -136,9 +183,12 @@ async function main(): Promise<void> {
     toolCalls: result.toolCalls,
     usage: result.usage,
     outputs: result.outputs,
+    toolEvents,
+    metrics: result.metrics ?? null,
     messages: benchmarkMode ? undefined : result.messages,
     model: settings.model,
     provider: settings.providerName,
+    variant: variantId,
     sandbox: sandbox ? sandbox.provider.id : "none",
     startedAt,
     finishedAt: new Date().toISOString()

@@ -209,7 +209,15 @@ export class DockerSandboxProvider implements SandboxProvider {
       if (HOST_ONLY_ENV.has(key)) continue;
       args.push("-e", `${key}=${value}`);
     }
-    args.push(this.image, ...request.argv);
+    // The host shell on Windows is PowerShell, which the Linux image cannot
+    // exec. The shell tool always puts the full command string last, so run
+    // that string through bash inside the container instead.
+    const hostShell = request.argv[0] ?? "";
+    const command = request.argv[request.argv.length - 1] ?? "";
+    const containerArgv = process.platform === "win32" && /^(?:[A-Za-z]:[\\/]|\\\\)/.test(hostShell)
+      ? ["/bin/bash", "-lc", command]
+      : request.argv;
+    args.push(this.image, ...containerArgv);
     return {
       argv: args,
       cwd: workspaceRoot,
