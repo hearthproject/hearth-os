@@ -1,9 +1,9 @@
 # Hearth：可恢复 Agent 运行时的设计与证据
 
 版本：0.9.0 预发布线  
-日期：2026-11-30  
+日期：2026-12-01  
 范围：`hearth-os` + `hearth-eval`  
-状态：机制已实现并有真实本地运行记录；真实模型跑分、外部 pilot 与人工校准未执行，本文不补数字。
+状态：机制已实现并有真实本地运行记录；2026-12-01 完成 120 次真实模型消融矩阵（单网关/单模型），外部 pilot 与人工校准仍未执行，本文不补数字。
 
 ## 摘要
 
@@ -117,19 +117,19 @@ Sandbox Provider（Windows AppContainer / Docker）
 
 **已测：** 11 个运行时操作场景，8 个崩溃点，全部通过；生产账本 145 条操作中 140 settled、5 unknown，unknown 不被自动重放。
 
-**未测：** 真实模型长程任务下的重复副作用率、P95 开销。没有 120 次消融，因此不能回答“账本把 X% 降到 0”。
+**2026-12-01 真实矩阵：** baseline 30 次运行共 238 次副作用调用、18 次重复；逐 run 平均重复率 4.6%（聚合 18/238 = 7.6%）。`ledger-off` 225 次、17 次重复；逐 run 平均 4.9%（聚合 7.6%）。配对差 **-1.4 pp（95% CI -4.1–0.8 pp）**，区间跨 0。真实模型长程任务没有显示账本降低重复副作用。
 
-**结论：** 机制在确定性故障注入下成立；生产数据只有 5 个 unknown，样本不足以给概率。
+**结论：** 机制在确定性故障注入下成立；真实 120 矩阵中账本的重复副作用收益不成立，不能写“账本把 X% 降到 0”。
 
 ### RQ2：延迟工具目录能否降 token/轮而不降成功率？
 
-**已具备、未执行。** `tools-deferred` 变体与 2 道工具选择题（`LONG-TOOL-01/02`，25/30 次工具预算）已进入 10 题消融矩阵，`variantById` 可解析；120 次计划已生成，0 次执行（无模型 key）。不报告 token 降幅。
+**已执行，负结果。** `tools-deferred` 30 次运行客观通过 28/30，baseline 26/30；平均输入 token **75,126 vs 63,876**（高约 17.6%），总成本 $0.26 vs $0.18。延迟工具目录没有降低输入 token，反而增加；不能声称 token 收益，只能报告通过率有 +5.3 pp 的正向信号（3 次重复，区间不足以确认）。
 
 ### RQ3：上下文压缩是否省 token，是否引入协议错误？
 
-**已测的负结果：** 历史 OS 事件中 90 次 `runtime.compacted` end，90/90 `compacted:false`。压缩机制执行了检查，但没有真正压缩。因此不能引用“压缩省了 X%”。
+**已测的负结果：** 历史 OS 事件中 90 次 `runtime.compacted` end，90/90 `compacted:false`。压缩机制执行了检查，但没有真正压缩。因此不能引用历史“压缩省了 X%”。
 
-**已具备、未执行。** 新增 2 道 >20k token 压缩题（`LONG-COMPACT-01/02`，输入 272KB/421KB），`context-compact` 阈值降到 0.15；矩阵计划含 30 次压缩运行，但 0 次执行，协议错误率与 `sanitizeToolPairs` 收益仍未有真实数据。
+**2026-12-01 真实矩阵（正向信号）：** `context-compact` 30/30 客观通过，baseline 26/30；平均输入 token **46,296 vs 63,876**（低约 27.5%），真实压缩 **0.10 次/run**（3 次 / 30 runs），总成本 $0.15 vs $0.18。只有 3 次重复、单模型单网关，不能外推；历史 90/90 no-op 仍然保留为负结果。
 
 ### RQ4：judge 与人类一致吗？
 
@@ -145,14 +145,14 @@ Sandbox Provider（Windows AppContainer / Docker）
 |---|---:|---|
 | 操作账本 settled / unknown | 140 / 5 | 真实生产记录 |
 | 崩溃点覆盖 | 8 | 单元/集成测试 |
-| 重复副作用 | 0（测试断言） | 确定性故障注入 |
+| 重复副作用 | 逐 run 平均 baseline 4.6% / ledger-off 4.9%（120 次真实 run） | 真实矩阵；聚合 18/238 与 17/225 均为 7.6% |
 | 评测题 | 70（17 长程：10 领域 + 7 机制） | catalog 校验 |
-| 消融计划 | 120 runs（4 变体 × 10 题 × 3 次） | 计划文件，未执行 |
-| 消融执行 | 0 | 无 key |
+| 消融计划 | 120 runs（4 变体 × 10 题 × 3 次） | 计划文件 |
+| 消融执行 | **120/120，$0.7681，7 条失败（6 预算 + 1 grader 误杀）** | 真实网关 + Docker 矩阵 |
 | judge 评分 | 258（118 pass） | 历史 DB |
 | 人工复核 | 0 | DB |
 | Docker 真实容器 | 2/2（Windows + Linux CI） | 真实 `docker run` |
-| Harbor pilot | 未执行 | 无 key / 数据集 |
+| Harbor pilot | 未执行 | Harbor 数据集/容器未接通 |
 
 ## 6. 负结果
 
@@ -164,8 +164,8 @@ Sandbox Provider（Windows AppContainer / Docker）
 
 ## 7. 限制
 
-- 没有模型 key，所有真实模型数字缺失；本文不把 fixture、fake model 或单元测试当成能力分数。
-- 长程题只验证了 case 结构和 command grader 的 golden；没有 30–60 步真实轨迹。
+- 真实矩阵只覆盖一个网关（`amr-link.open-design.ai`）、一个模型（`deepseek-v4.1-flash`）、一台 Windows 宿主 + Docker；不能外推为模型排名。
+- 120 次运行有 22 次 `needs_review`（0.2 抽样），客观分与严格 `passed` 分列；不能把抽样当失败或当通过。
 - 人评样本无产物，κ 不可计算；独立评审人未指定。
 - Docker 已在 Windows Docker Desktop 与 GitHub Actions `ubuntu-latest` 原生 Docker 复验（2/2，run 46416106003）；云主机内核不允许嵌套容器（`unshare: operation not permitted`），未在云主机复现。
 - Harbor adapter 只有合同测试；没有 Harbor 数据集、没有真实 Terminal-Bench 运行。
@@ -204,13 +204,13 @@ npm run eval:human:status
 ## 9. 威胁与效度
 
 - **内部效度：** 8 个崩溃点仍是确定性 hook；另有一个真实 `SIGKILL` 演示（`npm run demo:crash`）证明 T1 后、T2 前进程被杀时账本留下 `dispatched`、恢复标 `unknown`、重跑不执行工具。单个真实样本不能覆盖所有内核时序。
-- **外部效度：** 63 道题是自建题，不能替代 Terminal-Bench/SWE-bench；pilot 必须标 subset。
-- **统计效度：** 没有 120 次执行，paired bootstrap 只有实现与单测，没有真实配对样本。
-- **结论效度：** 所有“未执行”都留在表里；不用 0 代替缺失，不用旧数据倒推新成本。
+- **外部效度：** 70 道题是自建题，不能替代 Terminal-Bench/SWE-bench；pilot 必须标 subset。本轮 120 次真实矩阵只证明自建题上的机制表现。
+- **统计效度：** 120 次执行已完成，但每个变体只有 10 题 × 3 次；`needs_review` 不计入 strict pass，配对 bootstrap 只覆盖双侧 resolved 的样本。正负结论都只在本矩阵口径内成立。
+- **结论效度：** 所有“未执行”都留在表里；不用 0 代替缺失，不用旧数据倒推新成本。`LONG-PERM-01` 的 1 条 grader 误杀已在报告中单列，不静默改分。
 
 ## 10. 下一步
 
-1. 配 key，跑 10 道 LONG × 3 次 × 4 变体；先 `ablation:create`，再 `ablation:report`。
+1. 真实 120 矩阵已完成（4 变体 × 10 题 × 3 次，$0.7681）；下一步是按 `docs/reference/results.md` 的负结果决定是否保留 `ledger-off` / `tools-deferred` 的默认配置，而不是继续加跑同一矩阵。
 2. 跑 Harbor pilot 10 题 + 参考基线 5 题；`results.md` 只填有实验 ID 的六个数。
-3. 真实 run 产出产物后重新 `eval:human:export`，完成 ≥30 条双盲人评，写 κ 与 false pass。
+3. 真实 run 产出产物后重新 `eval:human:export`，完成 ≥30 条双盲人评，写 κ 与 false pass；当前 `human_reviews=0`。
 4. 在 Linux CI runner 上复现 Docker 验收已完成（run 46416106003）；云主机内核禁止 `unshare`，保留为已知限制。
