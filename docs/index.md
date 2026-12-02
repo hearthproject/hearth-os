@@ -18,6 +18,10 @@ hero:
 ---
 
 <nav class="home-quicklinks" aria-label="文档入口">
+  <a href="/hearth-os/%E5%85%A8%E9%83%A8%E6%96%87%E6%A1%A3.html">
+    <span class="home-quicklinks__label">全部文档</span>
+    <span class="home-quicklinks__meta">97 份站点文档的完整中文标题目录</span>
+  </a>
   <a href="#产品界面">
     <span class="home-quicklinks__label">产品界面</span>
     <span class="home-quicklinks__meta">聊天、资料库、交接与执行器</span>

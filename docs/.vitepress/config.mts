@@ -2,14 +2,40 @@ import { defineConfig } from 'vitepress'
 import { withMermaid } from 'vitepress-plugin-mermaid'
 
 const zhNav = [
-  { text: '设计说明', link: '/design/', activeMatch: '^/design/' },
-  { text: '代码架构', link: '/architecture/', activeMatch: '^/architecture/' },
-  { text: '当前状态', link: '/delivery/status', activeMatch: '^/delivery/' },
-  { text: '评测与验证', link: '/evaluation/', activeMatch: '^/evaluation/' },
-  { text: '能力证据', link: '/evidence/capability-matrix', activeMatch: '^/evidence/' },
-  { text: '技术报告', link: '/reports/technical-report', activeMatch: '^/reports/' },
-  { text: '运行指南', link: '/guides/基准测试说明', activeMatch: '^/guides/' },
-  { text: '附录', link: '/reference/', activeMatch: '^/reference/' }
+  { text: '全部文档', link: '/全部文档', activeMatch: '^/全部文档' },
+  {
+    text: '设计与实现',
+    items: [
+      { text: '产品设计', link: '/design/', activeMatch: '^/design/' },
+      { text: '代码架构', link: '/architecture/', activeMatch: '^/architecture/' },
+      { text: '架构决策记录', link: '/adr/', activeMatch: '^/adr/' }
+    ]
+  },
+  {
+    text: '状态与证据',
+    items: [
+      { text: '当前交付状态', link: '/delivery/status', activeMatch: '^/delivery/' },
+      { text: '评测与验证', link: '/evaluation/', activeMatch: '^/evaluation/' },
+      { text: '能力证据', link: '/evidence/capability-matrix', activeMatch: '^/evidence/' },
+      { text: '技术报告', link: '/reports/technical-report', activeMatch: '^/reports/' }
+    ]
+  },
+  {
+    text: '运行与发布',
+    items: [
+      { text: '运行指南', link: '/guides/基准测试说明', activeMatch: '^/guides/' },
+      { text: '运维与观测', link: '/ops/observability', activeMatch: '^/ops/' },
+      { text: '发布说明', link: '/releases/0.9.0', activeMatch: '^/releases/' }
+    ]
+  },
+  {
+    text: '附录',
+    items: [
+      { text: '参考资料', link: '/reference/', activeMatch: '^/reference/' },
+      { text: '安全说明', link: '/security/threat-model', activeMatch: '^/security/' },
+      { text: '品牌规范', link: '/brand/', activeMatch: '^/brand/' }
+    ]
+  }
 ]
 
 const zhDesignSidebar = [
@@ -112,6 +138,20 @@ const zhArchitectureSidebar = [
   }
 ]
 
+const zhSecuritySidebar = [
+  {
+    text: '安全说明',
+    items: [{ text: 'Hearth 威胁模型', link: '/security/threat-model' }]
+  }
+]
+
+const zhBrandSidebar = [
+  {
+    text: '品牌规范',
+    items: [{ text: '品牌标志使用说明', link: '/brand/' }]
+  }
+]
+
 const zhSidebar = {
   '/design/': zhDesignSidebar,
   '/architecture/': zhArchitectureSidebar,
@@ -204,6 +244,9 @@ const zhSidebar = {
       ]
     }
   ],
+
+  '/security/': zhSecuritySidebar,
+  '/brand/': zhBrandSidebar,
   '/adr/': [
     {
       text: '架构决策记录',
@@ -270,7 +313,6 @@ export default withMermaid(
     description:
       'Hearth 是一个单用户、自托管、长期驻留的个人 Agent OS。用持久执行、明确审批和可验证回执，把意图变成可靠的任务。',
     base: '/hearth-os/',
-    srcExclude: ['brand/**'],
     cleanUrls: false,
     lastUpdated: true,
     head: [
