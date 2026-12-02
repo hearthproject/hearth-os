@@ -17,7 +17,7 @@ const required = [
   "CHANGELOG.md",
   "LICENSE",
   "docs/evidence/capability-matrix.md",
-  "docs/demo/runbook.md",
+  "docs/guides/八分钟离线演示.md",
   "docs/reports/durable-execution.md",
   "docs/reports/cassette-replay.md",
   "docs/design/tool-memory-runtime.md",

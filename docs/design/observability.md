@@ -34,4 +34,4 @@ task
 - 内存 exporter 重启清空，不是持久化 tracing 后端。
 - Codex / DSH 执行器不产生与 native 相同的 model/tool span。
 - queue duration 目前只在 native 包装层记录，真实排队时间需要 scheduler 记账。
-- 不做真实压测；100 并发 soak 使用 fake model/tools，见 `docs/evaluation/soak-100.md`。
+- 不做真实压测；100 并发 soak 使用 fake model/tools，见 `scripts/soak-100.ts` 与 `apps/server/src/soak.test.ts`。

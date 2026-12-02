@@ -55,7 +55,7 @@ TypeScript 是语言，Node.js 是运行时。前者约束开发期类型，后�
 | `packages/eventlog` | SQLite 单一事件日志（schema v45）、`store/` 聚合模块、迁移与投影 |
 | `packages/agent-runtime` | 通用 Agent 内核、`runtime/` 与 `tools/` 域模块、编码 harness、T1/T2 操作合同 |
 | `packages/codex-executor` / `deepseek-executor` | 两个外部执行器适配器 |
-| `docs` | 中英双语文档站；架构 18 篇、设计 33 篇、交付、证据、评测、运维与日志 |
+| `docs` | 中文文档站；架构 18 篇、设计 30 篇，以及交付、评测、证据、报告、运行指南和运维文档 |
 | `scripts` | E2E、截图、架构图、原生编译、桌面构建、发版、首跑、轨迹导出、行数门禁与常量生成 |
 
 任务、运行和执行尝试必须分开。任务表达用户要的结果，运行表达某一次真实尝试；工作单元同一时间只允许一个有效执行者，重新分配时要防止旧执行者用迟到结果覆盖新状态，重新分配也不能重复产生外部动作。

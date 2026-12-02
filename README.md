@@ -1,3 +1,5 @@
+# Hearth OS 项目说明
+
 <p align="center">
   <img src="docs/public/brand/hearth-os-logo.png" alt="Hearth OS" width="360">
 </p>
@@ -9,11 +11,13 @@
 
 Hearth 是一个以任务为中心的个人 Agent 控制面：目标、执行器、权限、操作账本、检查点、产物和外部回执都留在本机。它不靠“模型说完成了”结案，而是靠可回看的运行证据结案。
 
-**三个当前数字（2026-11-30）**
+**三个当前数字（2026-12-02）**
 
 - **140 / 145** 个生产操作已结算，**5 个 unknown** 如实保留、不自动重放。
 - **8 个崩溃点 / 0 次重复副作用**，由恢复矩阵测试覆盖（dispatch 前中后、settle 前后、cleanup、重启）。
-- **70 道评测题**，其中 **17 道长程题（10 道领域 + 7 道机制：压缩/工具选择/成本/权限）**；另有 **120 次消融计划**，未配置模型 key，因此没有虚构跑分。
+- **120 / 120** 次当前代码真实消融运行已完成：86 passed、10 failed、24 needs_review。RQ1 账本收益不确定，RQ2 延迟工具是负结果，RQ3 压缩没有真实触发。
+
+另有 **70 道评测题**（17 道长程）与 Terminal-Bench 2.1 pilot。Hearth official-flow 为 **8/10**，条件兼容复跑后形成 **10/10 compatibility aggregate**；Codex 参考兼容子集为 **5/5**。这些不是官方全量榜单分数。
 
 一条命令启动：
 
@@ -36,13 +40,13 @@ npm ci && npm run dev
 ## 文档与证据
 
 - [能力矩阵](docs/evidence/capability-matrix.md) — 每项能力的代码位置、证据等级与留空。
-- [补强完成审计](docs/evidence/opinion-completion-2026-11-30.md) — G1–G7 的已完成项、证据与仍未执行项。
-- [8 分钟演示](docs/demo/runbook.md) — 离线崩溃/恢复/重放/评测。
-- [技术报告](docs/reports/durable-execution.md)、[Cassette Replay](docs/reports/cassette-replay.md)。
+- [补强完成审计](docs/evidence/opinion-completion-2026-11-30.md) — G1–G7 的已完成项、证据与仍未执行项；文首附 2026-12-02 当前状态。
+- [8 分钟演示](docs/guides/八分钟离线演示.md) — 离线崩溃/恢复/重放/评测。
+- [技术报告](docs/reports/durable-execution.md)、[Cassette 重放](docs/reports/cassette-replay.md)。
 - [评测仓库](https://github.com/hearthproject/hearth-eval) — case、实验、评分、复核与对比。
 - [完整文档站](https://hearthproject.github.io/hearth-os/)。
 
-**表述边界：** 没有真实模型 key 时不报通过率；没有 ≥30 条人工复核时不报 judge-human κ；历史 run 的产物已按保留策略清理，不用旧数据倒推 $/task。
+**表述边界：** 当前矩阵与 pilot 可以引用，但只有单网关、单模型和小样本；没有 ≥30 条人工复核时不报 judge-human κ；历史 run 的产物已按保留策略清理，不用旧数据倒推 $/task。
 
 ## 快速开始
 

@@ -1,4 +1,4 @@
-# Contributing to Hearth OS
+# 参与 Hearth OS 开发
 
 更新：2026-11-30。这个仓库的默认分支是 `main`；本仓库的维护流程允许直接在 `main` 上小步提交，不要求 feature branch，但每个提交必须能独立回滚。
 

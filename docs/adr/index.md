@@ -1,4 +1,4 @@
-# Architecture Decision Records
+# 架构决策记录
 
 本目录记录 Hearth 的长期架构决策。每条 ADR 只回答三件事：当时面对什么问题、选了哪条路、代价和退出条件是什么。代码改动如果违反 ADR，必须先新增或修订 ADR，再改代码。
 

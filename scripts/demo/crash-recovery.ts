@@ -21,7 +21,7 @@ import type { AgentTool } from "../../packages/agent-runtime/src/types.ts";
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const tsxCli = join(repoRoot, "node_modules", "tsx", "dist", "cli.mjs");
 const childScript = join(repoRoot, "scripts", "demo", "crash-child.ts");
-const reportPath = join(repoRoot, "docs", "demo", "crash-recovery-last-run.md");
+const reportPath = join(repoRoot, "reports", "demo", "crash-recovery-last-run.md");
 const root = mkdtempSync(join(tmpdir(), "hearth-kill9-"));
 const effectPath = join(root, "effect.txt");
 const markerPath = join(root, "dispatched.marker");
@@ -49,24 +49,24 @@ function hashFile(path: string): string {
 
 function finish(ok: boolean, extra: Record<string, unknown>): void {
   const lines = [
-    "# Real kill -9 recovery - last run",
+    "# 真实强制终止后的恢复最近一次运行",
     "",
-    `Generated: ${new Date().toISOString()}`,
-    `Result: ${ok ? "PASS" : "FAIL"}`,
-    `Workspace: \`${root}\``,
+    `生成时间：${new Date().toISOString()}`,
+    `结果：${ok ? "PASS" : "FAIL"}`,
+    `工作区：\`${root}\``,
     "",
-    `- Kill signal: ${String(extra.signal ?? "SIGKILL")}`,
-    `- Child exit: ${String(extra.exitCode ?? "null")}`,
-    `- Ledger phase before: ${String(extra.beforePhase ?? "?")}`,
-    `- Ledger phase after: ${String(extra.afterPhase ?? "?")}`,
-    `- Rerun executed the tool: ${String(extra.rerunExecutions ?? "?")}`,
-    `- Effect sha256 unchanged: ${String(extra.hashUnchanged ?? "?")}`,
+    `- 终止信号：${String(extra.signal ?? "SIGKILL")}`,
+    `- 子进程退出码：${String(extra.exitCode ?? "null")}`,
+    `- 账本原阶段：${String(extra.beforePhase ?? "?")}`,
+    `- 账本变更后阶段：${String(extra.afterPhase ?? "?")}`,
+    `- 重跑是否执行工具：${String(extra.rerunExecutions ?? "?")}`,
+    `- 副作用文件 sha256 是否不变：${String(extra.hashUnchanged ?? "?")}`,
     "",
-    "| Check | Result | Detail |",
+    "| 检查项 | 结果 | 详情 |",
     "| --- | --- | --- |",
     ...checks.map((check) => `| ${check.name} | ${check.ok ? "PASS" : "FAIL"} | ${check.detail.replace(/\|/g, "\\|")} |`),
     "",
-    "The child process is a real Node process terminated with SIGKILL. The rerun is a real runtime replay guard, not a mock.",
+    "子进程是真实 Node 进程，并由 SIGKILL 终止；重跑经过真实运行时防重放保护。",
     ""
   ];
   mkdirSync(dirname(reportPath), { recursive: true });

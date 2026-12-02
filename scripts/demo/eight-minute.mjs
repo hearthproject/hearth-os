@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const evalRoot = resolve(repoRoot, "../hearth-eval");
-const logPath = join(repoRoot, "docs", "demo", "eight-minute-last-run.md");
+const logPath = join(repoRoot, "reports", "demo", "eight-minute-last-run.md");
 const results = [];
 
 function run(step, cwd, command, args) {
@@ -26,17 +26,17 @@ function run(step, cwd, command, args) {
 function finish(ok) {
   const total = results.reduce((sum, item) => sum + item.durationMs, 0);
   const lines = [
-    "# Eight-minute demo - last run",
+    "# 八分钟离线演示最近一次运行",
     "",
-    `Generated: ${new Date().toISOString()}`,
-    `Result: ${ok ? "PASS" : "FAIL"}`,
-    `Wall clock: ${(total / 1000).toFixed(1)}s`,
+    `生成时间：${new Date().toISOString()}`,
+    `结果：${ok ? "PASS" : "FAIL"}`,
+    `总耗时：${(total / 1000).toFixed(1)}s`,
     "",
-    "| Step | Command | Result | Duration |",
+    "| 步骤 | 命令 | 结果 | 耗时 |",
     "| --- | --- | --- | --- |",
     ...results.map((item) => `| ${item.step} | \`${item.command}\` | ${item.ok ? "pass" : "fail"} | ${(item.durationMs / 1000).toFixed(1)}s |`),
     "",
-    "This demo uses fixtures, one real SIGKILL recovery, and deterministic crash injection. It does not call a model and does not produce a benchmark score.",
+    "本演示使用基准夹具、一次真实 SIGKILL 恢复和确定性崩溃注入，不调用模型，也不产生基准分数。",
     ""
   ];
   mkdirSync(dirname(logPath), { recursive: true });

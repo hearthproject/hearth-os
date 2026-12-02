@@ -1,4 +1,4 @@
-# terminal-mini fixture
+# 终端最小基准夹具说明
 
 Three synthetic tasks that exercise the full runtime without a model:
 

@@ -1,4 +1,4 @@
-# @hearth/agent-runtime
+# Hearth Agent 运行时包说明
 
 Hearth 的通用 Agent 内核：工具循环、操作账本、沙箱契约、上下文压缩、checkpoint、cassette replay。
 

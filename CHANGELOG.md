@@ -1,4 +1,4 @@
-# Changelog
+# 版本变更记录
 
 ## Unreleased
 
@@ -26,7 +26,7 @@
 
 - `scripts/data/export-trajectories.ts` + `npm run data:export`：事件账本导出 SFT/DPO JSONL，脱敏、schema 校验；DPO 只来自显式 `task.preference`。
 - 技术报告：`docs/reports/durable-execution.md`、`docs/reports/cassette-replay.md`。
-- 五分钟演示：`docs/demo/runbook.md`。
+- 五分钟演示：`docs/guides/八分钟离线演示.md`。
 
 ### Wave 10 — 发布审计
 

@@ -1,4 +1,4 @@
-# Multimodal content parts
+# 多模态消息与工具输出
 
 Status: image evidence works end to end — chat upload, blob storage, model protocols, tool screenshots, PDF page rendering, compaction accounting and web thumbnails. Real model quality is not benchmarked here; see "Limits".
 

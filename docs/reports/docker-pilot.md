@@ -1,4 +1,4 @@
-# Docker sandbox pilot
+# Docker 沙箱试运行报告
 
 日期：2026-11-30（CST）
 主机：Windows 11 / Docker Desktop 29.8.2（linux/amd64）；另在 GitHub Actions `ubuntu-latest` 原生 Docker 复验
@@ -77,5 +77,5 @@ Linux CI 又暴露第二个真实问题：容器默认以镜像的 `node` 用户
 
 ## 未完成
 
-- 本轮只验证 `DockerSandboxProvider` 契约；没有跑 Harbor 10 题 pilot（无模型 key）。
+- 本报告只讨论 `DockerSandboxProvider` 的容器边界。Terminal-Bench 试跑结果与限制单独记录在[当前交付状态](/delivery/status)和[可恢复 Agent 运行时技术报告](./technical-report.md)。
 - 不能把这次 2/2 写成模型能力分数；它只证明沙箱边界可用。

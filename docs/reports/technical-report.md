@@ -1,9 +1,9 @@
 # Hearth：可恢复 Agent 运行时的设计与证据
 
 版本：0.9.0 预发布线  
-日期：2026-12-01  
+日期：2026-12-02
 范围：`hearth-os` + `hearth-eval`  
-状态：机制已实现并有真实本地运行记录；2026-12-01 完成 120 次真实模型消融矩阵（单网关/单模型），外部 pilot 与人工校准仍未执行，本文不补数字。
+状态：机制已实现并有真实本地运行记录；2026-12-02 当前代码完成 120 次正式消融矩阵，Hearth Terminal-Bench official-flow pilot 为 8/10，条件兼容汇总为 10/10，Codex 参考兼容子集为 5/5。作者/独立双人评审、真实 >600 秒轨迹和 eval 级 unknown 恢复仍未完成。
 
 ## 摘要
 
@@ -117,25 +117,25 @@ Sandbox Provider（Windows AppContainer / Docker）
 
 **已测：** 11 个运行时操作场景，8 个崩溃点，全部通过；生产账本 145 条操作中 140 settled、5 unknown，unknown 不被自动重放。
 
-**2026-12-01 真实矩阵：** baseline 30 次运行共 238 次副作用调用、18 次重复；逐 run 平均重复率 4.6%（聚合 18/238 = 7.6%）。`ledger-off` 225 次、17 次重复；逐 run 平均 4.9%（聚合 7.6%）。配对差 **-1.4 pp（95% CI -4.1–0.8 pp）**，区间跨 0。真实模型长程任务没有显示账本降低重复副作用。
+**2026-12-02 正式矩阵：** baseline 在 194 次副作用调用中有 11 次重复，逐 run 重复率 3.9%；`ledger-off` 在 212 次中有 17 次重复，逐 run 重复率 4.7%。配对差 **+0.9 pp（95% CI -1.7 到 +3.9 pp，n=30）**，区间跨 0。当前代码没有显示账本降低重复副作用。
 
-**结论：** 机制在确定性故障注入下成立；真实 120 矩阵中账本的重复副作用收益不成立，不能写“账本把 X% 降到 0”。
+**结论：** 机制在确定性故障注入下成立；当前正式矩阵中账本的重复副作用收益不成立，不能写“账本把 X% 降到 0”。
 
 ### RQ2：延迟工具目录能否降 token/轮而不降成功率？
 
-**已执行，负结果。** `tools-deferred` 30 次运行客观通过 28/30，baseline 26/30；平均输入 token **75,126 vs 63,876**（高约 17.6%），总成本 $0.26 vs $0.18。延迟工具目录没有降低输入 token，反而增加；不能声称 token 收益，只能报告通过率有 +5.3 pp 的正向信号（3 次重复，区间不足以确认）。
+**已执行，负结果。** `tools-deferred` 平均输入 **59,278 tokens**，baseline **43,125**，配对差 **+16,154（95% CI +5,812 到 +26,944，n=30）**。配对通过率差 **-11.8 pp（-29.4 到 0.0 pp，n=17，excluded=13）**，耗时配对差 **+8,333 ms（-5,488 到 +22,652）**，成本增加 **$0.0028/run（+$0.0018 到 +$0.0038）**。延迟工具目录增加输入和成本，且没有显示成功率收益，这是明确负结果。
 
 ### RQ3：上下文压缩是否省 token，是否引入协议错误？
 
 **已测的负结果：** 历史 OS 事件中 90 次 `runtime.compacted` end，90/90 `compacted:false`。压缩机制执行了检查，但没有真正压缩。因此不能引用历史“压缩省了 X%”。
 
-**2026-12-01 真实矩阵（正向信号）：** `context-compact` 30/30 客观通过，baseline 26/30；平均输入 token **46,296 vs 63,876**（低约 27.5%），真实压缩 **0.10 次/run**（3 次 / 30 runs），总成本 $0.15 vs $0.18。只有 3 次重复、单模型单网关，不能外推；历史 90/90 no-op 仍然保留为负结果。
+**2026-12-02 正式矩阵：** `context-compact` 通过率 **95.8%**，baseline **86.4%**，配对差 **+11.8 pp（95% CI 0.0 到 +29.4 pp，n=17，excluded=13）**；平均输入 **40,598 vs 43,125 tokens**，配对差 **-2,526（95% CI -11,822 到 +6,130，n=30）**。120 runs 的真实压缩次数为 **0**。机制没有触发，因此正向点估计不能归因于压缩，稳定因果收益未证明。
 
 ### RQ4：judge 与人类一致吗？
 
-**现状：** judge 评分 258 条，118 通过；`human_reviews` 0 条。规则检查器在 200 条作者语料上 κ=1.0，但那是“规则 vs 作者标签”，不是“LLM judge vs 人类”。
+**现状：** 历史 judge 评分 258 条，118 通过。新人工评审包已补齐 30/30 产物并完成 Judge 30/30，但作者与独立评审各 0/30，数据库 `human_reviews` 仍为 0。规则检查器在 200 条作者语料上 κ=1.0，那是“规则 vs 作者标签”，不是“LLM judge vs 人类”。
 
-**已导出：** 50 条盲评候选 `eval/calibration/human-review-packet.jsonl`。但历史 run 产物已被 retention 清理，`artifactAvailability` 0/50 present；这批样本不可用于 κ。`docs/reports/human-review.md` 明确写 0 决策、κ 未计算。
+**已导出：** 30 条有产物的盲评样本 `eval/calibration/human-review-packet.jsonl`。`artifactAvailability=30/30`，Judge=30/30，author=0/30，independent=0/30。`docs/reports/human-review.md` 明确写 not ready to score，reviewer κ、judge-human κ、false pass/fail 均未计算。
 
 **结论：** 不能声称 judge 已校准。需要真实跑分后重新导出 ≥30 条有产物的样本，由作者 + 1 位独立评审双盲完成。
 
@@ -145,18 +145,19 @@ Sandbox Provider（Windows AppContainer / Docker）
 |---|---:|---|
 | 操作账本 settled / unknown | 140 / 5 | 真实生产记录 |
 | 崩溃点覆盖 | 8 | 单元/集成测试 |
-| 重复副作用 | 逐 run 平均 baseline 4.6% / ledger-off 4.9%（120 次真实 run） | 真实矩阵；聚合 18/238 与 17/225 均为 7.6% |
+| 重复副作用 | 逐 run 平均 baseline 3.9% / ledger-off 4.7%（120 次真实 run） | 聚合 11/194 与 17/212 |
 | 评测题 | 70（17 长程：10 领域 + 7 机制） | catalog 校验 |
-| 消融计划 | 120 runs（4 变体 × 10 题 × 3 次） | 计划文件 |
-| 消融执行 | **120/120，$0.7681，7 条失败（6 预算 + 1 grader 误杀）** | 真实网关 + Docker 矩阵 |
+| 机制消融矩阵 | 120 runs（4 变体 × 10 题 × 3 次） | 当前代码正式运行 |
+| 消融执行 | **120/120，$0.642507，86 passed / 10 failed / 24 needs_review** | 当前代码 + 真实网关 + Docker 矩阵 |
 | judge 评分 | 258（118 pass） | 历史 DB |
 | 人工复核 | 0 | DB |
 | Docker 真实容器 | 2/2（Windows + Linux CI） | 真实 `docker run` |
-| Harbor pilot | 未执行 | Harbor 数据集/容器未接通 |
+| Harbor pilot | **8/10 official-flow**；条件复跑 2/2，compatibility aggregate 10/10 | Harbor 0.27；两个 official 失败为 verifier 网络错误 |
+| Codex 参考 | **兼容子集 5/5 reward 1、0 exceptions** | 官方流程参考因 NVM 下载超时未计分 |
 
 ## 6. 负结果
 
-1. **压缩 90/90 no-op。** 机制存在，但没有真实压缩；任何“省 token”表述在此快照上都不成立。
+1. **压缩 120/120 未触发。** 机制存在，但本矩阵真实压缩为 0；任何“压缩省 token”的因果表述都不成立。
 2. **judge 不稳定。** 258 条 judge 中 28 条整批 0 通过；历史 `judge-unavailable` 51 次、`judge-retry` 88 次（复核原因分布）。这不是模型能力，是评测基础设施噪音。
 3. **产物全丢。** 327/327 历史 `output_dir` 不存在。保留策略从新 run 才开始生效；旧数据不能做 failure taxonomy。
 4. **Docker 首次真跑失败。** 宿主 `PATH` 泄漏进容器导致 entrypoint 127；合同测试发现不了，真实容器才发现。修复后 Windows 2/2。
@@ -165,10 +166,11 @@ Sandbox Provider（Windows AppContainer / Docker）
 ## 7. 限制
 
 - 真实矩阵只覆盖一个网关（`amr-link.open-design.ai`）、一个模型（`deepseek-v4.1-flash`）、一台 Windows 宿主 + Docker；不能外推为模型排名。
-- 120 次运行有 22 次 `needs_review`（0.2 抽样），客观分与严格 `passed` 分列；不能把抽样当失败或当通过。
+- 120 次运行有 24 次 `needs_review`，86 passed、10 failed；客观分与严格 `passed` 分列，不能把抽样当失败或当通过。
 - 人评样本无产物，κ 不可计算；独立评审人未指定。
 - Docker 已在 Windows Docker Desktop 与 GitHub Actions `ubuntu-latest` 原生 Docker 复验（2/2，run 46416106003）；云主机内核不允许嵌套容器（`unshare: operation not permitted`），未在云主机复现。
-- Harbor adapter 只有合同测试；没有 Harbor 数据集、没有真实 Terminal-Bench 运行。
+- Hearth official-flow 10 题 pilot 为 8/10、0 exceptions；两个失败来自 verifier 依赖安装网络错误。条件兼容复跑为 2/2，只能合并表述为 10/10 compatibility aggregate，不能冒充官方原样全量分数。
+- Codex 参考官方流程因 Harbor 安装 NVM 时访问 `raw.githubusercontent.com` 超时失败。兼容子集 5/5 reward 1、0 exceptions；`fix-git` 首个兼容 trial 因缺少 pytest 被排除后，使用保留官方 MD5 断言的本地 verifier 补跑通过。
 - 历史 v1 30 题是单次、自建、小样本，不引用为通过率。
 
 ## 8. 复现
@@ -206,11 +208,11 @@ npm run eval:human:status
 - **内部效度：** 8 个崩溃点仍是确定性 hook；另有一个真实 `SIGKILL` 演示（`npm run demo:crash`）证明 T1 后、T2 前进程被杀时账本留下 `dispatched`、恢复标 `unknown`、重跑不执行工具。单个真实样本不能覆盖所有内核时序。
 - **外部效度：** 70 道题是自建题，不能替代 Terminal-Bench/SWE-bench；pilot 必须标 subset。本轮 120 次真实矩阵只证明自建题上的机制表现。
 - **统计效度：** 120 次执行已完成，但每个变体只有 10 题 × 3 次；`needs_review` 不计入 strict pass，配对 bootstrap 只覆盖双侧 resolved 的样本。正负结论都只在本矩阵口径内成立。
-- **结论效度：** 所有“未执行”都留在表里；不用 0 代替缺失，不用旧数据倒推新成本。`LONG-PERM-01` 的 1 条 grader 误杀已在报告中单列，不静默改分。
+- **结论效度：** 所有“未执行”都留在表里；不用 0 代替缺失，不用旧数据倒推新成本。当前代码的正式 120 次矩阵已完成；真实压缩、>600 秒轨迹与 eval 级 unknown 仍未证明。
 
 ## 10. 下一步
 
-1. 真实 120 矩阵已完成（4 变体 × 10 题 × 3 次，$0.7681）；下一步是按 `docs/reference/results.md` 的负结果决定是否保留 `ledger-off` / `tools-deferred` 的默认配置，而不是继续加跑同一矩阵。
-2. 跑 Harbor pilot 10 题 + 参考基线 5 题；`results.md` 只填有实验 ID 的六个数。
-3. 真实 run 产出产物后重新 `eval:human:export`，完成 ≥30 条双盲人评，写 κ 与 false pass；当前 `human_reviews=0`。
+1. 当前代码 120 矩阵已完成（4 变体 × 10 题 × 3 次，$0.642507）；按 RQ 负结果决定是否保留 `ledger-off` / `tools-deferred` 的默认配置，不再盲目加跑同一矩阵。
+2. Terminal-Bench 已有 Hearth official-flow 8/10、compatibility aggregate 10/10 与 Codex 兼容参考 5/5；剩余是更大机器上的 official 89 题 ×1 / ×5 和官方原样 Codex reference。
+3. 由作者和独立评审分别完成 30 条盲评，再运行 `eval:human:score` 写 κ 与 false pass；当前 30/30 产物与 Judge 已齐，但仍为 author 0/30、independent 0/30。
 4. 在 Linux CI runner 上复现 Docker 验收已完成（run 46416106003）；云主机内核禁止 `unshare`，保留为已知限制。

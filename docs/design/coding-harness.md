@@ -1,4 +1,4 @@
-# Coding Harness
+# 编码任务执行框架
 
 Hearth's native executor is a general-purpose agent runtime. This document describes the coding profile added on top of it and the gap it closes against [opencode](https://github.com/sst/opencode) and [pi](https://github.com/badlogic/pi-mono).
 

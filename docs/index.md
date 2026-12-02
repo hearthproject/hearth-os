@@ -1,4 +1,5 @@
 ---
+title: 'Hearth OS 中文文档'
 layout: home
 hero:
   name: Hearth OS
@@ -25,17 +26,17 @@ hero:
     <span class="home-quicklinks__label">代码架构</span>
     <span class="home-quicklinks__meta">服务组装、运行时账本、沙箱与前端</span>
   </a>
-  <a href="/hearth-os/delivery/">
-    <span class="home-quicklinks__label">交付路线</span>
-    <span class="home-quicklinks__meta">从 MVP 到 v1.0 的分阶段计划</span>
+  <a href="/hearth-os/delivery/status.html">
+    <span class="home-quicklinks__label">当前状态</span>
+    <span class="home-quicklinks__meta">版本范围、已验证能力与明确留空项</span>
   </a>
   <a href="/hearth-os/evaluation/">
-    <span class="home-quicklinks__label">评测与结果</span>
-    <span class="home-quicklinks__meta">Native 30 题报告、复现方式与评测边界</span>
+    <span class="home-quicklinks__label">评测与验证</span>
+    <span class="home-quicklinks__meta">120 次消融矩阵、长跑验收与复现边界</span>
   </a>
-  <a href="/hearth-os/log/day-08.html">
-    <span class="home-quicklinks__label">开发日志</span>
-    <span class="home-quicklinks__meta">通用执行内核、评测升级与每日提交</span>
+  <a href="/hearth-os/guides/%E5%85%AB%E5%88%86%E9%92%9F%E7%A6%BB%E7%BA%BF%E6%BC%94%E7%A4%BA.html">
+    <span class="home-quicklinks__label">运行指南</span>
+    <span class="home-quicklinks__meta">八分钟离线演示、基准测试与 Harbor 接入</span>
   </a>
 </nav>
 
@@ -112,7 +113,7 @@ Hearth 不是另一个聊天壳，也不是只服务于代码的 Agent。它是�
 <DocCardGrid :columns="2" :items="[
   {
     title: '交付与进度',
-    text: '0.9.0 完成 Harness 六项能力、Wave 7–10 与 0.9.0 安装包验收；真实模型跑分、更新签名与干净机卸载重装仍在进行。',
+    text: '0.9.0 已形成任务、执行、审批、恢复、证据与发布的工程闭环；真实矩阵已完成，人工校准、全量 benchmark 与干净机验收仍未闭合。',
     link: '/delivery/status',
     meta: 'Current status'
   },
@@ -136,7 +137,7 @@ Hearth 不是另一个聊天壳，也不是只服务于代码的 Agent。它是�
   },
   {
     title: '证据与能力矩阵',
-    text: 'Wave 0–9 的能力等级、代码位置、测试证据与已知限制；没有真实数据的能力只标 real_run_pending。',
+    text: 'Wave 0–10 的能力等级、代码位置、测试证据与已知限制；有真实数据的项目单独列出，尚未复验的部分保持待验证标签。',
     link: '/evidence/capability-matrix',
     meta: 'Evidence first'
   }

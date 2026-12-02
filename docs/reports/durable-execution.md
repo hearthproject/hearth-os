@@ -1,4 +1,4 @@
-# Durable execution: ledger, crash matrix, failure modes
+# 持久执行、操作账本与崩溃恢复
 
 更新：2026-11-30。证据等级：`implemented`；崩溃恢复用故障注入与单测验证，未做真实断电实验。
 

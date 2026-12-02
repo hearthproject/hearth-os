@@ -1,6 +1,6 @@
 # Hearth OS 能力证据矩阵
 
-更新：2026-11-30。标签定义：`implemented` 有完整实现与单元/集成测试；`fixture_verified` 用确定性 fixture / fake model 端到端验证；`real_run_pending` 具备执行能力但本次未跑真实数据；`not_implemented` 当前不支持。
+更新：2026-12-02。2026-11-30 的“真实模型未跑”状态已由当前代码 120 次正式消融矩阵、30 条人工评审包、Hearth 10 题 pilot 和 Codex 兼容参考更新，具体边界见下文。标签定义：`implemented` 有完整实现与单元/集成测试；`fixture_verified` 用确定性 fixture / fake model 端到端验证；`real_run_pending` 具备执行能力但本次未跑真实数据；`not_implemented` 当前不支持。
 
 ## Wave 0 — 基线与门禁
 
@@ -8,11 +8,11 @@
 | --- | --- | --- | --- | --- |
 | 全仓 TypeScript | implemented | `tsconfig.json`、`scripts/bench/swebench.ts` | `npm run typecheck`；SWE-bench 类型修复 `a0952ed3` | 无 |
 | Biome lint / format | implemented | `biome.json`、`package.json` | `npm run lint`、CI `ci.yml` | 保留既有 warning，不阻断 |
-| Knip 基线报告 | implemented | `knip.json`、`npm run knip` | `docs/evaluation/knip-baseline-2026-11-29.md`；2026-11-30 清零 exit 0 | 动态入口与构建脚本显式 ignore |
+| Knip 基线报告 | implemented | `knip.json`、`npm run knip` | `npm run knip`；2026-11-30 已清零 | 动态入口与构建脚本显式 ignore |
 | 覆盖率阈值与 Web 测试 | implemented | `vitest.config.ts`、`vitest.web.config.ts` | `npm run coverage`、`npm run test:web` | 阈值按当前基线设定 |
 | ADR 0001–0010 | implemented | `docs/adr/` | `npm run docs:build` | — |
 | 运行时常量生成 | implemented | `scripts/docs-constants.mjs` | `npm run docs:constants:check` | — |
-| main CI green | implemented | `.github/workflows/ci.yml` | `docs/evidence/ci-2026-11-30.md`（run 46441874381，commit `6ea1ffd5`） | 长稳 job 仅定时触发，本地另跑 |
+| main CI green | partial | `.github/workflows/ci.yml` | 2026-11-30 历史 run 46441874381 为绿；2026-12-02 本地门禁全部通过 | 本轮只改本地 `main`、未 push，无法验证当前提交的三连绿 |
 
 ## Wave 1 — 默认安全与跨平台沙箱
 
@@ -21,11 +21,11 @@
 | 权限 Profile 默认 workspace | implemented | `packages/core/src/permissions.ts`、`apps/server/src/service.ts` | `packages/core/src/permissions.test.ts`、`apps/server/src/app.test.ts` | 旧字段 `fullAccess` 仅由显式 danger 产生 |
 | Scheduler 不隐式提权 | implemented | `apps/server/src/scheduler.ts`、`native-executor.ts` | `apps/server/src/scheduler.test.ts`、`native-executor.test.ts` | — |
 | 审批提权与审计 | implemented | `apps/server/src/app.ts`、`apps/server/src/approval-ticket.ts` | `approval-ticket.test.ts`、`app.test.ts`、`SecurityPanel.render.test.tsx` | — |
-| Docker 沙箱 | implemented | `apps/server/src/sandbox/docker-sandbox.ts` | `docker-sandbox.test.ts`（fake runner）、`docker-integration.test.ts`（真实容器 2/2：Windows 2026-11-30、Linux CI run 46416106003） | 仅 Linux 容器语义；镜像需预拉取 |
+| Docker 沙箱 | implemented | `apps/server/src/sandbox/docker-sandbox.ts` | `docker-integration.test.ts` 真实容器 2/2：Windows 2026-11-30、Linux CI run 46416106003 | 仅 Linux 容器语义；镜像需预拉取 |
 | Egress proxy allowlist | implemented | `apps/server/src/sandbox/egress-proxy.ts` | `egress-proxy.test.ts` | 协作式代理，不是内核级防火墙 |
 | 平台矩阵 fail-closed | implemented | `apps/server/src/native-executor.ts` | `sandbox/conformance.test.ts` | macOS 无后端时显式要求 break-glass |
 | 安全面板 | implemented | `apps/web/src/components/SecurityPanel.tsx`、`SecuritySettingsPanel.tsx` | `SecurityPanel.render.test.tsx` | — |
-| 威胁模型与 conformance | implemented | `docs/design/sandbox.md`、`docs/security/threat-model.md`、`SECURITY.md` | `docs/evaluation/sandbox-conformance.md` | Linux Docker 已在 CI run 46416106003 复验 |
+| 威胁模型与 conformance | implemented | `docs/design/sandbox.md`、`docs/security/threat-model.md`、`SECURITY.md` | `apps/server/src/sandbox/conformance.test.ts` | Linux Docker 已在 CI run 46416106003 复验 |
 
 ## Wave 2 — 多模态
 
@@ -45,7 +45,7 @@
 
 | 能力 | 证据等级 | 代码位置 | 测试/证据 | 已知限制 |
 | --- | --- | --- | --- | --- |
-| 机制消融矩阵 4×10 | implemented | `hearth-eval apps/eval-server/src/ablation-cli.ts` | `docs/reports/ablation-plan.json`（120 runs）；`catalog-v2.test.ts` 配比断言 | `real_run_pending`：0 次真实模型执行 |
+| 机制消融矩阵 4×10 | implemented + real run | `hearth-eval apps/eval-server/src/ablation-cli.ts` | 当前代码 4 实验 120/120；86 passed / 10 failed / 24 needs_review；报告见 `hearth-eval/docs/reports/ablation.md` | RQ1 不确定、RQ2 负结果、RQ3 真实压缩 0 |
 | 重复副作用率 RQ1 指标 | implemented | `hearth-eval packages/eval-core/src/trace.ts`、`variant-lab.ts` | `trace.test.ts`、`variant-lab.test.ts` 正负 delta | 依赖 `tool.call` 的 effect/target，缺字段时不计入 |
 
 ## Wave 4 — Benchmark 闭环
@@ -55,18 +55,18 @@
 | Benchmark profile / 容器描述 | implemented | `packages/agent-runtime/src/harness/profiles.ts`、`environment.ts` | `profiles.test.ts` | 真实镜像未拉取 |
 | run-agent 稳定 JSON | implemented | `scripts/bench/run-agent.ts` | `run-agent` fixture、`hearth-os-adapter` 契约测试 | Docker 不可用时报错 |
 | 并行 suite / resume / patch | implemented | `scripts/bench/run-suite.ts` | fixture suite 测试 | 单机 worker pool |
-| Harbor installed agent | implemented | `integrations/harbor/` | `python -m unittest integrations.harbor.test_hearth_agent` | 未对真实 Harbor 跑 |
+| Harbor installed agent | fixture_verified + real pilot | `integrations/harbor/` | 6/6 adapter tests；Hearth official-flow 10 题为 8/10、0 exceptions；条件复跑 2/2 | 10/10 只是 compatibility aggregate；两个 official 失败为 verifier 网络错误 |
 | SWE-bench adapter | implemented | `scripts/bench/swebench.ts` | `apps/server/src/swebench.test.ts` | 未下载真实数据集 |
 | BenchmarkReport | implemented | `scripts/bench/report.ts` | `bench-report.test.ts` | — |
 | synthetic fixture | fixture_verified | `scripts/bench/fixture.ts`、`bench/fixtures/terminal-mini` | `npm run bench:fixture` | 3 题合成数据 |
-| 不执行 runbook | implemented | `docs/benchmark/runbook.md` | docs build | 真实跑分未执行 |
+| 不执行 runbook | implemented | `docs/guides/基准测试说明.md` | docs build | 当前 120 矩阵、Hearth 10 题 pilot 与 Codex 5 题兼容参考已跑；official 89×1/×5 未跑 |
 | 真实跑分安全闸 | implemented | `scripts/bench/real-run.ts`、`run-suite.ts` | `HEARTH_ALLOW_REAL_BENCH=1` 拒绝路径；预算/任务上限；报告 `budget` | 设置变量后的完整 provider 路径未本地跑 |
 
 ## Wave 5 — 多 Agent 写闭环
 
 | 能力 | 证据等级 | 代码位置 | 测试/证据 | 已知限制 |
 | --- | --- | --- | --- | --- |
-| Merge pipeline | implemented | `apps/server/src/merge/merge.ts` | `merge.test.ts` 5 场景；`docs/evaluation/merge-conformance.md` | 验收在宿主执行；只支持单目标分支 |
+| Merge pipeline | implemented | `apps/server/src/merge/merge.ts` | `merge.test.ts` 与 `merge-conformance.test.ts` | 验收在宿主执行；只支持单目标分支 |
 | Writer 成员 | implemented | `apps/server/src/agent-mode.ts`、`agent-profiles.ts` | `subagents.test.ts`；`implement` 走独立 Worktree | 写成员不可再委派；最多 4 并发 |
 | 预算感知委派 | implemented | `apps/server/src/delegation-budget.ts`、`subagents.ts` | `delegation-budget.test.ts`、`subagents.test.ts` | USD 需外部价格函数，否则标 `unpriced` |
 | Merge UI | implemented | `apps/web/src/components/MergePanel.tsx` | `MergePanel.render.test.tsx` | 无自动冲突解决，只显示回退结果 |
@@ -84,7 +84,7 @@
 | Observability UI | implemented | `apps/web/src/pages/ObservabilityPage.tsx` | `ObservabilityPage.render.test.tsx` | 无持久化历史与跨进程 trace |
 | Worker registry / lease / dispatch | implemented | `apps/server/src/workers/registry.ts`、`client.ts`、HTTP 路由 | `registry.test.ts` 3 场景；`client.test.ts` 4 场景 | registry 为单进程内存；远程客户端已实现，未跑跨机部署 |
 | Tenant token / quota | implemented | `apps/server/src/tenants/quota.ts`、`scheduler.ts` | `quota.test.ts`、路由 token scope；scheduler 真实 run acquire/release/usage | local 默认并发 2；USD 配额需 provider pricing 才能精确记账 |
-| 100 并发 soak | fixture_verified | `scripts/soak-100.ts` | `npm run bench:soak`、`soak.test.ts`、`docs/evaluation/soak-100.md` | fake model/tools，非真实 provider |
+| 100 并发 soak | fixture_verified | `scripts/soak-100.ts` | `npm run bench:soak`、`apps/server/src/soak.test.ts` | fake model/tools，非真实 provider |
 | Ops 文档 | implemented | `docs/ops/observability.md`、`docs/ops/capacity.md` | 与指标名/桶一致 | SLO 为内部目标，未做真实压测 |
 
 ## Wave 7 — ACI、Token、工具检索、记忆
@@ -121,13 +121,13 @@
 | 轨迹导出 SFT/DPO | implemented | `scripts/data/export-trajectories.ts`、`packages/agent-runtime/src/trajectory-export.ts` | `trajectory-export.test.ts` 4 条；`npm run data:export` | 无真实训练数据；DPO 只来自显式 `task.preference` |
 | 持久执行技术报告 | implemented | `docs/reports/durable-execution.md` | docs build | 崩溃矩阵为故障注入，不是真实断电 |
 | Cassette 重放技术报告 | implemented | `docs/reports/cassette-replay.md` | docs build；`harness/cassette.test.ts` | 无真实 provider cassette |
-| 五分钟 demo runbook | implemented | `docs/demo/runbook.md` | 命令与本仓 scripts 对齐 | 截图位未录 |
+| 五分钟 demo runbook | implemented | `docs/guides/八分钟离线演示.md` | 命令与本仓 scripts 对齐 | 截图位未录 |
 
 ## Wave 10 — 发布收口
 
 | 能力 | 证据等级 | 代码位置 | 测试/证据 | 已知限制 |
 | --- | --- | --- | --- | --- |
-| README 证据优先 | implemented | `README.md` | 四级证据表 + 报告/矩阵链接 | 真实跑分仍 `real_run_pending` |
+| README 证据优先 | implemented | `README.md` | 当前数字、正式矩阵、pilot 与文档链接 | 人工评审、真实 >600s 与 official 全量 benchmark 未完成 |
 | CONTRIBUTING / SECURITY | implemented | `CONTRIBUTING.md`、`SECURITY.md` | 规则与门禁命令 | 无 CLA |
 | Release artifact audit | implemented | `scripts/release-audit.mjs`、`npm run release:audit` | 必需文件/版本/脚本检查 | `--strict` 未进 CI |
 | 安装包验收 | implemented | `scripts/build-server.mjs`、`docs/releases/install-acceptance.md` | 0.9.0 安装包构建成功；静默安装 exit 0；FileVersion 0.9.0 | 未签名；干净机与自动更新未验收 |

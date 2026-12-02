@@ -1,4 +1,4 @@
-# Hearth Brand Mark
+# Hearth 品牌标志使用说明
 
 ![Hearth brand board](./hearth-brand-board.svg)
 

@@ -1,11 +1,8 @@
-# 证据与能力矩阵
+# 证据索引
 
-这里只记录可复现的实现与验证结果，不写没有运行支撑的分数。
+本目录只保留当前仍可作为判断依据的能力矩阵、完成审计和入口说明。按日或按 Wave 生成的过程快照已经合并到能力矩阵与完成审计，避免同一结论在多个历史文件中漂移。
 
-- [能力矩阵](./capability-matrix.md)：Wave 0–6 的代码位置、测试、证据等级与限制。
-- [Wave 0–4 执行记录](./2026-11-29-wave-0-4.md)：本轮已完成与未完成项的历史快照。
-- [Wave 5–6 验证快照](./2026-11-29-wave-5-6-verification.md)：测试、覆盖率、lint/knip、构建与已知基础设施抖动。
-- [Sandbox conformance](../evaluation/sandbox-conformance.md)：8 个确定性场景。
-- [Multimodal end-to-end](../evaluation/multimodal-e2e.md)：图片上传到重启读取的链路。
-- [Merge conformance](../evaluation/merge-conformance.md)：3 个 git fixture 场景。
-- [Soak 100](../evaluation/soak-100.md)：100 个 fake session 的并发结果。
+- [Hearth OS 能力证据矩阵](./capability-matrix.md)：当前代码位置、证据等级、测试入口与已知限制。
+- [意见综合补强完成审计](./opinion-completion-2026-11-30.md)：2026-12-02 当前状态、Definition of Done 对照和仍不能声称的结论。
+- [评测与验证](../evaluation/index.md)：正式矩阵、长跑验收和 Terminal-Bench 试跑边界。
+- [技术报告](../reports/technical-report.md)：可恢复 Agent Runtime 的设计、结果、负结果与复现。

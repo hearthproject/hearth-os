@@ -1,4 +1,4 @@
-# Tool and memory runtime (Wave 7)
+# 工具目录、Token 预算与记忆运行时
 
 更新：2026-11-30。范围：工具元数据、参数修复、token 口径、prompt cache、延迟工具检索、library HNSW、memory 混合召回。
 

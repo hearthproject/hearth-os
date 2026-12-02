@@ -1,4 +1,4 @@
-# Cassette replay: fingerprint, divergence, cases
+# Cassette 重放、指纹校验与分叉识别
 
 更新：2026-11-30。证据等级：`implemented`；重放验证使用合成 exchange，未录真实 provider 流量。
 

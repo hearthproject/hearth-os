@@ -1,4 +1,4 @@
-# Security policy
+# Hearth OS 安全策略
 
 Hearth OS is a local-first, single-user agent OS. Security boundaries are part of
 the product contract, not an optional hardening step.

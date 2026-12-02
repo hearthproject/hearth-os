@@ -1,4 +1,4 @@
-# Harness benchmarks
+# Agent 执行框架基准测试说明
 
 These scripts measure the harness, not the model. They build throwaway repositories, call the same tools the native executor uses, and write a JSON report.
 

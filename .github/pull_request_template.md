@@ -1,29 +1,31 @@
-## What changed
+# 拉取请求说明
 
-<!-- One paragraph. Link the issue or plan item if there is one. -->
+## 变更内容
 
-## Verification
+<!-- 用一段话说明改了什么。若关联 Issue 或计划项，请附链接。 -->
+
+## 验证结果
 
 - [ ] `npm run typecheck`
 - [ ] `npm test`
 - [ ] `npm run build`
-- [ ] `npm run docs:build` (when docs changed)
-- [ ] `npm run test:e2e` (when UI, browser or API behavior changed)
+- [ ] `npm run docs:build`（涉及文档时）
+- [ ] `npm run test:e2e`（涉及界面、浏览器或 API 行为时）
 
-Commands and results:
+执行的命令与结果：
 
 ```text
 
 ```
 
-## Data and migrations
+## 数据与迁移
 
-<!-- New tables, schema versions, backfills, or "none". -->
+<!-- 新增表、数据库版本、回填任务或写“无”。 -->
 
-## Safety and permissions
+## 安全与权限
 
-<!-- New tools, approvals, network hosts, browser domains, filesystem writes, or "none". -->
+<!-- 新增工具、审批、网络域名、浏览器域名、文件写入或写“无”。 -->
 
-## Rollback
+## 回滚方式
 
-<!-- How to revert this change safely. -->
+<!-- 如何安全撤回本次变更。 -->
