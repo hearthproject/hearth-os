@@ -319,7 +319,8 @@ export async function runNativeTask(options: NativeRunOptions): Promise<NativeRu
   const availableTools = toolsForRun.map((tool) => tool.definition.name);
   const baseDirectTools = planMode
     ? [...NATIVE_PLAN_TOOL_NAMES]
-    : taskProfile.directTools;
+    : [...taskProfile.directTools, ...deliveryToolsFor(options.expectedOutputs)]
+      .filter((name) => availableTools.includes(name));
   const delegationTools = (options.extraTools ?? [])
     .map((tool) => tool.definition.name)
     .filter((name) => name === "agent" || name === "delegate_task");
@@ -733,6 +734,12 @@ function budgetDimensionLabel(dimension: BudgetDimension): string {
 function clipProgressText(text: string, max = 240): string {
   const oneLine = text.replace(/\s+/g, " ").trim();
   return oneLine.length > max ? `${oneLine.slice(0, max)}…` : oneLine;
+}
+
+/** Deliverable-writing tools stay visible even when another task profile wins. */
+export function deliveryToolsFor(expectedOutputs: readonly string[]): string[] {
+  if (expectedOutputs.length === 0) return [];
+  return ["write_file", "write_document", "write_spreadsheet", "edit_file", "apply_patch"];
 }
 
 /** 计划工具对所有真实交付任务可见，不限于 coding profile。 */

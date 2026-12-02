@@ -14,10 +14,12 @@ Hearth 是一个以任务为中心的个人 Agent 控制面：目标、执行器
 **三个当前数字（2026-12-02）**
 
 - **140 / 145** 个生产操作已结算，**5 个 unknown** 如实保留、不自动重放。
-- **8 个崩溃点 / 0 次重复副作用**，由恢复矩阵测试覆盖（dispatch 前中后、settle 前后、cleanup、重启）。
+- **8 个崩溃注入边界 / 0 次重复副作用**，由运行时账本故障测试与 18 项长跑矩阵联合覆盖（prepare、dispatch 前/后、工具执行中、settle 前/后、checkpoint、cleanup）；另有真实 `SIGKILL` 演示。
 - **120 / 120** 次当前代码真实消融运行已完成：86 passed、10 failed、24 needs_review。RQ1 账本收益不确定，RQ2 延迟工具是负结果，RQ3 压缩没有真实触发。
 
 另有 **70 道评测题**（17 道长程）与 Terminal-Bench 2.1 pilot。Hearth official-flow 为 **8/10**，条件兼容复跑后形成 **10/10 compatibility aggregate**；Codex 参考兼容子集为 **5/5**。这些不是官方全量榜单分数。
+
+真实 Native 评测的 `CODE-01@3`、`DOC-01@2`、`CAL-02@1` 均以 **passed / 100** 通过，桌面 Markdown 与订单 CSV 交付验收为 **2/2 passed**。Native 当前是 3 个单次 smoke case，交付验收各覆盖 1 个场景。
 
 一条命令启动：
 
@@ -28,6 +30,8 @@ npm ci && npm run dev
 打开 <http://127.0.0.1:5173>。生产式本机运行用 `npm run build && npm start`（<http://127.0.0.1:4317>）。
 
 [![Hearth 架构](assets/Hearth-Architecture-Light.svg)](assets/Hearth-Architecture-Light.svg)
+
+[![主机、Agent 与外部系统分层环境图](docs/public/evidence/host-agent-environment-map.png)](docs/public/evidence/host-agent-environment-map.png)
 
 ## 核心主张
 

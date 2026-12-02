@@ -63,9 +63,12 @@ export function shouldCompactContext(
   contextWindowTokens: number,
   reserveTokens = DEFAULTS.reserveTokens,
   usageAnchor?: ContextUsageAnchor,
-  maxOutputTokens?: number
+  maxOutputTokens?: number,
+  triggerTokens?: number
 ): boolean {
-  const threshold = Math.max(1, contextWindowTokens - Math.max(reserveTokens, maxOutputTokens ?? 0) - DEFAULTS.contextBufferTokens);
+  const threshold = triggerTokens && triggerTokens > 0
+    ? Math.max(1, triggerTokens)
+    : Math.max(1, contextWindowTokens - Math.max(reserveTokens, maxOutputTokens ?? 0) - DEFAULTS.contextBufferTokens);
   if (!usageAnchor) return estimateMessageTokens(messages) > threshold;
   const tail = messages.slice(Math.max(0, usageAnchor.messageCount));
   const estimated = usageAnchor.inputTokens + usageAnchor.outputTokens + estimateMessageTokens(tail, 3);
@@ -82,7 +85,7 @@ export async function compactAgentMessagesWithSummary(
   let trimmed = trimToolOutputs(messages, options.maxToolChars ?? DEFAULTS.maxToolChars, options.keepRecentToolOutputs ?? 3);
   const contextWindowTokens = options.contextWindowTokens ?? 128_000;
   const reserveTokens = options.reserveTokens ?? Math.max(DEFAULTS.reserveTokens, Math.floor(contextWindowTokens * 0.15));
-  if (!options.contextWindowTokens || !shouldCompactContext(trimmed, contextWindowTokens, reserveTokens, options.usageAnchor, options.maxOutputTokens)) {
+  if (!options.contextWindowTokens || !shouldCompactContext(trimmed, contextWindowTokens, reserveTokens, options.usageAnchor, options.maxOutputTokens, options.triggerTokens)) {
     return { messages: trimmed, compacted: false, before, after: trimmed.length, beforeTokens, afterTokens: estimateMessageTokens(trimmed), summary: null, summarized: false };
   }
   if (options.toolOutputs) {

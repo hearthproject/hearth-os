@@ -34,7 +34,7 @@ outline: [2, 3]
 ## 仍未完成
 
 - 作者与独立评审尚未完成 30 条人工盲评，因此 reviewer κ、judge-human κ、false pass 与 false fail 不能计算。
-- 尚无至少两条真实执行超过 600 秒的终态轨迹，也没有 eval 级真实 `unknown` 恢复样本。
+- 尚无至少两条真实执行超过 600 秒的终态轨迹。eval 级真实 `unknown` 恢复已完成 3/3。
 - 尚未执行 Terminal-Bench official 89 题全量试跑或完整官方参考基线。
 - 自动更新签名、Authenticode、干净 Windows 用户的安装与卸载、真实双设备同步和数周长期运行仍未验收。
 

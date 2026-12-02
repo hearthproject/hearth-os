@@ -40,7 +40,7 @@
     "bench:fixture": "tsx scripts/bench/fixture.ts",
     "bench:soak": "tsx scripts/soak-100.ts",
     "bench:build": "node scripts/build-bench.mjs",
-    "bench:harbor-test": "python -m unittest integrations.harbor.test_hearth_agent -v",
+    "bench:harbor-test": "node scripts/test-harbor-adapter.mjs",
     "agent:run": "tsx scripts/bench/run-agent.ts",
     "typecheck": "npm run build -w @hearth/agent-runtime && tsc -p tsconfig.json --noEmit",
     "version:sync": "node scripts/sync-version.mjs --write",

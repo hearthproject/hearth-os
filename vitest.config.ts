@@ -21,6 +21,7 @@ export default defineConfig({
       "coverage/**"
     ],
     environment: "node",
+    maxWorkers: 4,
     testTimeout: 60_000,
     hookTimeout: 60_000,
     coverage: {

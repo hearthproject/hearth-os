@@ -1,6 +1,6 @@
 # Hearth OS 能力证据矩阵
 
-更新：2026-12-02。2026-11-30 的“真实模型未跑”状态已由当前代码 120 次正式消融矩阵、30 条人工评审包、Hearth 10 题 pilot 和 Codex 兼容参考更新，具体边界见下文。标签定义：`implemented` 有完整实现与单元/集成测试；`fixture_verified` 用确定性 fixture / fake model 端到端验证；`real_run_pending` 具备执行能力但本次未跑真实数据；`not_implemented` 当前不支持。
+更新：2026-12-02。2026-11-30 的“真实模型未跑”状态已由当前代码 120 次正式消融矩阵、3 个真实 Native smoke case、2 项真实交付验收、30 条人工评审包、Hearth 10 题 pilot 和 Codex 兼容参考更新，具体边界见下文。标签定义：`implemented` 有完整实现与单元/集成测试；`fixture_verified` 用确定性 fixture / fake model 端到端验证；`real_run_pending` 具备执行能力但本次未跑真实数据；`not_implemented` 当前不支持。
 
 ## Wave 0 — 基线与门禁
 
@@ -21,7 +21,7 @@
 | 权限 Profile 默认 workspace | implemented | `packages/core/src/permissions.ts`、`apps/server/src/service.ts` | `packages/core/src/permissions.test.ts`、`apps/server/src/app.test.ts` | 旧字段 `fullAccess` 仅由显式 danger 产生 |
 | Scheduler 不隐式提权 | implemented | `apps/server/src/scheduler.ts`、`native-executor.ts` | `apps/server/src/scheduler.test.ts`、`native-executor.test.ts` | — |
 | 审批提权与审计 | implemented | `apps/server/src/app.ts`、`apps/server/src/approval-ticket.ts` | `approval-ticket.test.ts`、`app.test.ts`、`SecurityPanel.render.test.tsx` | — |
-| Docker 沙箱 | implemented | `apps/server/src/sandbox/docker-sandbox.ts` | `docker-integration.test.ts` 真实容器 2/2：Windows 2026-11-30、Linux CI run 46416106003 | 仅 Linux 容器语义；镜像需预拉取 |
+| Docker 沙箱 | implemented | `apps/server/src/sandbox/docker-sandbox.ts` | `docker-integration.test.ts` 真实容器 2/2：Windows 2026-11-30、Linux CI run 46416106003；2026-12-02 本地已校验 Node 22 镜像复验 2/2 | 仅 Linux 容器语义；镜像需预拉取 |
 | Egress proxy allowlist | implemented | `apps/server/src/sandbox/egress-proxy.ts` | `egress-proxy.test.ts` | 协作式代理，不是内核级防火墙 |
 | 平台矩阵 fail-closed | implemented | `apps/server/src/native-executor.ts` | `sandbox/conformance.test.ts` | macOS 无后端时显式要求 break-glass |
 | 安全面板 | implemented | `apps/web/src/components/SecurityPanel.tsx`、`SecuritySettingsPanel.tsx` | `SecurityPanel.render.test.tsx` | — |
@@ -45,8 +45,11 @@
 
 | 能力 | 证据等级 | 代码位置 | 测试/证据 | 已知限制 |
 | --- | --- | --- | --- | --- |
-| 机制消融矩阵 4×10 | implemented + real run | `hearth-eval apps/eval-server/src/ablation-cli.ts` | 当前代码 4 实验 120/120；86 passed / 10 failed / 24 needs_review；报告见 `hearth-eval/docs/reports/ablation.md` | RQ1 不确定、RQ2 负结果、RQ3 真实压缩 0 |
+| 机制消融矩阵 4×10 | implemented + real run | `hearth-eval apps/eval-server/src/ablation-cli.ts` | 当前代码 4 实验 120/120；86 passed / 10 failed / 24 needs_review；报告见 `hearth-eval/docs/reports/ablation.md` | RQ1 不确定、RQ2 负结果、RQ3 正式矩阵真实压缩 0 |
+| 真实压缩触发 | implemented + real run | `packages/agent-runtime/src/compaction.ts`、`runtime.ts` | `EXP-20261202103904-a0377f`：3 + 5 次真实压缩，两题 objective 100 | 辅助实验，不代表正式矩阵收益；v1 错误阈值作废 |
 | 重复副作用率 RQ1 指标 | implemented | `hearth-eval packages/eval-core/src/trace.ts`、`variant-lab.ts` | `trace.test.ts`、`variant-lab.test.ts` 正负 delta | 依赖 `tool.call` 的 effect/target，缺字段时不计入 |
+| 独立 Native 真实评测 | implemented + real run | `hearth-eval apps/eval-server/src/native-*.ts`、`packages/eval-core/src/native-agent.ts` | `CODE-01@3`、`DOC-01@2`、`CAL-02@1` 均 passed/100，四项评分为 100；见 `D:\App\hearth-eval\docs\evidence\native-evaluation-2026-12-02.md` | 3 个单次 smoke case；跨 provider、多样本和人工复核未做 |
+| 桌面 Markdown / 订单 CSV 交付验收 | implemented + real run | `hearth-eval apps/eval-server/src/acceptance-*.ts` | Markdown 220 bytes passed；6 行订单清洗后保留 2 行 passed；见 `D:\App\hearth-eval\docs\evidence\delivery-acceptance-2026-12-02.md` | 各 1 次，不代表任意桌面自动化或 CSV 结构 |
 
 ## Wave 4 — Benchmark 闭环
 
@@ -56,6 +59,7 @@
 | run-agent 稳定 JSON | implemented | `scripts/bench/run-agent.ts` | `run-agent` fixture、`hearth-os-adapter` 契约测试 | Docker 不可用时报错 |
 | 并行 suite / resume / patch | implemented | `scripts/bench/run-suite.ts` | fixture suite 测试 | 单机 worker pool |
 | Harbor installed agent | fixture_verified + real pilot | `integrations/harbor/` | 6/6 adapter tests；Hearth official-flow 10 题为 8/10、0 exceptions；条件复跑 2/2 | 10/10 只是 compatibility aggregate；两个 official 失败为 verifier 网络错误 |
+| Eval 级 unknown 恢复 | implemented + real run | `scripts/bench/run-agent.ts` `--crash-after-dispatch`；`hearth-eval` Hearth OS adapter | `EXP-20261202095736-e6a1da`：3/3 task/run `unknown`，3/3 `dispatched` 账本证据，3/3 score null | 仅重组任务在首轮 dispatch 后 `SIGKILL`，不代表所有外部副作用可判定 |
 | SWE-bench adapter | implemented | `scripts/bench/swebench.ts` | `apps/server/src/swebench.test.ts` | 未下载真实数据集 |
 | BenchmarkReport | implemented | `scripts/bench/report.ts` | `bench-report.test.ts` | — |
 | synthetic fixture | fixture_verified | `scripts/bench/fixture.ts`、`bench/fixtures/terminal-mini` | `npm run bench:fixture` | 3 题合成数据 |
@@ -121,13 +125,13 @@
 | 轨迹导出 SFT/DPO | implemented | `scripts/data/export-trajectories.ts`、`packages/agent-runtime/src/trajectory-export.ts` | `trajectory-export.test.ts` 4 条；`npm run data:export` | 无真实训练数据；DPO 只来自显式 `task.preference` |
 | 持久执行技术报告 | implemented | `docs/reports/durable-execution.md` | docs build | 崩溃矩阵为故障注入，不是真实断电 |
 | Cassette 重放技术报告 | implemented | `docs/reports/cassette-replay.md` | docs build；`harness/cassette.test.ts` | 无真实 provider cassette |
-| 五分钟 demo runbook | implemented | `docs/guides/八分钟离线演示.md` | 命令与本仓 scripts 对齐 | 截图位未录 |
+| 八分钟离线演示 runbook | implemented | `docs/guides/八分钟离线演示.md` | 命令与本仓 scripts 对齐；31.3s 离线演示；README 与[技术报告环境分层图](/reports/technical-report) | 演示结果来自故障注入，不是真实断电 |
 
 ## Wave 10 — 发布收口
 
 | 能力 | 证据等级 | 代码位置 | 测试/证据 | 已知限制 |
 | --- | --- | --- | --- | --- |
-| README 证据优先 | implemented | `README.md` | 当前数字、正式矩阵、pilot 与文档链接 | 人工评审、真实 >600s 与 official 全量 benchmark 未完成 |
+| README 证据优先 | implemented | `README.md` | 当前数字、正式矩阵、Native、交付验收、pilot 与文档链接 | 人工评审、真实 >600s、Native 多样本与 official 全量 benchmark 未完成 |
 | CONTRIBUTING / SECURITY | implemented | `CONTRIBUTING.md`、`SECURITY.md` | 规则与门禁命令 | 无 CLA |
 | Release artifact audit | implemented | `scripts/release-audit.mjs`、`npm run release:audit` | 必需文件/版本/脚本检查 | `--strict` 未进 CI |
 | 安装包验收 | implemented | `scripts/build-server.mjs`、`docs/releases/install-acceptance.md` | 0.9.0 安装包构建成功；静默安装 exit 0；FileVersion 0.9.0 | 未签名；干净机与自动更新未验收 |

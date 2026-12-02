@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { TaskRecord } from "@hearth/core";
 import type { AgentTool } from "@hearth/agent-runtime";
-import { NATIVE_PLAN_TOOL_NAMES, directReadTool, dedupeTools, refreshNativeResume, nativePermissionsFor, nativeProgressForEvent, nativeSystemPrompt, withPlanTools } from "./native-executor.ts";
+import { NATIVE_PLAN_TOOL_NAMES, deliveryToolsFor, directReadTool, dedupeTools, refreshNativeResume, nativePermissionsFor, nativeProgressForEvent, nativeSystemPrompt, withPlanTools } from "./native-executor.ts";
 import { jsonDeliverableIssue, normalizeJsonDeliverables } from "./evidence/deliverable-normalization.ts";
 import { createBuiltinTools, defaultTaskPermissions, runAgent } from "@hearth/agent-runtime";
 import { wantsDirectFileRead } from "./task-intent.ts";
@@ -74,6 +74,13 @@ describe("native tool assembly", () => {
       expect(withTools.tools).toContain(tool);
     }
     expect(base.tools).not.toContain("submit_plan");
+  });
+
+  it("keeps delivery writers available when expected outputs are declared", () => {
+    expect(deliveryToolsFor([])).toEqual([]);
+    expect(deliveryToolsFor(["report.md"])).toEqual([
+      "write_file", "write_document", "write_spreadsheet", "edit_file", "apply_patch"
+    ]);
   });
 
   it("exposes only read-only investigation, optional read-only team control, and submit_plan in native planning mode", () => {

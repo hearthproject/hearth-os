@@ -26,7 +26,7 @@ import { ToolExecutionHandle, type ToolExecutionOutcome } from "./operations/exe
 import { operationIdFor } from "./operations/types.ts";
 import type { OperationResourceRef } from "./operations/types.ts";
 import type { AgentCheckpoint, AgentUsage, AgentMessage, AgentRunResult, AgentRunStatus, AgentRuntimeOptions, AgentTool, AgentToolCall, AgentToolContext, AgentToolDefinition, AgentToolEffect, AgentToolResult, RuntimeEvent } from "./types.ts";
-import { CheckpointPersistenceError, zeroUsage, DEFAULT_TOOL_RETRY_POLICY, LOCAL_WRITE_TOOL_NAMES, READ_ONLY_TOOL_NAMES, TERMINAL_JOB_STATUSES, abortableSleep, addUsage, attachOperationMetadata, cloneMessages, compactErrorLine, effectForTool, errorMessage, executeToolWithDurableHandle, isConcurrencySafe, isContextOverflow, isTruncatedFinishReason, missingExternalWriteReceipt, operationFailureResult, operationResources, operationStopResult, parkExternalWrite, partitionToolCalls, stableJson, toolSignature, triggerWindowTokens, withAbort } from "./runtime/helpers.ts";
+import { CheckpointPersistenceError, zeroUsage, DEFAULT_TOOL_RETRY_POLICY, LOCAL_WRITE_TOOL_NAMES, READ_ONLY_TOOL_NAMES, TERMINAL_JOB_STATUSES, abortableSleep, addUsage, attachOperationMetadata, cloneMessages, compactErrorLine, effectForTool, errorMessage, executeToolWithDurableHandle, isConcurrencySafe, isContextOverflow, isTruncatedFinishReason, missingExternalWriteReceipt, operationFailureResult, operationResources, operationStopResult, parkExternalWrite, partitionToolCalls, stableJson, toolSignature, withAbort } from "./runtime/helpers.ts";
 //整个agent的执行循环
 export async function runAgent(options: AgentRuntimeOptions): Promise<AgentRunResult> {
   const allowed = new Set(options.permissions.tools);
@@ -79,6 +79,7 @@ export async function runAgent(options: AgentRuntimeOptions): Promise<AgentRunRe
   let summaryFailures = 0;
   const compactionTurns: number[] = [];
   const deniedPaths = new Map<string, number>();
+  let repeatedFinishFailure: { message: string; count: number } | null = null;
   const registeredJobs = new Set<string>();
   const startedAt = Date.now();
   const retryPolicy = resolveRetryPolicy({
@@ -420,9 +421,10 @@ export async function runAgent(options: AgentRuntimeOptions): Promise<AgentRunRe
       ? await compactAgentMessagesWithSummary(
           messages,
           {
-            contextWindowTokens: force ? 1 : triggerWindowTokens(options.contextWindowTokens, options.compactTriggerTokens, options.contextReserveTokens ?? Math.max(16_000, Math.floor(options.contextWindowTokens * 0.15)), options.maxOutputTokens),
+            contextWindowTokens: force ? 1 : options.contextWindowTokens,
             reserveTokens: force ? 0 : (options.contextReserveTokens ?? Math.max(16_000, Math.floor(options.contextWindowTokens * 0.15))),
             ...(options.maxOutputTokens !== undefined ? { maxOutputTokens: options.maxOutputTokens } : {}),
+            ...(!force && options.compactTriggerTokens ? { triggerTokens: options.compactTriggerTokens } : {}),
             ...(lastContextAnchor ? { usageAnchor: lastContextAnchor } : {}),
             ...(options.recentContextTokens !== undefined ? { recentTokens: options.recentContextTokens } : {}),
             keepRecentToolOutputs: options.keepRecentToolOutputs ?? 3,
@@ -1356,6 +1358,27 @@ export async function runAgent(options: AgentRuntimeOptions): Promise<AgentRunRe
             durationMs,
             ...(result.error ? { errorCode: result.error.code } : {}),
           });
+        }
+        if (effectiveCall.name === "finish_task" && result.isError) {
+          const previousFinishFailure = repeatedFinishFailure;
+          if (previousFinishFailure !== null && previousFinishFailure.message === result.content) {
+            previousFinishFailure.count += 1;
+            if (previousFinishFailure.count >= 3) {
+              emit({ type: "notice", message: "finish_task 连续 3 次返回相同错误，已触发收尾熔断，停止执行以避免空转。" });
+              await checkpoint("tool");
+              const checkpointFailure = currentCheckpointFailure();
+              if (checkpointFailure) return finish("failed", `检查点保存失败，已停止以避免不可恢复的执行：${checkpointFailure.message}`, [], null, checkpointFailure);
+              clearExecuting();
+              const detail = compactErrorLine(result.content, 2_000);
+              return finish("failed", `finish_task 连续 3 次返回相同错误，已停止执行：${detail}`, [], null, {
+                code: "TOOL_EXEC_FAILED",
+                message: detail,
+                retryable: true,
+              });
+            }
+          } else {
+            repeatedFinishFailure = { message: result.content, count: 1 };
+          }
         }
         if (result.metadata?.requiresReconciliation) {
           await checkpoint("tool");

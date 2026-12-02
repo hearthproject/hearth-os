@@ -73,13 +73,28 @@ function taskInputs(body: z.infer<typeof evalTaskSchema>): TaskInput[] {
 }
 
 const TEXT_MIME = /^(text\/|application\/(json|xml|x-yaml|yaml|javascript|typescript)|image\/svg)/i;
-const TEXT_EXT = /\.(md|markdown|txt|json|jsonl|csv|tsv|yaml|yml|xml|html|htm|css|js|mjs|ts|tsx|jsx|py|go|rs|java|kt|sh|ps1|sql|toml|ini|log|svg)$/i;
+const TEXT_EXT = /\.(md|markdown|txt|json|jsonl|csv|tsv|yaml|yml|xml|html|htm|css|js|mjs|ts|tsx|jsx|py|go|rs|java|kt|sh|ps1|sql|toml|ini|log|svg|diff|patch)$/i;
+
+function decodeTextBuffer(bytes: Buffer): string {
+  if (bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) {
+    return bytes.subarray(3).toString("utf8");
+  }
+  if (bytes.length >= 2 && bytes[0] === 0xff && bytes[1] === 0xfe) {
+    return bytes.subarray(2).toString("utf16le");
+  }
+  if (bytes.length >= 2 && bytes[0] === 0xfe && bytes[1] === 0xff) {
+    const body = Buffer.from(bytes.subarray(2));
+    body.swap16();
+    return body.toString("utf16le");
+  }
+  return bytes.toString("utf8");
+}
 
 function textArtifact(artifact: { relativePath: string; mimeType: string; bytes: number; absolutePath: string }): string | null {
   if (artifact.bytes > 2_000_000) return null;
   if (!TEXT_MIME.test(artifact.mimeType) && !TEXT_EXT.test(artifact.relativePath)) return null;
   try {
-    return readFileSync(artifact.absolutePath, "utf8");
+    return decodeTextBuffer(readFileSync(artifact.absolutePath));
   } catch {
     return null;
   }

@@ -24,6 +24,12 @@ describe("provider usage anchored compaction", () => {
     expect(compacted.compacted).toBe(true);
   });
 
+  it("honors an explicit trigger inside a narrow context window", () => {
+    const messages: AgentMessage[] = [{ role: "user", content: "x".repeat(40_000) }];
+    expect(shouldCompactContext(messages, 32_768, 4_000, undefined, 2_000)).toBe(false);
+    expect(shouldCompactContext(messages, 32_768, 4_000, undefined, 2_000, 8_000)).toBe(true);
+  });
+
   it("uses a chars/3 delta only after the provider anchor", () => {
     const tail: AgentMessage[] = [{ role: "user", content: "x".repeat(18_000) }];
     expect(estimateMessageTokens(tail, 3)).toBe(6_000);

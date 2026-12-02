@@ -485,7 +485,7 @@ describe("harness variants", () => {
     const long = effectiveConfig(baseline, variantById("long-horizon"));
     expect(long.retryMaxRetries).toBe(0);
     expect(long.maxTurns).toBe(80);
-    expect(long.maxToolCalls).toBe(240);
+    expect(long.maxToolCalls).toBe(400);
     expect(long.compactionThreshold).toBe(baseline.compactionThreshold);
     expect(long.toolPolicy).toBe(baseline.toolPolicy);
     const off = effectiveConfig(baseline, variantById("ledger-off"));

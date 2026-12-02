@@ -17,6 +17,19 @@ interface ClassifyActionInput {
   action?: ResolvedAction | null;
 }
 
+const RUNTIME_CONTROL_TOOLS = new Set([
+  "submit_plan",
+  "todo_write",
+  "todo_read",
+  "tool_search",
+  "tool_call",
+  "finish_task",
+  "ask_user",
+  "get_goal",
+  "create_goal",
+  "update_goal",
+  "expand_ref"
+]);
 const LOCAL_READ_TOOLS = new Set(["read_file", "list_files", "search_text", "stat_file"]);
 const LOCAL_WRITE_TOOLS = new Set([
   "write_file",
@@ -93,6 +106,7 @@ export function classifyTool(toolName: string, action: ResolvedAction | null = n
     if (parsed) return classifyMcp(parsed.serverId, parsed.toolName);
     return classification("unknown", "无法识别的 MCP 工具需要你先确认。", true, false);
   }
+  if (RUNTIME_CONTROL_TOOLS.has(toolName)) return classification("local_read", "更新运行时计划、清单或选择已授权工具。", false, false);
   if (LOCAL_READ_TOOLS.has(toolName)) return classification("local_read", "读取本机资料。", false, false);
   if (HOST_READ_TOOLS.has(toolName)) return classification("host_read", "读取工作区之外的文件，需要你确认。", true, false);
   if (LOCAL_WRITE_TOOLS.has(toolName)) return classification("local_write", "修改本机文件。", false, false);

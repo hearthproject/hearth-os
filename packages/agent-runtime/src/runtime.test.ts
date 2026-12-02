@@ -252,6 +252,46 @@ describe("agent runtime", () => {
     )).toBe(true);
   });
 
+  it("breaks a finish_task error loop even when successful tools run in between", async () => {
+    const root = workspace(roots);
+    const permissions = defaultTaskPermissions({ workspaceRoot: root, outDir: join(root, "out"), networkHosts: [] });
+    let modelCalls = 0;
+    const result = await runAgent({
+      model: fakeModel([
+        turn("", [call("state", { index: 1 })]),
+        turn("", [call("finish_task", { summary: "第一次完成" })]),
+        turn("", [call("state", { index: 2 })]),
+        turn("", [call("finish_task", { summary: "第二次完成" })]),
+        turn("", [call("state", { index: 3 })]),
+        turn("", [call("finish_task", { summary: "第三次完成" })])
+      ]),
+      tools: [
+        {
+          definition: { name: "state", description: "read state", parameters: {} },
+          execute: async () => ({ content: "state ok" })
+        },
+        ...createBuiltinTools()
+      ],
+      goal: "完成收尾",
+      systemPrompt: "system",
+      budget: { maxTurns: 10, maxToolCalls: 10, maxTokens: 10_000, maxDurationMs: 30_000 },
+      permissions: { ...permissions, tools: [...permissions.tools, "state"] },
+      workspaceRoot: root,
+      outDir: join(root, "out"),
+      requireFinishTool: true,
+      authorizeTool: async ({ call: current }) => {
+        modelCalls += 1;
+        return current.name === "finish_task"
+          ? { allowed: false, reason: "finish unavailable" }
+          : { allowed: true };
+      }
+    });
+
+    expect(modelCalls).toBe(6);
+    expect(result.status).toBe("failed");
+    expect(result.summary).toContain("finish_task 连续 3 次返回相同错误");
+    expect(result.failure).toMatchObject({ code: "TOOL_EXEC_FAILED", retryable: true });
+  });
   it("stops at the turn budget with an explicit status", async () => {
     const root = workspace(roots);
     const result = await runAgent({

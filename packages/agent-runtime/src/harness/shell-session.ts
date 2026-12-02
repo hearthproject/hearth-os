@@ -1,4 +1,4 @@
-import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -487,8 +487,8 @@ export function killShellSession(sessionId: string, backgroundTasks?: Background
  *
  * Scheduler cleanup calls this on every platform, so a non-Windows host must
  * degrade to SIGKILL instead of spawning binaries that do not exist there.
- * Child-process failures are asynchronous `error` events; without a listener
- * Node turns them into uncaught exceptions that fail the whole test run.
+ * Windows taskkill and process-tree enumeration run synchronously so callers
+ * can remove temporary files as soon as this function returns.
  */
 export function killWindowsProcessTree(pid: number): void {
   if (process.platform !== "win32") {
@@ -506,6 +506,12 @@ export function killWindowsProcessTree(pid: number): void {
     }
     return;
   }
+
+  const systemRoot = process.env.SystemRoot ?? "C:\\Windows";
+
+  // Snapshot the live tree before killing the root. A child can appear just
+  // after taskkill takes its own snapshot; killing the captured descendants
+  // first avoids leaving that child orphaned.
   const script = [
     "$all = Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId;",
     "$children = @{};",
@@ -520,41 +526,26 @@ export function killWindowsProcessTree(pid: number): void {
     "}",
     `Kill-Tree ${pid};`
   ].join("\n");
-  const powershell = join(
-    process.env.SystemRoot ?? "C:\\Windows",
-    "System32",
-    "WindowsPowerShell",
-    "v1.0",
-    "powershell.exe"
-  );
-  // Async by design: the old spawnSync version blocked the runtime event loop
-  // for up to 10s, starving abort handling and vitest's worker heartbeat.
-  // taskkill /T walks the tree itself and returns in milliseconds. The old
-  // spawnSync version blocked the event loop for up to 10s; the PowerShell
-  // enumeration is kept only as an async fallback for orphaned children.
+  const powershell = join(systemRoot, "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+  const encoded = Buffer.from(script, "utf16le").toString("base64");
+  spawnSync(powershell, ["-NoProfile", "-NonInteractive", "-EncodedCommand", encoded], {
+    windowsHide: true,
+    stdio: "ignore",
+    timeout: 10_000
+  });
+
+  // Keep taskkill as the fallback for trees that changed after enumeration.
+  spawnSync(join(systemRoot, "System32", "taskkill.exe"), ["/pid", String(pid), "/T", "/F"], {
+    windowsHide: true,
+    stdio: "ignore",
+    timeout: 5_000
+  });
   try {
-    const killer = spawn(join(process.env.SystemRoot ?? "C:\\Windows", "System32", "taskkill.exe"), ["/pid", String(pid), "/T", "/F"], {
-      windowsHide: true,
-      stdio: "ignore"
-    });
-    killer.on("error", () => { /* taskkill missing or access denied: fallback below */ });
-    killer.unref();
+    process.kill(pid, "SIGKILL");
   } catch {
-    // Best effort; the caller still has child.kill as a last resort.
-  }
-  try {
-    const encoded = Buffer.from(script, "utf16le").toString("base64");
-    const child = spawn(powershell, ["-NoProfile", "-NonInteractive", "-EncodedCommand", encoded], {
-      windowsHide: true,
-      stdio: "ignore"
-    });
-    child.on("error", () => { /* PowerShell blocked by policy: taskkill already ran */ });
-    child.unref();
-  } catch {
-    // Best effort; the caller still has child.kill as a last resort.
+    // The synchronous process-tree cleanup normally already removed the tree.
   }
 }
-
 export function cleanupShellSessions(): void {
   for (const session of sessions.values()) {
     if (session.running) killShellSession(session.id);

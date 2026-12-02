@@ -54,12 +54,13 @@ npm run docs:build
 | Hearth Terminal-Bench | official-flow 8/10；条件复跑 2/2 | 只能写 10/10 compatibility aggregate |
 | Codex 参考 | 兼容子集 5/5 | 官方原样参考尚未完成 |
 | 人工校准 | 评审包与 Judge 均 30/30；作者与独立评审 0/30 | κ 与 false pass/fail 不可计算 |
+| Eval 级 unknown 恢复 | `EXP-20261202095736-e6a1da`：3/3 unknown、3/3 dispatched | 仅覆盖首轮 dispatch 后 SIGKILL |
 
 ## 明确留空项
 
 - 没有完整官方 Terminal-Bench 89 题试跑。
 - 没有至少两条真实执行超过 600 秒的终态轨迹。
-- 没有 eval 级真实 `unknown` 恢复样本。
+- Eval 级真实 `unknown` 恢复已完成 3/3；仍需至少两条超过 600 秒的正常或恢复后终态轨迹。
 - 没有至少 30 条作者与独立评审完成的人工校准。
 - 没有自动更新签名、Authenticode 或企业策略安装验收。
 - 没有干净 Windows 用户的完整升级、卸载与重装验收。

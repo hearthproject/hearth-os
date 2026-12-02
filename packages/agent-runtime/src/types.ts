@@ -550,6 +550,8 @@ export interface CompactOptions {
   contextWindowTokens?: number;
   reserveTokens?: number;
   maxOutputTokens?: number;
+  /** Explicit proactive trigger. It takes precedence over the window-minus-overhead threshold. */
+  triggerTokens?: number;
   usageAnchor?: ContextUsageAnchor;
   recentTokens?: number;
   stateSummary?: string;

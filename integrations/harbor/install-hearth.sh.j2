@@ -1,27 +1,10 @@
 #!/usr/bin/env bash
-# Render-time variables: hearth_ref, model, base_url, api_key.
+# Optional image bootstrap. The Harbor adapter uploads the Node bundle at setup.
 set -euo pipefail
 
-HEARTH_ROOT="${HEARTH_ROOT:-/opt/hearth-os}"
 if ! command -v node >/dev/null 2>&1; then
   curl -fsSL https://deb.nodesource.com/setup_20.x | bash -
-  apt-get install -y nodejs
+  apt-get install -y nodejs ca-certificates
 fi
-if [ ! -d "$HEARTH_ROOT/.git" ]; then
-  git clone https://github.com/hearthproject/hearth-os.git "$HEARTH_ROOT"
-fi
-git -C "$HEARTH_ROOT" fetch --all --tags
-git -C "$HEARTH_ROOT" checkout {{ hearth_ref }}
-cd "$HEARTH_ROOT" && npm ci --ignore-scripts
-
-export OPENAI_BASE_URL="{{ base_url }}"
-export HEARTH_MODEL_API_KEY="{{ api_key }}"
-export HEARTH_SANDBOX_IMAGE="${HEARTH_SANDBOX_IMAGE:-node:20-bookworm}"
-
-cat > /usr/local/bin/hearth-bench-agent <<'EOF'
-#!/usr/bin/env bash
-exec node /opt/hearth-os/node_modules/tsx/dist/cli.mjs \
-  /opt/hearth-os/scripts/bench/run-agent.ts "$@"
-EOF
-chmod +x /usr/local/bin/hearth-bench-agent
-echo "hearth-agent installed at $HEARTH_ROOT with model {{ model }}"
+node -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 18 ? 0 : 1)'
+mkdir -p /installed-agent

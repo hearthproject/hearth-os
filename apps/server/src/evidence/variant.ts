@@ -98,7 +98,7 @@ export const BUILTIN_VARIANTS: HarnessVariantSpec[] = [
     id: "long-horizon",
     label: "长程任务",
     description: "只放宽轮次与工具预算、关闭自动重试，用于 30-60 步任务；不改上下文与工具策略。",
-    overrides: { retryMaxRetries: 0, maxTurns: 80, maxToolCalls: 240 }
+    overrides: { retryMaxRetries: 0, maxTurns: 80, maxToolCalls: 400 }
   },
   {
     schemaVersion: 1,
