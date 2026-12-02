@@ -24,6 +24,7 @@ outline: [2]
 | `docs/security/` | 威胁模型与安全边界 | [威胁模型](/security/threat-model) |
 | `docs/releases/` | 发布说明与安装包验收 | [0.9.0 发布说明](/releases/0.9.0) |
 | `docs/brand/` | 品牌标志、配色与使用规范 | [品牌标志使用说明](/brand/) |
+| `docs/project/` | 构建时从根目录和包级源文件生成的完整站内页面，不重复提交到仓库 | [仓库文档](/project/) |
 | `docs/reference/` | 工程、风险、决策、术语、清单与维护资料 | [附录](/reference/) |
 | `docs/adr/` | 已经确定并持续约束实现的架构决策 | [架构决策记录](/adr/) |
 

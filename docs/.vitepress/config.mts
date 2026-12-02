@@ -31,6 +31,7 @@ const zhNav = [
   {
     text: '附录',
     items: [
+      { text: '仓库文档', link: '/project/', activeMatch: '^/project/' },
       { text: '参考资料', link: '/reference/', activeMatch: '^/reference/' },
       { text: '安全说明', link: '/security/threat-model', activeMatch: '^/security/' },
       { text: '品牌规范', link: '/brand/', activeMatch: '^/brand/' }
@@ -134,6 +135,24 @@ const zhArchitectureSidebar = [
     items: [
       { text: '前端设计与实时事件桥', link: '/architecture/Hearth-前端架构设计说明' },
       { text: '渠道与设备接入', link: '/architecture/Hearth-渠道与设备接入设计说明' }
+    ]
+  }
+]
+
+const zhProjectSidebar = [
+  {
+    text: '仓库入口与包级文档',
+    items: [
+      { text: 'Hearth OS 项目说明', link: '/project/' },
+      { text: '参与开发', link: '/project/contributing' },
+      { text: '安全策略', link: '/project/security' },
+      { text: '版本变更记录', link: '/project/changelog' },
+      { text: '拉取请求说明', link: '/project/pull-request-template' },
+      { text: '桌面资源目录', link: '/project/desktop-resources' },
+      { text: '终端基准夹具', link: '/project/terminal-mini' },
+      { text: 'Harbor 接入', link: '/project/harbor' },
+      { text: 'Agent 运行时包', link: '/project/agent-runtime' },
+      { text: '基准测试脚本', link: '/project/benchmark-tools' }
     ]
   }
 ]
@@ -245,6 +264,7 @@ const zhSidebar = {
     }
   ],
 
+  '/project/': zhProjectSidebar,
   '/security/': zhSecuritySidebar,
   '/brand/': zhBrandSidebar,
   '/adr/': [
