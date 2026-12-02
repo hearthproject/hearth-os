@@ -32,6 +32,26 @@ interface CaseRecord {
 
 const records: CaseRecord[] = [];
 const roots: string[] = [];
+const reportCaseNames: Record<string, string> = {
+  "500 turns": "500 轮",
+  "two restarts": "连续重启两次",
+  "checkpoint disk failure": "检查点磁盘失败",
+  "429 and 5xx retry": "429 与 5xx 重试",
+  "length continuation": "长度续写",
+  "20MB tool output": "20MB 工具输出",
+  "100 tools": "100 个工具",
+  "goal 20 turns": "目标模式 20 轮",
+  "goal verifier": "目标验证器",
+  "subagent stall and resume": "子 Agent 停滞与恢复",
+  "active work finish gate": "活跃工作完成门禁",
+  "20 compactions": "20 次上下文压缩",
+  "crash: after-prepare": "崩溃点：prepare 之后",
+  "crash: after-dispatch": "崩溃点：dispatch 之后",
+  "crash: mid-tool": "崩溃点：工具执行中",
+  "crash: after-settle": "崩溃点：settle 之后",
+  "crash: after-checkpoint": "崩溃点：checkpoint 之后",
+  "crash: after-cleanup": "崩溃点：cleanup 之后"
+};
 
 afterAll(() => {
   const passed = records.filter((record) => record.passed).length;
@@ -39,24 +59,26 @@ afterAll(() => {
   const recoveries = records.reduce((sum, record) => sum + Number(record.detail.recoveries ?? 0), 0);
   const compactions = records.reduce((sum, record) => sum + Number(record.detail.compactions ?? 0), 0);
   const report = [
-    `# Long-run harness acceptance matrix (${new Date().toISOString().slice(0, 10)})`,
+    `# Agent 执行框架长跑验收矩阵（${new Date().toISOString().slice(0, 10)}）`,
     "",
-    "Offline matrix using the deterministic fake model. No API key, network or real provider is used.",
+    "本矩阵使用确定性 fake model 离线运行，不调用 API，不访问网络，也不代表真实供应商或模型质量。",
     "",
-    `- Cases: **${passed}/${records.length} passed**`,
-    `- Max estimated context peak: **${maxPeak} tokens**`,
-    `- Simulated recoveries: **${recoveries}**`,
-    `- Compactions observed: **${compactions}**`,
+    `- 用例：**${passed}/${records.length} 通过**`,
+    `- 最大估算上下文峰值：**${maxPeak} tokens**`,
+    `- 模拟恢复次数：**${recoveries}**`,
+    `- 观察到的上下文压缩次数：**${compactions}**`,
     "",
-    "| Case | Result | Duration | Notes |",
-    "|---|---|---|---|",
-    ...records.map((record) => `| ${record.name} | ${record.passed ? "PASS" : "FAIL"} | ${record.durationMs}ms | ${record.error ?? compact(record.detail)} |`),
+    "| 用例 | 结果 | 耗时 | 关键记录 |",
+    "| --- | --- | --- | --- |",
+    ...records.map((record) => `| ${reportCaseNames[record.name] ?? record.name} | ${record.passed ? "通过" : "失败"} | ${record.durationMs}ms | ${record.error ?? compact(record.detail)} |`),
     "",
-    "## Environment",
+    "## 运行环境",
     "",
-    "- Runtime: `packages/agent-runtime` with the deterministic fake model.",
-    "- Command: `npm run test:longrun`.",
-    "- Scope: checkpoint survival, restarts, provider errors, truncation, large output, tool catalog, goals, verifier, subagent stalls and active-work finish gate.",
+    "- 运行时：`packages/agent-runtime` 与确定性 fake model。",
+    "- 命令：`npm run test:longrun`。",
+    "- 范围：检查点存活、连续重启、供应商错误、长度截断续写、大工具输出、工具目录、目标验证、子 Agent 停滞和活跃工作完成门禁。",
+    "",
+    "本记录证明执行框架的状态机与恢复路径，不证明真实模型通过率、真实网络故障恢复或数周长期运行能力。",
     ""
   ].join("\n");
   const dir = join(process.cwd(), "docs", "evaluation");
@@ -454,7 +476,7 @@ function workspace(): string {
 }
 
 function compact(detail: Record<string, unknown>): string {
-  return Object.entries(detail).map(([key, value]) => `${key}: ${String(value)}`).join("; ") || "-";
+  return Object.entries(detail).map(([key, value]) => `${key}: ${String(value)}`).join("，") || "-";
 }
 
 function echoTool(): AgentTool {
