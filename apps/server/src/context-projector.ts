@@ -214,7 +214,7 @@ export class ContextProjector {
         "请从下一步继续执行；如果发现交接信息与工作区不一致，以工作区实际文件和产物哈希为准。"
       ].join("\n");
     };
-    let current = [...items];
+    const current = [...items];
     let includeMemory = memory.length > 0;
     let prompt = build(current, includeMemory);
     while (estimateTokens(prompt) > maxTokens && current.length > 0) {

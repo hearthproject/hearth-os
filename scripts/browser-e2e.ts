@@ -58,7 +58,7 @@ const makeTools = (runId: string): AgentTool[] => createBrowserTools({
   recipesDir,
   onEvent: () => undefined
 });
-let tools = makeTools("browser-fixture-run-1");
+const tools = makeTools("browser-fixture-run-1");
 const context: AgentToolContext = {
   workspaceRoot: workspace,
   outDir,

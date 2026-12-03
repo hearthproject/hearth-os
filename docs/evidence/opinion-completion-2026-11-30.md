@@ -22,6 +22,8 @@
 
 最终提交推送后，两个仓库都对同一最终 SHA 要求连续三次 GitHub Actions success。报告不预写不存在的 run 链接，最终交付记录列出三个可打开的成功 run。`npm run lint` 可以保留 warning，但必须 exit 0。剩余 warning 已逐文件检查，没有机械删除导致构建破坏。
 
+2026-12-03 复核：`biome lint` 为 2,106 → 2,101 条 warning，只应用了 5 条安全的 `useConst` 修复；剩余为 405 条 unused variables、1,694 条 unused imports 和 2 条 unused suppressions，lint exit 0。没有批量删除可能携带副作用的 import 或 variable；清零需要逐文件副作用审查，当前不把 warning 数量本身当作验收失败。
+
 ## G2：证据留存与成本账本
 
 **done（新 run 范围）。** 正式 120-run 与 2026-12-03 新 run 都保留 manifest、trace、grader、stdout、stderr 或对应脱敏导出。token 字段包含 cached/reasoning，时间分段与 unresolved 分列。
@@ -35,6 +37,8 @@ Desktop 的实验 API 摘要为 `$0.08`，十条 manifest 精确合计为 `$0.07
 **blocked_by_human。** 三套 passRate 口径已统一为 resolved 分母，单测覆盖 3 passed / 2 failed / 5 blocked → 60%。30 条人工评审包均有产物，Judge 完成 30/30，作者与独立评审各 0/30。数据库 `human_reviews=0`。
 
 因此 reviewer κ、judge-human κ、false pass 与 false fail 仍不可计算。必须由作者和一位独立评审分别完成盲评。不能由同一个 Agent 伪造两位人类评审。
+
+2026-12-03 已补齐人工评审工具链：`hearth-eval` 提供离线盲评表单 `docs/public/tools/human-review.html`（键盘判定、断点续打、导出 JSONL）、`npm run eval:human:verify` 队列检查（30/30 产物、队列空白、judge 泄漏 0）和 Edge headless 端到端校验（30 条判定与导出通过）。工具不能替代真人标签，`author=0/30`、`independent=0/30` 的状态不变。
 
 ## G4：长程任务、command grader 与恢复
 
@@ -114,6 +118,7 @@ Codex 兼容子集为 5/5 unique tasks reward 1、0 exceptions。2026-12-03 的�
 ## 仍未完成与需要条件
 
 - **blocked_by_human:** 作者评审 0/30、独立评审 0/30、reviewer κ、judge-human κ、false pass/fail、正式 registry 发布、三个外部 issue/PR。
+- **registry readiness:** `@hearth/agent-runtime@0.9.0` 为 public 包，`npm pack --dry-run` 产出 5 files、359.8 kB tarball（shasum `675028d4826339bf6b6927944f236fcdfba31666`）；`npm view` 返回 404，说明尚未发布。npm CLI 当前未登录（ENEEDAUTH），发布仍需用户登录并确认 `@hearth` scope 权限。
 - **blocked_by_external_service:** 官方 Codex 五题受 Harbor 安装 timeout 与 apt 网络失败阻断，不能形成模型分数。
 - **not_feasible_on_this_machine:** Terminal-Bench official 89×1、89×5。
 - Native 仍缺第二个 provider、跨模型重复和人工复核。

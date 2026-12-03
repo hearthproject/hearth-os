@@ -52,7 +52,7 @@ export async function runAgent(options: AgentRuntimeOptions): Promise<AgentRunRe
           ...(options.initialUserParts && options.initialUserParts.length > 0 ? { parts: options.initialUserParts } : {}),
         },
       ];
-  let usage: RunUsage = options.resume ? { ...options.resume.usage } : zeroUsage();
+  const usage: RunUsage = options.resume ? { ...options.resume.usage } : zeroUsage();
   let turns = options.resume?.turns ?? 0;
   let toolCalls = options.resume?.toolCalls ?? 0;
   let seq = 0;

@@ -227,7 +227,7 @@ export async function runAttempt(host: SchedulerHost, input: {
       if (task.mode === "plan" && task.planId) host.plans?.onPlanningRunStarted(taskId, runId);
       host.goals?.onRunStarted({ task, run, outDir: prepared.outDir, workspaceRoot: prepared.root });
       host.assertLease(taskId, run.leaseEpoch ?? 0, controller.signal.aborted && host.stopping);
-      let runtime: RuntimePreparation | null = null;
+      const runtime: RuntimePreparation | null = null;
       const drafting = isTextDraftTask(task);
       let memoryContext = "";
       try {

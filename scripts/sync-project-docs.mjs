@@ -29,7 +29,7 @@ const rawUrl = path => `${RAW_ROOT}/${encodePath(path)}`
 const blobUrl = path => `${REPOSITORY}/blob/main/${encodePath(path)}`
 
 const siteRoute = path => {
-  let route = path.replace(/^docs\//, '').replace(/\.md$/, '')
+  const route = path.replace(/^docs\//, '').replace(/\.md$/, '')
   if (route === 'index') return '/'
   if (route.endsWith('/index')) return `/${route.slice(0, -'index'.length)}`
   return `/${route}`
