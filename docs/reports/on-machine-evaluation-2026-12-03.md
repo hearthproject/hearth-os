@@ -1,12 +1,40 @@
 ---
-title: "2026-12-03 本机续测交付摘要"
+title: "2026-12-03 本机评测执行结果"
 description: "Hearth OS 对新增长程、Native、桌面、压缩、诊断和 Terminal-Bench 尝试的交付摘要。"
 outline: [2, 3]
 ---
 
-# 2026-12-03 本机续测交付摘要
+# 2026-12-03 本机评测执行结果
 
 本页汇总 Hearth OS 在 2026-12-03 新增评测中的运行时结果。逐 run 证据、哈希 manifest 和完整分析位于 [`hearth-eval` 的续测报告](https://github.com/hearthproject/hearth-eval/blob/main/docs/reports/on-machine-continuation-2026-12-03.md)。2026-12-02 的正式 120-run 矩阵保持冻结，本轮没有覆盖或追加到该矩阵。
+
+## 交付基线
+
+本轮评测、证据归档和报告发布完成后，两个仓库处于以下可审计状态。
+
+| 仓库 | 起点提交 | 评测与证据发布提交 | Tree SHA | 分支状态 |
+| --- | --- | --- | --- | --- |
+| `hearth-os` | `8a6d901aed107322fd23d828b3b6aa10bbce46eb` | `45427ce577d413f722e516a0b90ccb69dcb5a827` | `26049cfa540a107079c7d426311651e0e5320e9c` | `main...origin/main` |
+| `hearth-eval` | `7a85b735c4dbfc71aae6ac14f1eb7b43da1518e9` | `dd8cb37ed9a9e587f2db401489f84302d4acfe4f` | `a37c3049f4f97ffc83803c0c1028fd2c2316478b` | `main...origin/main` |
+
+GitHub API 返回的 commit 与 tree 均与本地一致。上述提交对应的 Hearth OS CI、Hearth Eval CI 和 Hearth Eval 文档部署均对同一 SHA 连续成功三次。
+
+| Workflow | Attempt 1 | Attempt 2 | Attempt 3 |
+| --- | --- | --- | --- |
+| Hearth OS CI | [success](https://github.com/hearthproject/hearth-os/actions/runs/47070090821/attempts/1) | [success](https://github.com/hearthproject/hearth-os/actions/runs/47070090821/attempts/2) | [success](https://github.com/hearthproject/hearth-os/actions/runs/47070090821/attempts/3) |
+| Hearth Eval CI | [success](https://github.com/hearthproject/hearth-eval/actions/runs/47070400182/attempts/1) | [success](https://github.com/hearthproject/hearth-eval/actions/runs/47070400182/attempts/2) | [success](https://github.com/hearthproject/hearth-eval/actions/runs/47070400182/attempts/3) |
+| Hearth Eval Docs | [success](https://github.com/hearthproject/hearth-eval/actions/runs/47070400132/attempts/1) | [success](https://github.com/hearthproject/hearth-eval/actions/runs/47070400132/attempts/2) | [success](https://github.com/hearthproject/hearth-eval/actions/runs/47070400132/attempts/3) |
+
+## 审计入口
+
+| 内容 | 位置 |
+| --- | --- |
+| 完整评测说明 | [hearth-eval 续测报告](https://github.com/hearthproject/hearth-eval/blob/main/docs/reports/on-machine-continuation-2026-12-03.md) |
+| 逐 run 审计表 | [on-machine-runs-2026-12-03.csv](https://github.com/hearthproject/hearth-eval/blob/main/docs/evidence/on-machine-runs-2026-12-03.csv) |
+| 脱敏证据归档 | [archives/README.md](https://github.com/hearthproject/hearth-eval/blob/main/docs/evidence/archives/README.md) |
+| 诊断已知根因分析 | [diagnosis-known-root-2026-12-03-analysis.json](https://github.com/hearthproject/hearth-eval/blob/main/docs/evidence/diagnosis-known-root-2026-12-03-analysis.json) |
+| 官方 Codex 五题结果 | [harbor-official-codex-5-2026-12-03.json](https://github.com/hearthproject/hearth-eval/blob/main/docs/evidence/harbor-official-codex-5-2026-12-03.json) |
+| Terminal-Bench 89 题估算 | [terminal-bench-2-1-89-image-estimate-2026-12-03.json](https://github.com/hearthproject/hearth-eval/blob/main/docs/evidence/terminal-bench-2-1-89-image-estimate-2026-12-03.json) |
 
 ## 结果
 
@@ -44,6 +72,21 @@ outline: [2, 3]
 Harbor job `86049ea0-da75-4b95-833d-12c4459dc3d3` 的五个官方 Codex trial 都在 agent execution 和 verifier 之前终止。三条为 360 秒 agent setup timeout，一条为 apt 502，一条为 apt 网络连接失败，共 8 次 retry。该结果只证明外部安装链路受阻，不能用 0/5 表示模型准确率。
 
 Terminal-Bench 官方 89 题的可行性已通过全部 89 个镜像 metadata 和五题本地解压实测估算。结果为本机不可执行，因此没有启动 89 题任务。更大的 Linux 主机和明确预算仍是后续条件。
+
+## 新增证据归档校验
+
+六个新 ZIP 已从 GitHub 远端独立下载并解压复核。归档级 SHA-256、321 条内部 `SHA-256SUMS` 记录和敏感模式扫描均通过。
+
+| Archive | SHA-256 |
+| --- | --- |
+| `long-horizon-2026-12-03.zip` | `e32374144a76b23be211553685a640d33fa756bee841de8ff3bd446930f500d2` |
+| `native-repetition-2026-12-03.zip` | `f6c2dee598571b7761ed0107d9197fce33905267d4af5ee11fcae56636e3e45b` |
+| `desktop-repetition-2026-12-03.zip` | `901771d1683cb599dd520ca10bcc101550698bba98449cc0eaf1176e8a2f6d94` |
+| `controlled-compaction-2026-12-03.zip` | `9981b5ddbe4cab2640c72f996b883a023b8ab0f8f3dce7d30c7ed82e4d76852f` |
+| `diagnosis-known-root-2026-12-03.zip` | `f87e5a2de59f8f677a85a745dc8c393ad824db3c59d865515a039e49ef968b4a` |
+| `official-codex-5-2026-12-03.zip` | `a314821f2792478cfa5daf128c68e74a4ff8f6f0c22a784cea73ec5f13960a84` |
+
+归档是可审计的脱敏证据包。它支持报告结果核验，不代表所有原始 trace、二进制、`.hearth` 数据库和未脱敏运行文件都已发布。
 
 ## 证据与分类
 

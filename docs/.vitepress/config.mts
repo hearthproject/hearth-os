@@ -210,7 +210,8 @@ const zhSidebar = {
         { text: '持久执行与崩溃恢复', link: '/reports/durable-execution' },
         { text: 'Cassette 重放', link: '/reports/cassette-replay' },
         { text: 'Docker 沙箱试运行', link: '/reports/docker-pilot' },
-        { text: 'GPU 感知调度与背压', link: '/reports/gpu-aware-scheduling' }
+        { text: 'GPU 感知调度与背压', link: '/reports/gpu-aware-scheduling' },
+        { text: '2026-12-03 本机评测执行结果', link: '/reports/on-machine-evaluation-2026-12-03' }
       ]
     }
   ],

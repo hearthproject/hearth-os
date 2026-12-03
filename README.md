@@ -21,7 +21,7 @@ Hearth 是一个以任务为中心的个人 Agent 控制面：目标、执行器
 
 历史 Native smoke 的 `CODE-01@3`、`DOC-01@2`、`CAL-02@1` 均以 passed / 100 通过。2026-12-03 的同 provider 三题三重复得到 **3 passed / 4 failed / 2 needs_review**，strict **3/9**、resolved **3/7**。Desktop 五题两重复为 **2 passed / 7 failed / 1 needs_review**，strict **2/10**、resolved **2/9**。两条 `LONG-STRESS-01` 真实计算轨迹分别执行 746,424 ms 和 748,184 ms，均为 `needs_review`、objective 与 judge 100。
 
-受控压缩 6 对实验没有显示通过率收益。诊断 Agent 在 5 个有效已知根因样本上为 80% 原始 primary-cause accuracy、25/25 有效证据引用。官方 Codex 五题新尝试被 Harbor 安装阶段的 timeout 与 apt 网络错误阻断，没有有效 reward。详细结果见 [本机续测摘要](docs/reports/on-machine-evaluation-2026-12-03.md)。
+受控压缩 6 对实验没有显示通过率收益。诊断 Agent 在 5 个有效已知根因样本上为 80% 原始 primary-cause accuracy、25/25 有效证据引用。官方 Codex 五题新尝试被 Harbor 安装阶段的 timeout 与 apt 网络错误阻断，没有有效 reward。详细结果见 [本机评测执行结果](docs/reports/on-machine-evaluation-2026-12-03.md)。
 
 一条命令启动：
 
