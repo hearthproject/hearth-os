@@ -73,7 +73,7 @@ Sandbox Provider（Windows AppContainer / Docker）
 
 ### 2.3 长程题族
 
-`eval/catalog/v2/cases/LONG-*` 现有 17 道题：10 道领域长程 + 7 道机制题（2 压缩、2 工具选择、2 成本预算、1 权限），其中 3 道恢复题同时进入消融矩阵。共同约束：
+`eval/catalog/v2/cases/LONG-*` 现有 18 道题：11 道领域长程 + 7 道机制题（2 压缩、2 工具选择、2 成本预算、1 权限），其中 3 道恢复题同时进入消融矩阵。共同约束：
 
 - 领域题 `maxSteps >= 30`、`maxToolCalls >= 30`、`timeoutMs` 600–900s；机制题按触发点单独设预算（如 `LONG-TOOL-01` 25 次工具调用、`LONG-COST-01` 60k token）。
 - 内置 long-horizon 变体把 maxTurns 放宽到 80、maxToolCalls 放宽到 400，并关闭自动重试；它不进入 120 次机制矩阵，避免在 60 步上限内成为空操作。
@@ -153,14 +153,18 @@ Sandbox Provider（Windows AppContainer / Docker）
 | 操作账本 settled / unknown | 140 / 5 | 真实生产记录 |
 | 崩溃点覆盖 | 8 | 单元/集成测试 |
 | 重复副作用 | 逐 run 平均 baseline 3.9% / ledger-off 4.7%（120 次真实 run） | 聚合 11/194 与 17/212 |
-| 评测题 | 70（17 长程：10 领域 + 7 机制） | catalog 校验 |
+| 评测题 | 71（18 长程：11 领域 + 7 机制） | catalog 校验 |
 | 机制消融矩阵 | 120 runs（4 变体 × 10 题 × 3 次） | 当前代码正式运行 |
 | 消融执行 | **120/120，$0.642507，86 passed / 10 failed / 24 needs_review** | 当前代码 + 真实网关 + Docker 矩阵 |
 | judge 评分 | 258（118 pass） | 历史 DB |
 | 人工复核 | 0 | DB |
 | Docker 真实容器 | 2/2（本地已校验 Node 22 镜像） | 真实 `docker run`；官方 `node:22-bookworm-slim` 拉取超时，本地以同一已验证镜像建立标签 |
 | Eval 级恢复 | 3/3 `unknown`，3/3 dispatched evidence | `EXP-20261202095736-e6a1da` |
-| 压缩触发辅助实验 | 3 + 5 次真实压缩，objective 100/100 | `EXP-20261202103904-a0377f`，收益未测 |
+| 压缩触发辅助实验 | 3 + 5 次真实压缩，objective 100/100 | `EXP-20261202103904-a0377f`，只证明触发 |
+| 受控压缩 6 对 | baseline/target 均 0 strict；输入差 -19,388（-52,854 到 +5,662） | `EXP-20261203003700-031f0d`、`EXP-20261203004507-c70c43` |
+| 600–900 秒真实轨迹 | 2 条 `needs_review`，746,424 / 748,184 ms | 四阶段 scrypt，objective/judge 100 |
+| Native 多样本 | 3/9 strict，3/7 resolved | `EXP-20261203002438-a3193a`，单 provider |
+| Desktop 多样本 | 2/10 strict，2/9 resolved | `EXP-20261203002824-abfd32` |
 | Native 真实 smoke | **3/3 passed**，四项均 100 | `CODE-01@3`、`DOC-01@2`、`CAL-02@1`；单次样本 |
 | 交付验收 | **2/2 passed** | 桌面 Markdown 220 bytes；订单 CSV 6 行清洗后保留 2 行 |
 | Harbor pilot | **8/10 official-flow**；条件复跑 2/2，compatibility aggregate 10/10 | Harbor 0.27；两个 official 失败为 verifier 网络错误 |
@@ -184,7 +188,7 @@ Sandbox Provider（Windows AppContainer / Docker）
 - Hearth official-flow 10 题 pilot 为 8/10、0 exceptions；两个失败来自 verifier 依赖安装网络错误。条件兼容复跑为 2/2，只能合并表述为 10/10 compatibility aggregate，不能冒充官方原样全量分数。
 - Codex 参考官方流程因 Harbor 安装 NVM 时访问 `raw.githubusercontent.com` 超时失败。兼容子集 5/5 reward 1、0 exceptions；`fix-git` 首个兼容 trial 因缺少 pytest 被排除后，使用保留官方 MD5 断言的本地 verifier 补跑通过。
 - 历史 v1 30 题是单次、自建、小样本，不引用为通过率。
-- Native 当前只有 3 个单次 smoke case，均来自同一 provider 与模型，尚无跨 provider、跨模型、重复采样和人工复核，不能外推为总体通过率。
+- Native 历史 smoke 为 3/3，但同 provider 三题三重复只有 3/9 strict pass。当前仍无第二个 provider、跨模型和人工复核，九样本不能外推为总体通过率。
 - 桌面 Markdown 与订单 CSV 各完成一次真实交付，订单结果只覆盖本次 6 行输入和指定列，不代表任意桌面应用控制或任意 CSV 清洗。
 
 ## 8. 复现
@@ -220,15 +224,15 @@ npm run eval:human:status
 ## 9. 威胁与效度
 
 - **内部效度：** 8 个崩溃点仍是确定性 hook；另有一个真实 `SIGKILL` 演示（`npm run demo:crash`）证明 T1 后、T2 前进程被杀时账本留下 `dispatched`、恢复标 `unknown`、重跑不执行工具。单个真实样本不能覆盖所有内核时序。
-- **外部效度：** 70 道题是自建题，不能替代 Terminal-Bench/SWE-bench；pilot 必须标 subset。本轮 120 次真实矩阵只证明自建题上的机制表现。
+- **外部效度：** 71 道题是自建题，不能替代 Terminal-Bench/SWE-bench；pilot 必须标 subset。本轮 120 次真实矩阵只证明自建题上的机制表现。
 - **统计效度：** 120 次执行已完成，但每个变体只有 10 题 × 3 次；`needs_review` 不计入 strict pass，配对 bootstrap 只覆盖双侧 resolved 的样本。正负结论都只在本矩阵口径内成立。
-- **结论效度：** 所有“未执行”都留在表里；不用 0 代替缺失，不用旧数据倒推新成本。当前代码的正式 120 次矩阵已完成，eval 级 unknown 已由 3/3 恢复运行证明；真实压缩与 >600 秒轨迹仍未证明。
+- **结论效度：** 所有“未执行”都留在表里；不用 0 代替缺失，不用旧数据倒推新成本。正式 120 次矩阵继续冻结，eval 级 unknown 已由 3/3 恢复运行证明。2026-12-03 已补齐两条 600–900 秒真实轨迹，并完成 6 对受控压缩实验，但压缩没有证明 token 或通过率收益。
 
 ## 10. 下一步
 
 1. 当前代码 120 矩阵已完成（4 变体 × 10 题 × 3 次，$0.642507）；按 RQ 负结果决定是否保留 `ledger-off` / `tools-deferred` 的默认配置，不再盲目加跑同一矩阵。
 2. Terminal-Bench 已有 Hearth official-flow 8/10、compatibility aggregate 10/10 与 Codex 兼容参考 5/5；剩余是更大机器上的 official 89 题 ×1 / ×5 和官方原样 Codex reference。
 3. 由作者和独立评审分别完成 30 条盲评，再运行 `eval:human:score` 写 κ 与 false pass；当前 30/30 产物与 Judge 已齐，但仍为 author 0/30、independent 0/30。
-4. 运行至少 2 条真实执行超过 600 秒的终态轨迹。压缩触发已由 `EXP-20261202103904-a0377f` 验证，后续实验需要测量 token-saving 与成功率；`EXP-20261202095736-e6a1da` 已闭合 3 道 eval 级 unknown 恢复。
+4. 600–900 秒轨迹和受控压缩实验已完成。压缩输入与成本区间跨 0，strict pass 仍为 0/6，后续需要扩大样本并预注册更接近实际任务长度的收益指标。
 5. 在 Linux CI runner 上复现 Docker 验收已完成（run 46416106003）；云主机内核禁止 `unshare`，保留为已知限制。
-6. 将 Native 从 3 个单次 smoke 扩到跨 provider、多样本重复与人工复核，并为桌面/订单 CSV 场景补充不同结构和失败恢复样本。
+6. Native 同 provider 多样本和桌面 Markdown/CSV 结构、失败与恢复测试已完成。后续条件为第二个 provider、跨模型重复和人工复核。

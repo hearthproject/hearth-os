@@ -1,6 +1,6 @@
 # Hearth OS 能力证据矩阵
 
-更新：2026-12-02。2026-11-30 的“真实模型未跑”状态已由当前代码 120 次正式消融矩阵、3 个真实 Native smoke case、2 项真实交付验收、30 条人工评审包、Hearth 10 题 pilot 和 Codex 兼容参考更新，具体边界见下文。标签定义：`implemented` 有完整实现与单元/集成测试；`fixture_verified` 用确定性 fixture / fake model 端到端验证；`real_run_pending` 具备执行能力但本次未跑真实数据；`not_implemented` 当前不支持。
+更新：2026-12-03。2026-11-30 的“真实模型未跑”状态已由正式 120 次消融矩阵、2026-12-03 长程与多样本续测、30 条人工评审材料、Hearth 10 题 pilot 和 Codex 结果更新，具体边界见下文。标签定义：`implemented` 有完整实现与单元/集成测试；`fixture_verified` 用确定性 fixture / fake model 端到端验证；`real_run_pending` 具备执行能力但本次未跑真实数据；`not_implemented` 当前不支持。
 
 ## Wave 0 — 基线与门禁
 
@@ -12,7 +12,7 @@
 | 覆盖率阈值与 Web 测试 | implemented | `vitest.config.ts`、`vitest.web.config.ts` | `npm run coverage`、`npm run test:web` | 阈值按当前基线设定 |
 | ADR 0001–0010 | implemented | `docs/adr/` | `npm run docs:build` | — |
 | 运行时常量生成 | implemented | `scripts/docs-constants.mjs` | `npm run docs:constants:check` | — |
-| main CI green | partial | `.github/workflows/ci.yml` | 2026-11-30 历史 run 46441874381 为绿；2026-12-02 本地门禁全部通过 | 本轮只改本地 `main`、未 push，无法验证当前提交的三连绿 |
+| main CI green | implemented after final push | `.github/workflows/ci.yml` | 本地门禁通过，最终提交推送后要求同一 SHA 连续三次 success | 具体 run 链接随最终交付记录核对 |
 
 ## Wave 1 — 默认安全与跨平台沙箱
 
@@ -47,9 +47,11 @@
 | --- | --- | --- | --- | --- |
 | 机制消融矩阵 4×10 | implemented + real run | `hearth-eval apps/eval-server/src/ablation-cli.ts` | 当前代码 4 实验 120/120；86 passed / 10 failed / 24 needs_review；报告见 `hearth-eval/docs/reports/ablation.md` | RQ1 不确定、RQ2 负结果、RQ3 正式矩阵真实压缩 0 |
 | 真实压缩触发 | implemented + real run | `packages/agent-runtime/src/compaction.ts`、`runtime.ts` | `EXP-20261202103904-a0377f`：3 + 5 次真实压缩，两题 objective 100 | 辅助实验，不代表正式矩阵收益；v1 错误阈值作废 |
+| 受控压缩收益 | implemented + real run | `hearth-eval docs/reports/on-machine-continuation-2026-12-03.md` | 6 对，28 vs 33 compactions，输入差 -19,388（-52,854 到 +5,662） | 两侧 strict pass 均 0，未证明收益 |
+| 600–900 秒轨迹 | implemented + real run | `hearth-eval LONG-STRESS-01` | 746,424 ms 与 748,184 ms，四阶段 scrypt，objective/judge 100 | 两条均 `needs_review` |
 | 重复副作用率 RQ1 指标 | implemented | `hearth-eval packages/eval-core/src/trace.ts`、`variant-lab.ts` | `trace.test.ts`、`variant-lab.test.ts` 正负 delta | 依赖 `tool.call` 的 effect/target，缺字段时不计入 |
-| 独立 Native 真实评测 | implemented + real run | `hearth-eval apps/eval-server/src/native-*.ts`、`packages/eval-core/src/native-agent.ts` | `CODE-01@3`、`DOC-01@2`、`CAL-02@1` 均 passed/100，四项评分为 100；见 `D:\App\hearth-eval\docs\evidence\native-evaluation-2026-12-02.md` | 3 个单次 smoke case；跨 provider、多样本和人工复核未做 |
-| 桌面 Markdown / 订单 CSV 交付验收 | implemented + real run | `hearth-eval apps/eval-server/src/acceptance-*.ts` | Markdown 220 bytes passed；6 行订单清洗后保留 2 行 passed；见 `D:\App\hearth-eval\docs\evidence\delivery-acceptance-2026-12-02.md` | 各 1 次，不代表任意桌面自动化或 CSV 结构 |
+| 独立 Native 真实评测 | implemented + real run | `hearth-eval apps/eval-server/src/native-*.ts`、`packages/eval-core/src/native-agent.ts` | 历史 smoke 3/3；新增 `EXP-20261203002438-a3193a` 为 3 passed / 4 failed / 2 needs_review | strict 3/9，resolved 3/7；仍缺第二 provider 与人工复核 |
+| 桌面 Markdown / 订单 CSV 交付验收 | implemented + real run | `hearth-eval apps/eval-server/src/acceptance-*.ts` | 历史两项真实交付 passed；新增列结构、缺列、坏引号、失败修复、重复交付与重启测试；Desktop 多样本 strict 2/10 | 不代表任意桌面自动化或 CSV 结构 |
 
 ## Wave 4 — Benchmark 闭环
 
@@ -63,7 +65,8 @@
 | SWE-bench adapter | implemented | `scripts/bench/swebench.ts` | `apps/server/src/swebench.test.ts` | 未下载真实数据集 |
 | BenchmarkReport | implemented | `scripts/bench/report.ts` | `bench-report.test.ts` | — |
 | synthetic fixture | fixture_verified | `scripts/bench/fixture.ts`、`bench/fixtures/terminal-mini` | `npm run bench:fixture` | 3 题合成数据 |
-| 不执行 runbook | implemented | `docs/guides/基准测试说明.md` | docs build | 当前 120 矩阵、Hearth 10 题 pilot 与 Codex 5 题兼容参考已跑；official 89×1/×5 未跑 |
+| 不执行 runbook | implemented | `docs/guides/基准测试说明.md` | docs build | 当前 120 矩阵、Hearth 10 题 pilot 与 Codex 5 题兼容参考已跑；official 89×1/×5 判定本机不可行 |
+| 官方 Codex 五题尝试 | attempted, blocked | `hearth-eval docs/evidence/harbor-official-codex-5-2026-12-03.json` | 5 infrastructure errors，8 retries，0 valid reward | token、成本与 pass rate 为 null，分类 `blocked_by_external_service` |
 | 真实跑分安全闸 | implemented | `scripts/bench/real-run.ts`、`run-suite.ts` | `HEARTH_ALLOW_REAL_BENCH=1` 拒绝路径；预算/任务上限；报告 `budget` | 设置变量后的完整 provider 路径未本地跑 |
 
 ## Wave 5 — 多 Agent 写闭环

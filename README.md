@@ -11,15 +11,17 @@
 
 Hearth 是一个以任务为中心的个人 Agent 控制面：目标、执行器、权限、操作账本、检查点、产物和外部回执都留在本机。它不靠“模型说完成了”结案，而是靠可回看的运行证据结案。
 
-**三个当前数字（2026-12-02）**
+**当前结果快照（2026-12-03）**
 
 - **140 / 145** 个生产操作已结算，**5 个 unknown** 如实保留、不自动重放。
 - **8 个崩溃注入边界 / 0 次重复副作用**，由运行时账本故障测试与 18 项长跑矩阵联合覆盖（prepare、dispatch 前/后、工具执行中、settle 前/后、checkpoint、cleanup）；另有真实 `SIGKILL` 演示。
 - **120 / 120** 次当前代码真实消融运行已完成：86 passed、10 failed、24 needs_review。RQ1 账本收益不确定，RQ2 延迟工具是负结果，RQ3 压缩没有真实触发。
 
-另有 **70 道评测题**（17 道长程）与 Terminal-Bench 2.1 pilot。Hearth official-flow 为 **8/10**，条件兼容复跑后形成 **10/10 compatibility aggregate**；Codex 参考兼容子集为 **5/5**。这些不是官方全量榜单分数。
+另有 **71 道评测题**（18 道长程）与 Terminal-Bench 2.1 pilot。Hearth official-flow 为 **8/10**，条件兼容复跑后形成 **10/10 compatibility aggregate**；Codex 参考兼容子集为 **5/5**。这些不是官方全量榜单分数。
 
-真实 Native 评测的 `CODE-01@3`、`DOC-01@2`、`CAL-02@1` 均以 **passed / 100** 通过，桌面 Markdown 与订单 CSV 交付验收为 **2/2 passed**。Native 当前是 3 个单次 smoke case，交付验收各覆盖 1 个场景。
+历史 Native smoke 的 `CODE-01@3`、`DOC-01@2`、`CAL-02@1` 均以 passed / 100 通过。2026-12-03 的同 provider 三题三重复得到 **3 passed / 4 failed / 2 needs_review**，strict **3/9**、resolved **3/7**。Desktop 五题两重复为 **2 passed / 7 failed / 1 needs_review**，strict **2/10**、resolved **2/9**。两条 `LONG-STRESS-01` 真实计算轨迹分别执行 746,424 ms 和 748,184 ms，均为 `needs_review`、objective 与 judge 100。
+
+受控压缩 6 对实验没有显示通过率收益。诊断 Agent 在 5 个有效已知根因样本上为 80% 原始 primary-cause accuracy、25/25 有效证据引用。官方 Codex 五题新尝试被 Harbor 安装阶段的 timeout 与 apt 网络错误阻断，没有有效 reward。详细结果见 [本机续测摘要](docs/reports/on-machine-evaluation-2026-12-03.md)。
 
 一条命令启动：
 

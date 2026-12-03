@@ -20,7 +20,7 @@ outline: [2, 3]
 | 执行与隔离 | Native、Codex、DeepSeek Harness；Windows AppContainer、Docker 沙箱、ConPTY 与后台进程 |
 | 安全与审批 | 权限配置、风险分级、审批票据、外部动作回执与敏感信息脱敏 |
 | 上下文与知识 | 资料库、记忆混合召回、工具检索、上下文压缩、多模态消息与工具输出 |
-| 评测与证据 | 70 道评测题、17 道长程题、120 次正式消融矩阵、长跑验收、Harbor 接入 |
+| 评测与证据 | 71 道评测题、18 道长程题、120 次正式消融矩阵、两条 600–900 秒轨迹、受控压缩、Harbor 接入 |
 | 发布 | 0.9.0 安装包、便携包、发布审计与安装验收记录 |
 
 ## 当前可引用的结果
@@ -34,8 +34,8 @@ outline: [2, 3]
 ## 仍未完成
 
 - 作者与独立评审尚未完成 30 条人工盲评，因此 reviewer κ、judge-human κ、false pass 与 false fail 不能计算。
-- 尚无至少两条真实执行超过 600 秒的终态轨迹。eval 级真实 `unknown` 恢复已完成 3/3。
-- 尚未执行 Terminal-Bench official 89 题全量试跑或完整官方参考基线。
+- 两条真实执行超过 600 秒的终态轨迹已完成，均为 `needs_review`、objective 与 judge 100。eval 级真实 `unknown` 恢复已完成 3/3。
+- Terminal-Bench official `89×1` 与 `89×5` 已评估为本机不可行。官方原样 Codex 五题已尝试，但五个 trial 均受外部安装网络或 setup timeout 阻断。
 - 自动更新签名、Authenticode、干净 Windows 用户的安装与卸载、真实双设备同步和数周长期运行仍未验收。
 
 ## 继续阅读
