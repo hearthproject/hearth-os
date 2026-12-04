@@ -25,8 +25,8 @@
 ### Wave 9 — 数据、CLI、报告
 
 - `scripts/data/export-trajectories.ts` + `npm run data:export`：事件账本导出 SFT/DPO JSONL，脱敏、schema 校验；DPO 只来自显式 `task.preference`。
-- 技术报告：`docs/reports/durable-execution.md`、`docs/reports/cassette-replay.md`。
-- 五分钟演示：`docs/guides/八分钟离线演示.md`。
+- 技术报告：`docs/architecture/system/durable-execution.md`、`docs/architecture/system/cassette-replay.md`。
+- 五分钟演示：`docs/guides/demo.md`。
 
 ### Wave 10 — 发布审计
 
@@ -210,7 +210,7 @@
 - 首轮必须先提交计划：构建模式的多步骤任务若首轮直接调用其它工具，运行时拒绝执行并把要求推回模型；连续忽略则由运行时生成最小计划兜底，保证计划与清单始终有数据。草稿类任务、子代理、计划模式与恢复执行跳过该门槛。
 - 运行区域的清单卡片按目标样式重做：可折叠头部显示「N out of M tasks completed」，每项带序号、状态图标，反引号包裹的文件名/命令渲染成代码块；有清单的完成态卡片保持展开，折叠时头部仍显示清单徽标。清单事件只投影待办，不进入步骤轨迹。
 - 排查结论：界面始终看不到清单的根因不是前端或事件链，而是模型从未拿到/调用计划工具（`submit_plan` 被权限过滤、`plan` 必填、提示词可被绕过）。端到端测试确认只要调用 `todo_write` 就会发出非空 `todos.updated`，事件链路本身正常。
-- 验证：145 个相关测试通过（含 plan 结构、回注、首轮拦截、权限可见性与清单渲染），`npm run typecheck` 通过。设计见 `docs/design/plan-tracking.md`。
+- 验证：145 个相关测试通过（含 plan 结构、回注、首轮拦截、权限可见性与清单渲染），`npm run typecheck` 通过。设计见 `docs/architecture/product/plan-tracking.md`。
 
 ### GLM 思考强度字段匹配
 
@@ -239,7 +239,7 @@
 - 摘要模型未返回合法 JSON 时 `summaryData` 置为 null，不再保留与摘要文本脱节的旧结构化数据；`conversation.context.compacted` 事件新增 `structured` 与 `truncated` 字段。
 - 分块数超过上限（32 块）时，未摘要的单元保留在有效区间等待下一轮压缩，不再被静默标记为已摘要而丢失。
 - 对话层压缩测试从 3 个扩充到 10 个，覆盖上述行为；`npm run typecheck` 通过。
-- 设计说明见 `docs/design/conversation-context.md`。
+- 设计说明见 `docs/architecture/system/context-management.md`。
 
 ## 0.7.0 - 2026-11-25
 
@@ -270,13 +270,13 @@
 - 修正 `minimal`、`medium` 档位在模型设置加载时被静默改为 `max` 的问题。
 - 每次模型调用后发出 `model.timing` 事件，包含本轮耗时、首字延迟和工具调用数，便于定位耗时来源。
 - 运行区域内联显示任务清单："已完成 N / 共 M 项"及各步骤状态。待办变化时服务端推送 `todos` 进度事件，清单整体替换。
-- `submit_plan` 支持结构化步骤（最多 20 步）。构建模式下提交后步骤写入待办并直接继续执行；超过 20 步时拒绝并要求拆成子任务。计划模式保持原行为。设计见 `docs/design/plan-tracking.md`。
+- `submit_plan` 支持结构化步骤（最多 20 步）。构建模式下提交后步骤写入待办并直接继续执行；超过 20 步时拒绝并要求拆成子任务。计划模式保持原行为。设计见 `docs/architecture/product/plan-tracking.md`。
 
 ### 验证
 
 - 同一个长任务两次运行的请求体大小：修复前从 26k 涨到 157k 字符（22 轮，未触发压缩）；修复后在约 100k 字符时压缩，回落到约 15k。两次运行并非严格对照，结论为初步观察。
 - `npm run typecheck` 通过；`runtime.test.ts`、`runtime.compact-trigger.test.ts`、`native-executor.test.ts`、`reasoning-fields.test.ts` 等相关用例通过。
-- 设计说明见 `docs/design/context-compaction.md`；浏览器链路见 `docs/design/browser.md`。
+- 设计说明见 `docs/architecture/system/context-management.md`；浏览器链路见 `docs/architecture/product/browser.md`。
 - 尚未验证：对话层压缩阈值（仍为窗口的 80%）、旧工具输出截断阈值、多样本下的费用对比。仅仅比较了deepseek模型下的“低”和“极高”思考模式，同思考模式下同任务运行时间相差近两倍。
 
 ## 0.6.2 - 2026-11-25
@@ -592,4 +592,5 @@
 ## 0.1.0
 
 首个本地优先 MVP：聊天工作台、任务、审批与效果账本、原生/codex/deepseek-harness 执行器、记忆、邮件、飞书、桌面、定时任务、备份和加密恢复。
+
 

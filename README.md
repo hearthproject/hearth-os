@@ -11,17 +11,13 @@
 
 Hearth 是一个以任务为中心的个人 Agent 控制面：目标、执行器、权限、操作账本、检查点、产物和外部回执都留在本机。它不靠“模型说完成了”结案，而是靠可回看的运行证据结案。
 
-**当前结果快照（2026-12-03）**
+**文档站：** <https://hearthproject.github.io/hearth-os/> · **源码文档入口：** [docs/](docs/) · **评测仓库与结果：** <https://hearthproject.github.io/hearth-eval/>
+
+**运行时快照（2026-12-04）**
 
 - **140 / 145** 个生产操作已结算，**5 个 unknown** 如实保留、不自动重放。
-- **8 个崩溃注入边界 / 0 次重复副作用**，由运行时账本故障测试与 18 项长跑矩阵联合覆盖（prepare、dispatch 前/后、工具执行中、settle 前/后、checkpoint、cleanup）；另有真实 `SIGKILL` 演示。
-- **120 / 120** 次当前代码真实消融运行已完成：86 passed、10 failed、24 needs_review。RQ1 账本收益不确定，RQ2 延迟工具是负结果，RQ3 压缩没有真实触发。
-
-另有 **71 道评测题**（18 道长程）与 Terminal-Bench 2.1 pilot。Hearth official-flow 为 **8/10**，条件兼容复跑后形成 **10/10 compatibility aggregate**；Codex 参考兼容子集为 **5/5**。这些不是官方全量榜单分数。
-
-历史 Native smoke 的 `CODE-01@3`、`DOC-01@2`、`CAL-02@1` 均以 passed / 100 通过。2026-12-03 的同 provider 三题三重复得到 **3 passed / 4 failed / 2 needs_review**，strict **3/9**、resolved **3/7**。Desktop 五题两重复为 **2 passed / 7 failed / 1 needs_review**，strict **2/10**、resolved **2/9**。两条 `LONG-STRESS-01` 真实计算轨迹分别执行 746,424 ms 和 748,184 ms，均为 `needs_review`、objective 与 judge 100。
-
-受控压缩 6 对实验没有显示通过率收益。诊断 Agent 在 5 个有效已知根因样本上为 80% 原始 primary-cause accuracy、25/25 有效证据引用。官方 Codex 五题新尝试被 Harbor 安装阶段的 timeout 与 apt 网络错误阻断，没有有效 reward。详细结果见 [本机评测执行结果](docs/reports/on-machine-evaluation-2026-12-03.md)。
+- **8 个崩溃注入边界 / 0 次重复副作用**，由运行时账本故障测试与 18 项长跑矩阵联合覆盖；另有真实 SIGKILL 演示。
+- **25 个白盒场景 × 默认 3 次重复**，报告为 scenario-report/1；评测题库、评分器与真实实验属于 hearth-eval，不在本仓状态快照里复制。
 
 一条命令启动：
 
@@ -41,18 +37,18 @@ npm ci && npm run dev
 |---|---|---|
 | **崩溃恢复** | `prepare → dispatch → settle` 操作账本；未结算操作在下一进程拒绝自动重放；HostKernel 阶段化恢复；检查点 + 事件回放 | `packages/agent-runtime/src/operations/`、`apps/server/src/scheduler/` |
 | **执行隔离** | Windows AppContainer（文件/进程/网络）、Docker 沙箱（只读 rootfs、cap-drop、pids/memory/cpu 限制）、ConPTY 后台进程 | `apps/native/`、`apps/server/src/sandbox/` |
-| **评测可复核** | 每次 run 落 5 个证据文件；时间分段、cached/reasoning token、USD 成本；resolved 分母 + Wilson + paired bootstrap | `hearth-eval` 仓库 |
+| **评测可复核** | OS 提供运行时证据与 `/api/eval/*` 桥接；题库、评分、统计和人工复核由 `hearth-eval` 维护 | [hearth-eval 结果](https://hearthproject.github.io/hearth-eval/results/) |
 
 ## 文档与证据
 
-- [能力矩阵](docs/evidence/capability-matrix.md) — 每项能力的代码位置、证据等级与留空。
-- [补强完成审计](docs/evidence/opinion-completion-2026-11-30.md) — G1–G7 的已完成项、证据与仍未执行项；文首附 2026-12-02 当前状态。
-- [8 分钟演示](docs/guides/八分钟离线演示.md) — 离线崩溃/恢复/重放/评测。
-- [技术报告](docs/reports/durable-execution.md)、[Cassette 重放](docs/reports/cassette-replay.md)。
+- [能力矩阵](docs/evidence/capability-matrix.md) — 每项运行时能力的代码位置、证据等级与留空。
+- [补强完成审计（归档）](docs/archive/evidence/opinion-completion-2026-11-30.md) — G1–G7 的已完成项、证据与仍未执行项；文首附 2026-12-02 当前状态。
+- [8 分钟演示](docs/guides/demo.md) — 离线崩溃/恢复/重放/评测。
+- [运行时技术报告](docs/evidence/technical-report.md)、[持久执行](docs/architecture/system/durable-execution.md)、[Cassette 重放](docs/architecture/system/cassette-replay.md)。
 - [评测仓库](https://github.com/hearthproject/hearth-eval) — case、实验、评分、复核与对比。
 - [完整文档站](https://hearthproject.github.io/hearth-os/)。
 
-**表述边界：** 当前矩阵与 pilot 可以引用，但只有单网关、单模型和小样本；没有 ≥30 条人工复核时不报 judge-human κ；历史 run 的产物已按保留策略清理，不用旧数据倒推 $/task。
+**表述边界：** OS 仓不复制评测矩阵、pilot 或人工复核数字；这些结果只在 eval 站连同实验 ID、样本量和未完成项一起引用。历史 run 的产物已按保留策略清理，不用旧数据倒推 $/task。
 
 ## 评测边界
 
@@ -80,7 +76,7 @@ npm run dev
 npm run first:run -- --fake
 ```
 
-桌面版：`npm run tauri:build`，产物在 `release/`。详见 [桌面设计](docs/design/desktop.md)。
+桌面版：`npm run tauri:build`，产物在 `release/`。详见 [Windows 桌面版](docs/architecture/product/desktop.md)。
 
 ### 可安装的 runtime
 
@@ -144,3 +140,6 @@ npm run test:web
 ## 许可
 
 Apache-2.0。见 [LICENSE](LICENSE)。
+
+
+
