@@ -69,6 +69,7 @@ import type { LibraryMcpLaunch } from "../library/mcp-runtime.ts";
 import { mcpBridgeLaunch } from "../mcp-bridge-runtime.ts";
 import { OntologyService } from "../ontology.ts";
 import { createPersonalReadTools } from "../personal-tools.ts";
+import { createMemoryProposalTools } from "../memory-tools.ts";
 import { createAgentTool, createSubagentResumeHandler, createSubagentTool, MAX_SUBAGENTS, MAX_TOTAL_SUBAGENTS, type SubagentFinishedInfo } from "../subagents.ts";
 import { agentModePrompt, resolveAgentMode, TEAM_AGENT_TYPES, TEAM_RECEIPT_SCHEMA, type AgentModeResolution } from "../agent-mode.ts";
 import { teamCapabilityFor } from "../team-capability.ts";
@@ -360,6 +361,7 @@ export async function runAttempt(host: SchedulerHost, input: {
         service: host.service,
         ontology: host.ontology
       });
+      extraNativeTools.push(...createMemoryProposalTools({ memory: host.memory, taskId, runId }));
       const selectedMcpIds = [...new Set(task.mcpServerIds ?? [])];
       if (task.goalId && host.goals) {
         extraNativeTools.push(...createControlGoalTools({

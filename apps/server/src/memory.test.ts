@@ -60,7 +60,7 @@ describe("MemoryService", () => {
 
     const confirmed = memory.confirm(created.id);
     expect(confirmed.status).toBe("active");
-    const recalled = memory.recall({ taskId: task.id });
+    const recalled = memory.recall({ taskId: task.id, text: "Ember" });
     expect(recalled.memories.map((item) => item.id)).toContain(created.id);
     expect(recalled.contextPack).toContain("<hearth-memories");
     expect(recalled.recalls[0]?.reason).toBeTruthy();
@@ -419,7 +419,7 @@ describe("MemoryService", () => {
     memory.confirm(second.id);
 
     const task = createTask();
-    const recalled = memory.recall({ taskId: task.id });
+    const recalled = memory.recall({ taskId: task.id, text: "Ember 发布窗口" });
     expect(recalled.memories).toHaveLength(1);
     expect(recalled.usedChars).toBeLessThanOrEqual(200);
     expect(recalled.budget).toEqual({ maxItems: 1, maxChars: 200 });
@@ -432,11 +432,11 @@ describe("MemoryService", () => {
     memory.confirm(secret.id);
     const task = createTask();
 
-    expect(memory.recall({ taskId: task.id }).memories.map((item) => item.id)).not.toContain(sensitive.id);
-    expect(memory.recall({ taskId: task.id }).memories.map((item) => item.id)).not.toContain(secret.id);
+    expect(memory.recall({ taskId: task.id, text: "Ember 发布窗口" }).memories.map((item) => item.id)).not.toContain(sensitive.id);
+    expect(memory.recall({ taskId: task.id, text: "Ember 发布窗口" }).memories.map((item) => item.id)).not.toContain(secret.id);
 
     memory.updateSettings({ allowSensitive: true });
-    const allowed = memory.recall({ taskId: task.id }).memories.map((item) => item.id);
+    const allowed = memory.recall({ taskId: task.id, text: "Ember 发布窗口" }).memories.map((item) => item.id);
     expect(allowed).toContain(sensitive.id);
     expect(allowed).not.toContain(secret.id);
   });
@@ -512,7 +512,7 @@ describe("MemoryService", () => {
 
   it("captures and activates experience automatically without duplicating the same task", () => {
     const task = createTask();
-    store.appendEvent({ type: "task.updated", taskId: task.id, payload: { status: "completed", resultSummary: "周报已生成" } });
+    store.appendEvent({ type: "task.updated", taskId: task.id, payload: { status: "completed", resultSummary: "周报已生成。先汇总本周三次发布记录，再核对失败重试项，最后按模板输出并人工检查链接。" } });
     expect(memory.settings().autoCapture).toBe("experience");
     const captured = memory.captureExperience(task.id);
     expect(captured?.kind).toBe("experience");
@@ -539,7 +539,7 @@ describe("MemoryService", () => {
     store.appendEvent({
       type: "task.updated",
       taskId: task.id,
-      payload: { status: "completed", resultSummary: "发布前完整测试通过" }
+      payload: { status: "completed", resultSummary: "发布前完整测试通过。先检查迁移脚本，再跑全部单测与类型检查，最后核对发布清单和回滚步骤。" }
     });
 
     const captured = memory.captureExperience(task.id);
@@ -560,11 +560,54 @@ describe("MemoryService", () => {
     expect(memory.captureExperience(task.id)).toBeNull();
   });
 
+  it("does not inject unrelated global memories just because they are global", () => {
+    const unrelated = createMemory({
+      kind: "experience",
+      content: "谁啊你是，随口一问。",
+      subjectKey: "chat.random",
+      scope: "global",
+      tags: ["chat"]
+    });
+    memory.confirm(unrelated.id);
+    const task = createTask("检查 GitHub 仓库", "读取 GitHub 仓库的最新发布说明");
+    const recalled = memory.recall({ taskId: task.id, text: "GitHub 仓库 发布" });
+    expect(recalled.memories.map((item) => item.id)).not.toContain(unrelated.id);
+  });
+
+  it("recalls a relevant subject once and then honors negative feedback", () => {
+    const created = createMemory({ content: "Ember 发布窗口在十一月。", subjectKey: "project.ember.release" });
+    memory.confirm(created.id);
+    const task = createTask("Ember 发布", "检查 Ember 发布窗口");
+    const recalled = memory.recall({ taskId: task.id, text: "Ember 发布窗口" });
+    expect(recalled.memories.filter((item) => item.subjectKey === "project.ember.release")).toHaveLength(1);
+
+    memory.feedback(created.id, false);
+    memory.feedback(created.id, false);
+    const after = memory.recall({ taskId: task.id, text: "Ember 发布窗口" });
+    expect(after.memories.map((item) => item.id)).not.toContain(created.id);
+  });
+
+  it("does not capture a simple successful answer as an experience", () => {
+    const task = createTask("今天天气", "查一下今天天气");
+    store.appendEvent({ type: "task.updated", taskId: task.id, payload: { status: "completed", resultSummary: "晴" } });
+    expect(memory.captureExperience(task.id)).toBeNull();
+  });
+
+  it("honors the preference capture switch for agent proposals", () => {
+    memory.updateSettings({ preferenceCapture: "off" });
+    expect(() => memory.propose({
+      kind: "preference",
+      content: "回答先给结论。",
+      subjectKey: "preference.answer",
+      evidence: "以后回答先给结论"
+    })).toThrow("偏好候选捕获已关闭");
+  });
+
   it("exports source, versions, conflicts, and recall audit", () => {
     const created = createMemory();
     memory.confirm(created.id);
     const task = createTask();
-    memory.recall({ taskId: task.id });
+    memory.recall({ taskId: task.id, text: "Ember" });
     const exported = memory.exportData();
     expect(exported.memories).toHaveLength(1);
     expect(exported.versions).toHaveLength(1);

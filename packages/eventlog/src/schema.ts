@@ -263,6 +263,13 @@ CREATE TABLE IF NOT EXISTS suggestion_events (
 CREATE TABLE IF NOT EXISTS memory_settings (
   id INTEGER PRIMARY KEY CHECK (id = 1), auto_capture TEXT NOT NULL,
   max_items INTEGER NOT NULL, max_chars INTEGER NOT NULL, allow_sensitive INTEGER NOT NULL,
+  preference_capture TEXT NOT NULL DEFAULT 'review',
+  always_on_max_items INTEGER NOT NULL DEFAULT 3,
+  always_on_max_chars INTEGER NOT NULL DEFAULT 1200,
+  chat_max_items INTEGER NOT NULL DEFAULT 4,
+  task_max_items INTEGER NOT NULL DEFAULT 6,
+  feedback_enabled INTEGER NOT NULL DEFAULT 1,
+  method_auto_learn INTEGER NOT NULL DEFAULT 0,
   updated_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS memories (
@@ -276,7 +283,8 @@ CREATE TABLE IF NOT EXISTS memories (
   source_kind TEXT NOT NULL DEFAULT 'system', source_ref TEXT NOT NULL DEFAULT '', session_id TEXT,
   trust TEXT NOT NULL DEFAULT 'medium', taint TEXT NOT NULL DEFAULT 'clean',
   importance REAL NOT NULL DEFAULT 0.5, retention TEXT NOT NULL DEFAULT '30d',
-  supersession_key TEXT, content_hash TEXT NOT NULL DEFAULT '', last_verified_at TEXT, expires_at TEXT
+  supersession_key TEXT, content_hash TEXT NOT NULL DEFAULT '', last_verified_at TEXT, expires_at TEXT,
+  file_path TEXT, feedback_score REAL NOT NULL DEFAULT 0, feedback_at TEXT
 );
 CREATE TABLE IF NOT EXISTS memory_versions (
   id TEXT PRIMARY KEY, memory_id TEXT NOT NULL, version INTEGER NOT NULL,

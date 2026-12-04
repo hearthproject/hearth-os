@@ -128,8 +128,11 @@ export class HearthStoreBase {
   readonly db: DatabaseSync;
   readonly meta: MetaRepository;
   readonly instanceId: string;
+  /** Absolute database path, or ":memory:" for an in-memory store. */
+  readonly path: string;
 
   constructor(path: string) {
+    this.path = path;
     if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
     this.db = new DatabaseSync(path);
     this.db.exec("PRAGMA journal_mode = WAL;");
@@ -738,6 +741,19 @@ export class HearthStoreBase {
       id: `runtime-schema-${CURRENT_SCHEMA_VERSION}`,
       up: (db) => applyRuntimeSchema(db, hooks.setMeta)
     }], hooks);
+    // The runtime marker predates the file-backed memory columns. Ensure them
+    // on every open so an existing database can switch storage without a full
+    // schema-version bump.
+    ensureColumn(this.db, "memories", "file_path", "TEXT");
+    ensureColumn(this.db, "memories", "feedback_score", "REAL NOT NULL DEFAULT 0");
+    ensureColumn(this.db, "memories", "feedback_at", "TEXT");
+    ensureColumn(this.db, "memory_settings", "preference_capture", "TEXT NOT NULL DEFAULT 'review'");
+    ensureColumn(this.db, "memory_settings", "always_on_max_items", "INTEGER NOT NULL DEFAULT 3");
+    ensureColumn(this.db, "memory_settings", "always_on_max_chars", "INTEGER NOT NULL DEFAULT 1200");
+    ensureColumn(this.db, "memory_settings", "chat_max_items", "INTEGER NOT NULL DEFAULT 4");
+    ensureColumn(this.db, "memory_settings", "task_max_items", "INTEGER NOT NULL DEFAULT 6");
+    ensureColumn(this.db, "memory_settings", "feedback_enabled", "INTEGER NOT NULL DEFAULT 1");
+    ensureColumn(this.db, "memory_settings", "method_auto_learn", "INTEGER NOT NULL DEFAULT 0");
   }
 
   private ensureInstanceId(): string {

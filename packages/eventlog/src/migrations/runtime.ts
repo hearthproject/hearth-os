@@ -212,6 +212,13 @@ export function applyRuntimeSchema(db: DatabaseSync, setMeta: (key: string, valu
     ensureColumn(db, "scheduled_job_runs", "failure_class", "TEXT");
     ensureColumn(db, "scheduled_job_runs", "receipt_json", "TEXT");
     ensureColumn(db, "memory_recalls", "lane", "TEXT NOT NULL DEFAULT 'on_demand'");
+    ensureColumn(db, "memory_settings", "preference_capture", "TEXT NOT NULL DEFAULT 'review'");
+    ensureColumn(db, "memory_settings", "always_on_max_items", "INTEGER NOT NULL DEFAULT 3");
+    ensureColumn(db, "memory_settings", "always_on_max_chars", "INTEGER NOT NULL DEFAULT 1200");
+    ensureColumn(db, "memory_settings", "chat_max_items", "INTEGER NOT NULL DEFAULT 4");
+    ensureColumn(db, "memory_settings", "task_max_items", "INTEGER NOT NULL DEFAULT 6");
+    ensureColumn(db, "memory_settings", "feedback_enabled", "INTEGER NOT NULL DEFAULT 1");
+    ensureColumn(db, "memory_settings", "method_auto_learn", "INTEGER NOT NULL DEFAULT 0");
     ensureColumn(db, "attention_items", "entity_id", "TEXT");
     ensureColumn(db, "attention_items", "evidence_refs_json", "TEXT NOT NULL DEFAULT '[]'");
     ensureColumn(db, "attention_items", "options_json", "TEXT NOT NULL DEFAULT '[]'");
@@ -238,6 +245,9 @@ export function applyRuntimeSchema(db: DatabaseSync, setMeta: (key: string, valu
       ensureColumn(db, table, "content_hash", "TEXT NOT NULL DEFAULT ''");
       ensureColumn(db, table, "last_verified_at", "TEXT");
       ensureColumn(db, table, "expires_at", "TEXT");
+      ensureColumn(db, table, "file_path", "TEXT");
+      ensureColumn(db, table, "feedback_score", "REAL NOT NULL DEFAULT 0");
+      ensureColumn(db, table, "feedback_at", "TEXT");
     }
     db.exec(`
       DELETE FROM chat_messages

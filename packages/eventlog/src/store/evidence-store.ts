@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
+import type { MemoryIndexSnapshot } from "./types.ts";
 import type {
   AppMeta,
   ApprovalRecord,
@@ -350,6 +351,41 @@ export class EvidenceStore extends ContextStore {
       "SELECT * FROM memories WHERE subject_key = ? AND status IN (\"active\", \"conflict\") ORDER BY updated_at DESC"
     ).all(subjectKey) as DbRow[];
     return rows.map(rowToMemory);
+  }
+
+  /**
+   * Replace every memory index table from a file snapshot. This is intentionally
+   * not event-sourced: the Markdown files are the source of truth and this is
+   * only a rebuildable cache.
+   */
+  rebuildMemoryIndex(snapshot: MemoryIndexSnapshot): void {
+    this.db.exec("BEGIN");
+    try {
+      for (const table of [
+        "memories",
+        "memory_versions",
+        "memory_conflicts",
+        "memory_recalls",
+        "memory_settings",
+        "memory_forget_receipts",
+        "memory_forget_tombstones",
+        "memory_consolidation_runs"
+      ]) {
+        this.db.exec(`DELETE FROM ${table}`);
+      }
+      for (const memory of snapshot.memories) upsertMemory(this.db, memory);
+      for (const version of snapshot.versions) insertMemoryVersionRow(this.db, version);
+      for (const conflict of snapshot.conflicts) upsertMemoryConflict(this.db, conflict);
+      for (const recall of snapshot.recalls) insertMemoryRecallRow(this.db, recall);
+      upsertMemorySettings(this.db, snapshot.settings);
+      for (const receipt of snapshot.forgets) insertMemoryForgetReceiptRow(this.db, receipt);
+      for (const tombstone of snapshot.tombstones) insertMemoryForgetTombstoneRow(this.db, tombstone);
+      for (const run of snapshot.consolidations) upsertMemoryConsolidationRun(this.db, run);
+      this.db.exec("COMMIT");
+    } catch (error) {
+      this.db.exec("ROLLBACK");
+      throw error;
+    }
   }
 
   listMemoryVersions(memoryId: string): MemoryVersion[] {

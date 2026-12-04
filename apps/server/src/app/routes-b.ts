@@ -98,7 +98,7 @@ import { McpRegistryClient, McpRegistryError } from "../mcp-registry.ts";
 
 import type { FastifyInstance } from "fastify";
 import type { RouteContext } from "./routes-context.ts";
-import { createTaskSchema, createProjectSchema, updateProjectSchema, mcpEnvSchema, mcpHeadersSchema, createMcpServerSchema, updateMcpServerSchema, mcpRegistryQuerySchema, installRegistryMcpSchema, callMcpToolSchema, confirmTaskProposalSchema, retryTaskSchema, resumeTaskSchema, taskFollowUpSchema, taskFollowUpPatchSchema, taskConfirmWaitingSchema, taskTodosSchema, rewindTaskSchema, contextQuerySchema, confirmHandoffSchema, delegationPermissionsSchema, createDelegationSchema, verifyDelegationSchema, cancelDelegationSchema, contextSettingsPatchSchema, modelProtocolEnum, createModelProfileSchema, updateModelProfileSchema, chatProfileSchema, executorModelBindingSchema, memorySourceSchema, createMemorySchema, correctMemorySchema, memorySettingsSchema, memorySensitiveSchema, memoryRecallSchema, memoryCaptureSchema, memoryConsolidationSchema, memoryForgetSourceSchema, memoryConflictResolveSchema, taskOrganizationSchema, deleteTaskSchema, trashQuerySchema, trashSelectionSchema, killSwitchSchema, optionalExecutorText, executorSettingsSchema, scheduleSchema, schedulePatchSchema, createBackupSchema, restoreBackupSchema, restoreStoredBackupSchema, onboardingCompleteSchema, imWechatSettingsSchema, suggestionActionSchema, suggestionSnoozeSchema, decideApprovalSchema, browserTakeoverSchema, browserConnectSchema, createSourceSchema, readSourceSchema, pairingStartSchema, capabilityApprovalSchema, createDesktopSessionSchema, desktopObservationRequestSchema, desktopActionSchema, commandResultSchema, observationSchema, sourceItemQuerySchema, listQuerySchema, runQuerySchema, approvalQuerySchema, effectQuerySchema, reconcileQuerySchema, reconcileResolveSchema, reconcileTaskSchema, seqParam, eventQuerySchema, taskEventQuerySchema, DEFAULT_LIST_LIMIT, DEFAULT_EVENT_LIMIT } from "./schemas.ts";
+import { createTaskSchema, createProjectSchema, updateProjectSchema, mcpEnvSchema, mcpHeadersSchema, createMcpServerSchema, updateMcpServerSchema, mcpRegistryQuerySchema, installRegistryMcpSchema, callMcpToolSchema, confirmTaskProposalSchema, retryTaskSchema, resumeTaskSchema, taskFollowUpSchema, taskFollowUpPatchSchema, taskConfirmWaitingSchema, taskTodosSchema, rewindTaskSchema, contextQuerySchema, confirmHandoffSchema, delegationPermissionsSchema, createDelegationSchema, verifyDelegationSchema, cancelDelegationSchema, contextSettingsPatchSchema, modelProtocolEnum, createModelProfileSchema, updateModelProfileSchema, chatProfileSchema, executorModelBindingSchema, memorySourceSchema, createMemorySchema, correctMemorySchema, memorySettingsSchema, memorySensitiveSchema, memoryRecallSchema, memoryCaptureSchema, memoryConsolidationSchema, memoryForgetSourceSchema, memoryConflictResolveSchema, memoryFeedbackSchema, memoryTierSchema, memorySupersedeSchema, memoryProposalSchema, memoryPreviewSchema, memoryMethodDecisionSchema, taskOrganizationSchema, deleteTaskSchema, trashQuerySchema, trashSelectionSchema, killSwitchSchema, optionalExecutorText, executorSettingsSchema, scheduleSchema, schedulePatchSchema, createBackupSchema, restoreBackupSchema, restoreStoredBackupSchema, onboardingCompleteSchema, imWechatSettingsSchema, suggestionActionSchema, suggestionSnoozeSchema, decideApprovalSchema, browserTakeoverSchema, browserConnectSchema, createSourceSchema, readSourceSchema, pairingStartSchema, capabilityApprovalSchema, createDesktopSessionSchema, desktopObservationRequestSchema, desktopActionSchema, commandResultSchema, observationSchema, sourceItemQuerySchema, listQuerySchema, runQuerySchema, approvalQuerySchema, effectQuerySchema, reconcileQuerySchema, reconcileResolveSchema, reconcileTaskSchema, seqParam, eventQuerySchema, taskEventQuerySchema, DEFAULT_LIST_LIMIT, DEFAULT_EVENT_LIMIT } from "./schemas.ts";
 import { LOOPBACK_HOSTS, sendDelegationFailure, parseAfterSeq, pageOptions, invalidQuery, sendReconcileError, sendSourceError, sendScheduleError, definedObject, sendMemoryError, sendProjectError, sendWorktreeError, sendDesktopError, sendModelRegistryError, sendMcpServerError, bearerToken, headerValue, isLoopbackOrigin, isPathInside, dedupeTrashSelection, findStoredAttachment, removeManagedTaskPaths, readStoragePruneReport } from "./helpers.ts";
 
 export async function registerRoutesB(app: FastifyInstance, ctx: RouteContext): Promise<void> {
@@ -159,6 +159,20 @@ export async function registerRoutesB(app: FastifyInstance, ctx: RouteContext): 
     reply.header("cache-control", "no-store");
     const snapshot = memory.snapshot();
     return snapshot;
+  });
+
+  app.get("/api/memory/storage", async (_request, reply) => {
+    reply.header("cache-control", "no-store");
+    return memory.storageInfo();
+  });
+
+  app.post("/api/memory/reindex", async (_request, reply) => {
+    try {
+      const result = memory.reindex();
+      return { ...result, storage: memory.storageInfo() };
+    } catch (error) {
+      return sendMemoryError(reply, error);
+    }
   });
 
   app.patch("/api/memory/settings", async (request, reply) => {
@@ -226,6 +240,71 @@ export async function registerRoutesB(app: FastifyInstance, ctx: RouteContext): 
     reply.header("content-type", "application/json; charset=utf-8");
     reply.header("content-disposition", "attachment; filename=\"hearth-memories-" + stamp + ".json\"");
     return memory.exportData();
+  });
+
+  app.get("/api/memory/methods", async (_request, reply) => {
+    reply.header("cache-control", "no-store");
+    return { methods: memory.listMethods() };
+  });
+
+  app.post<{ Params: { id: string } }>("/api/memory/:id/method-decision", async (request, reply) => {
+    const parsed = memoryMethodDecisionSchema.safeParse(request.body ?? {});
+    if (!parsed.success) return reply.code(400).send({ error: "INVALID_METHOD_DECISION", message: "方法决策参数不正确" });
+    try {
+      return memory.decideMethod(request.params.id, parsed.data.decision);
+    } catch (error) {
+      return sendMemoryError(reply, error);
+    }
+  });
+
+  app.post("/api/memory/propose", async (request, reply) => {
+    const parsed = memoryProposalSchema.safeParse(request.body ?? {});
+    if (!parsed.success) return reply.code(400).send({ error: "INVALID_MEMORY_PROPOSAL", message: "记忆候选参数不正确" });
+    try {
+      return reply.code(201).send(memory.propose(definedObject(parsed.data) as Parameters<MemoryService["propose"]>[0]));
+    } catch (error) {
+      return sendMemoryError(reply, error);
+    }
+  });
+
+  app.get("/api/memory/preview", async (request, reply) => {
+    const parsed = memoryPreviewSchema.safeParse(request.query ?? {});
+    if (!parsed.success) return reply.code(400).send({ error: "INVALID_MEMORY_PREVIEW", message: "注入预览参数不正确" });
+    try {
+      return memory.preview(definedObject(parsed.data) as Parameters<MemoryService["preview"]>[0]);
+    } catch (error) {
+      return sendMemoryError(reply, error);
+    }
+  });
+
+  app.post<{ Params: { id: string } }>("/api/memory/:id/feedback", async (request, reply) => {
+    const parsed = memoryFeedbackSchema.safeParse(request.body ?? {});
+    if (!parsed.success) return reply.code(400).send({ error: "INVALID_MEMORY_FEEDBACK", message: "记忆反馈参数不正确" });
+    try {
+      return memory.feedback(request.params.id, parsed.data.useful, parsed.data.note);
+    } catch (error) {
+      return sendMemoryError(reply, error);
+    }
+  });
+
+  app.post<{ Params: { id: string } }>("/api/memory/:id/tier", async (request, reply) => {
+    const parsed = memoryTierSchema.safeParse(request.body ?? {});
+    if (!parsed.success) return reply.code(400).send({ error: "INVALID_MEMORY_TIER", message: "记忆层级参数不正确" });
+    try {
+      return memory.setTier(request.params.id, parsed.data.tier, parsed.data);
+    } catch (error) {
+      return sendMemoryError(reply, error);
+    }
+  });
+
+  app.post<{ Params: { id: string } }>("/api/memory/:id/supersede", async (request, reply) => {
+    const parsed = memorySupersedeSchema.safeParse(request.body ?? {});
+    if (!parsed.success) return reply.code(400).send({ error: "INVALID_MEMORY_SUPERSEDE", message: "记忆替代参数不正确" });
+    try {
+      return reply.code(201).send(memory.supersede(request.params.id, definedObject(parsed.data)));
+    } catch (error) {
+      return sendMemoryError(reply, error);
+    }
   });
 
   app.get<{ Params: { id: string } }>("/api/memory/:id/explain", async (request, reply) => {

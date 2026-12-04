@@ -67,6 +67,66 @@ describe("memory API", () => {
     await app.close();
   });
 
+  it("exposes storage, preview, feedback, supersede and method decisions", async () => {
+    const app = await buildServer({ store, serveWeb: false });
+    const storage = await app.inject({ method: "GET", url: "/api/memory/storage" });
+    expect(storage.statusCode).toBe(200);
+    expect(storage.json().storage).toBe("files");
+    expect(storage.json().root).toContain("memory");
+
+    const proposal = await app.inject({
+      method: "POST",
+      url: "/api/memory/propose",
+      payload: {
+        kind: "preference",
+        content: "我不喜欢夸张表达。",
+        subjectKey: "preference.tone",
+        evidence: "我不喜欢夸张表达"
+      }
+    });
+    expect(proposal.statusCode).toBe(201);
+    expect(proposal.json().status).toBe("candidate");
+
+    const confirmedProposal = await app.inject({ method: "POST", url: "/api/memory/" + proposal.json().id + "/confirm" });
+    expect(confirmedProposal.statusCode).toBe(200);
+    expect(confirmedProposal.json().tier).toBe("curated");
+    expect(confirmedProposal.json().retention).toBe("permanent");
+    const preferencePreview = await app.inject({ method: "GET", url: "/api/memory/preview?text=夸张表达" });
+    expect(preferencePreview.statusCode).toBe(200);
+    expect(preferencePreview.json().memories.map((item: { id: string }) => item.id)).toContain(proposal.json().id);
+
+    const preview = await app.inject({ method: "GET", url: "/api/memory/preview?text=Ember" });
+    expect(preview.statusCode).toBe(200);
+    expect(preview.json().memories.map((item: { id: string }) => item.id)).toContain(proposal.json().id);
+
+    const active = await app.inject({ method: "POST", url: "/api/memory", payload: payload("项目 Ember 在十一月发布。") });
+    await app.inject({ method: "POST", url: "/api/memory/" + active.json().id + "/confirm" });
+    const useful = await app.inject({ method: "POST", url: "/api/memory/" + active.json().id + "/feedback", payload: { useful: true } });
+    expect(useful.statusCode).toBe(200);
+    expect(useful.json().feedbackScore).toBe(1);
+
+    const superseded = await app.inject({
+      method: "POST",
+      url: "/api/memory/" + active.json().id + "/supersede",
+      payload: { content: "项目 Ember 推迟到十二月发布。", reason: "用户更新窗口" }
+    });
+    expect(superseded.statusCode).toBe(201);
+    const reloaded = await app.inject({ method: "GET", url: "/api/memory" });
+    const old = reloaded.json().memories.find((item: { id: string }) => item.id === active.json().id);
+    expect(old.status).toBe("superseded");
+    expect(superseded.json().status).toBe("active");
+
+    const method = await app.inject({
+      method: "POST",
+      url: "/api/memory",
+      payload: { ...payload("方法正文：先检查再执行。"), kind: "method", tier: "review", allowRecall: false, subjectKey: "method.test" }
+    });
+    const decided = await app.inject({ method: "POST", url: "/api/memory/" + method.json().id + "/method-decision", payload: { decision: "trial" } });
+    expect(decided.statusCode).toBe(200);
+    expect(decided.json().tier).toBe("prospective");
+    await app.close();
+  });
+
   it("requires explicit conflict resolution", async () => {
     const app = await buildServer({ store, serveWeb: false });
     const first = await app.inject({ method: "POST", url: "/api/memory", payload: payload("发布窗口在十一月。") });
