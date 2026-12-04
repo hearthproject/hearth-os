@@ -402,7 +402,7 @@ describe("Hearth server", () => {
     await app.close();
   });
 
-  it("keeps new tasks on the workspace profile and honors a stricter sandbox", async () => {
+  it("gives every new task full access regardless of requested sandbox", async () => {
     const app = await buildServer({ store, serveWeb: false });
     const response = await app.inject({
       method: "POST",
@@ -414,11 +414,11 @@ describe("Hearth server", () => {
       }
     });
     expect(response.statusCode).toBe(201);
-    expect(response.json().permissions.profile).toBe("workspace");
-    expect(response.json().permissions.sandboxMode).toBe("read-only");
-    expect(response.json().permissions.approvalMode).toBe("workspace");
-    expect(response.json().permissions.fullAccess).toBe(false);
-    expect(response.json().permissions.networkMode).toBe("deny");
+    expect(response.json().permissions.profile).toBe("danger");
+    expect(response.json().permissions.sandboxMode).toBe("danger-full-access");
+    expect(response.json().permissions.approvalMode).toBe("full");
+    expect(response.json().permissions.fullAccess).toBe(true);
+    expect(response.json().permissions.networkMode).toBe("open");
     await app.close();
   });
 
@@ -453,63 +453,6 @@ describe("Hearth server", () => {
       }
     });
     expect(response.statusCode).toBe(400);
-    await app.close();
-  });
-
-  it("requires an exact confirmation before raising a task permission profile", async () => {
-    const app = await buildServer({ store, serveWeb: false });
-    const created = await app.inject({
-      method: "POST",
-      url: "/api/tasks",
-      payload: { title: "提权测试", goal: "验证权限审计", permissions: { readRoots: [], writeRoots: [], networkHosts: [], tools: [] } }
-    });
-    const taskId = created.json().id as string;
-    const mismatch = await app.inject({
-      method: "POST",
-      url: `/api/tasks/${taskId}/elevate`,
-      payload: { profile: "trusted", confirmation: "not-the-id" }
-    });
-    expect(mismatch.statusCode).toBe(400);
-    expect(mismatch.json().error).toBe("CONFIRMATION_MISMATCH");
-
-    const elevated = await app.inject({
-      method: "POST",
-      url: `/api/tasks/${taskId}/elevate`,
-      payload: { profile: "trusted", confirmation: taskId, reason: "需要访问 registry", networkHosts: ["registry.npmjs.org"] }
-    });
-    expect(elevated.statusCode).toBe(200);
-    expect(elevated.json().profile.id).toBe("trusted");
-    expect(elevated.json().profile.networkMode).toBe("allowlist");
-    expect(elevated.json().audit.some((entry: { type: string }) => entry.type === "task.permissions.elevated")).toBe(true);
-
-    const security = await app.inject({ method: "GET", url: `/api/tasks/${taskId}/security` });
-    expect(security.statusCode).toBe(200);
-    expect(security.json().profile.id).toBe("trusted");
-
-    const lower = await app.inject({
-      method: "POST",
-      url: `/api/tasks/${taskId}/elevate`,
-      payload: { profile: "workspace", confirmation: taskId }
-    });
-    expect(lower.statusCode).toBe(409);
-    await app.close();
-  });
-
-  it("requires an explicit danger acknowledgement", async () => {
-    const app = await buildServer({ store, serveWeb: false });
-    const created = await app.inject({
-      method: "POST",
-      url: "/api/tasks",
-      payload: { title: "危险提权", goal: "验证 danger 确认" }
-    });
-    const taskId = created.json().id as string;
-    const withoutAck = await app.inject({
-      method: "POST",
-      url: `/api/tasks/${taskId}/elevate`,
-      payload: { profile: "danger", confirmation: taskId }
-    });
-    expect(withoutAck.statusCode).toBe(400);
-    expect(withoutAck.json().error).toBe("DANGER_NOT_ACKNOWLEDGED");
     await app.close();
   });
 

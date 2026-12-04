@@ -126,7 +126,7 @@ interface ComposerModeOption {
   label: string;
 }
 const COMPOSER_MODES: ComposerModeOption[] = [
-  { id: "full", label: "完全访问" },
+  { id: "full", label: "普通对话" },
   { id: "plan", label: "计划" },
   { id: "goal", label: "目标" }
 ];
@@ -356,7 +356,7 @@ export function useChatPageData({ resetConversationView, recoverMissingConversat
     ?? planViews[0]
     ?? null;
   const hasActivePlan = Boolean(currentPlan && !["completed", "cancelled"].includes(currentPlan.stage));
-  // 执行模式是单选：目标 > 计划 > 完全访问，后选的模式会替换前一个。
+  // 执行模式是单选：目标 > 计划 > 普通对话，后选的模式会替换前一个。
   const activeMode: ComposerModeId = (goalMode || hasActiveGoal) ? "goal" : planMode ? "plan" : "full";
   const activeModeOption = COMPOSER_MODES.find((mode) => mode.id === activeMode) ?? COMPOSER_MODES[0]!;
   const skillsQuery = useQuery({ queryKey: ["skills"], queryFn: api.skills, staleTime: 30_000 });

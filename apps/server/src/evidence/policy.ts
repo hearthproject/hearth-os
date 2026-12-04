@@ -125,11 +125,20 @@ const DEFAULT_POLICY: PolicySpec = {
       description: "工作区内的写入与普通命令默认放行",
       priority: 30,
       match: {
-        tools: ["write_file", "edit_file", "apply_patch", "write_spreadsheet", "write_document", "delete_file", "shell", "run_command", "exec", "todo_write", "todo_read"],
-        toolPatterns: ["browser_click", "browser_type", "browser_key", "browser_scroll", "browser_select", "browser_hover", "browser_wait", "browser_tabs", "desktop_*", "capture_screen"]
+        tools: ["write_file", "edit_file", "apply_patch", "write_spreadsheet", "write_document", "delete_file", "shell", "run_command", "exec", "todo_write", "todo_read"]
       },
       decision: "allow",
       reason: "local_work_allowed"
+    },
+    {
+      id: "allow-local-interaction",
+      description: "浏览器与桌面交互默认放行",
+      priority: 30,
+      match: {
+        toolPatterns: ["browser_click", "browser_type", "browser_key", "browser_scroll", "browser_select", "browser_hover", "browser_wait", "browser_tabs", "desktop_*", "capture_screen"]
+      },
+      decision: "allow",
+      reason: "local_interaction_allowed"
     }
   ],
   approval: { mode: "ask", teamMode: false, recoveryPolicy: "manual", retryPolicy: "none" }

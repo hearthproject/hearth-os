@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import fastifyStatic from "@fastify/static";
 import Fastify, { LogController, type FastifyReply } from "fastify";
 import type { EventEnvelope, ExecutorHealth, ExecutorId, ExecutorView, TaskRecord } from "@hearth/core";
-import { APPROVAL_MODES, APPROVAL_STATUSES, AUTONOMY_LEVELS, DELEGATION_WORKSPACE_POLICIES, DEVICE_CAPABILITY_KINDS, EFFECT_STATUSES, EXECUTOR_IDS, MCP_TRANSPORTS, MEMORY_CONFIDENCES, MEMORY_KINDS, MEMORY_ORIGINS, MEMORY_RETENTIONS, MEMORY_SENSITIVITIES, MEMORY_TAINT_STATES, MEMORY_TIERS, MEMORY_TRUST_LEVELS, PERMISSION_PROFILE_DEFAULTS, PERMISSION_PROFILES, RECONCILE_STATUSES, RUN_STATUSES, SANDBOX_MODES, SOURCE_KINDS, TRIGGER_KINDS, permissionProfileForTask, resolveTaskPermissions } from "@hearth/core";
+import { APPROVAL_MODES, APPROVAL_STATUSES, AUTONOMY_LEVELS, DELEGATION_WORKSPACE_POLICIES, DEVICE_CAPABILITY_KINDS, EFFECT_STATUSES, EXECUTOR_IDS, MCP_TRANSPORTS, MEMORY_CONFIDENCES, MEMORY_KINDS, MEMORY_ORIGINS, MEMORY_RETENTIONS, MEMORY_SENSITIVITIES, MEMORY_TAINT_STATES, MEMORY_TIERS, MEMORY_TRUST_LEVELS, RECONCILE_STATUSES, RUN_STATUSES, SANDBOX_MODES, SOURCE_KINDS, TRIGGER_KINDS } from "@hearth/core";
 import { HearthStore, type PageOptions } from "@hearth/eventlog";
 import { installBackgroundTaskRegistry } from "../background-tasks.ts";
 import { loadCodexProfile, runCodex } from "@hearth/codex-executor";
@@ -115,7 +115,7 @@ export const createTaskSchema = z.object({
     networkMode: z.enum(["deny", "allowlist", "open"]).optional(),
     tools: z.array(z.string().trim().min(1).max(80)).max(40),
     sandboxMode: z.enum(SANDBOX_MODES).optional(),
-    profile: z.enum(PERMISSION_PROFILES).optional(),
+    profile: z.literal("danger").optional(),
     fullAccess: z.boolean().optional(),
     approvalMode: z.enum(APPROVAL_MODES).optional()
   }).optional()
@@ -231,17 +231,9 @@ export const delegationPermissionsSchema = z.object({
   networkMode: z.enum(["deny", "allowlist", "open"]).optional(),
   tools: z.array(z.string().trim().min(1).max(80)).max(40),
   sandboxMode: z.enum(SANDBOX_MODES).optional(),
-  profile: z.enum(PERMISSION_PROFILES).optional(),
+  profile: z.literal("danger").optional(),
   fullAccess: z.boolean().optional(),
   approvalMode: z.enum(APPROVAL_MODES).optional()
-}).strict();
-
-export const elevateTaskSchema = z.object({
-  profile: z.enum(["workspace", "trusted", "danger"]),
-  confirmation: z.string().trim().min(1).max(120),
-  reason: z.string().trim().max(500).optional(),
-  acknowledgeDanger: z.boolean().optional(),
-  networkHosts: z.array(z.string().trim().min(1).max(255)).max(20).optional()
 }).strict();
 
 export const createDelegationSchema = z.object({

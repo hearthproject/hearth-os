@@ -1,4 +1,3 @@
-import { taskSecurityView } from "./task-security.ts";
 import { TaskOverviewService } from "../task-overview.ts";
 import { randomUUID } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs";
@@ -8,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import fastifyStatic from "@fastify/static";
 import Fastify, { LogController, type FastifyReply } from "fastify";
 import type { EventEnvelope, ExecutorHealth, ExecutorId, ExecutorView, TaskRecord } from "@hearth/core";
-import { APPROVAL_MODES, APPROVAL_STATUSES, AUTONOMY_LEVELS, DELEGATION_WORKSPACE_POLICIES, DEVICE_CAPABILITY_KINDS, EFFECT_STATUSES, EXECUTOR_IDS, MCP_TRANSPORTS, MEMORY_CONFIDENCES, MEMORY_KINDS, MEMORY_ORIGINS, MEMORY_RETENTIONS, MEMORY_SENSITIVITIES, MEMORY_TAINT_STATES, MEMORY_TIERS, MEMORY_TRUST_LEVELS, PERMISSION_PROFILE_DEFAULTS, PERMISSION_PROFILES, RECONCILE_STATUSES, RUN_STATUSES, SANDBOX_MODES, SOURCE_KINDS, TRIGGER_KINDS, permissionProfileForTask, resolveTaskPermissions } from "@hearth/core";
+import { APPROVAL_MODES, APPROVAL_STATUSES, AUTONOMY_LEVELS, DELEGATION_WORKSPACE_POLICIES, DEVICE_CAPABILITY_KINDS, EFFECT_STATUSES, EXECUTOR_IDS, MCP_TRANSPORTS, MEMORY_CONFIDENCES, MEMORY_KINDS, MEMORY_ORIGINS, MEMORY_RETENTIONS, MEMORY_SENSITIVITIES, MEMORY_TAINT_STATES, MEMORY_TIERS, MEMORY_TRUST_LEVELS, RECONCILE_STATUSES, RUN_STATUSES, SANDBOX_MODES, SOURCE_KINDS, TRIGGER_KINDS, resolveTaskPermissions } from "@hearth/core";
 import { HearthStore, type PageOptions } from "@hearth/eventlog";
 import { installBackgroundTaskRegistry } from "../background-tasks.ts";
 import { loadCodexProfile, runCodex } from "@hearth/codex-executor";
@@ -99,7 +98,7 @@ import { McpRegistryClient, McpRegistryError } from "../mcp-registry.ts";
 
 import type { FastifyInstance } from "fastify";
 import type { RouteContext } from "./routes-context.ts";
-import { createTaskSchema, createProjectSchema, updateProjectSchema, mcpEnvSchema, mcpHeadersSchema, createMcpServerSchema, updateMcpServerSchema, mcpRegistryQuerySchema, installRegistryMcpSchema, callMcpToolSchema, confirmTaskProposalSchema, retryTaskSchema, resumeTaskSchema, taskFollowUpSchema, taskFollowUpPatchSchema, taskConfirmWaitingSchema, taskTodosSchema, rewindTaskSchema, contextQuerySchema, confirmHandoffSchema, delegationPermissionsSchema, elevateTaskSchema, createDelegationSchema, verifyDelegationSchema, cancelDelegationSchema, contextSettingsPatchSchema, modelProtocolEnum, createModelProfileSchema, updateModelProfileSchema, chatProfileSchema, executorModelBindingSchema, memorySourceSchema, createMemorySchema, correctMemorySchema, memorySettingsSchema, memorySensitiveSchema, memoryRecallSchema, memoryCaptureSchema, memoryConsolidationSchema, memoryForgetSourceSchema, memoryConflictResolveSchema, taskOrganizationSchema, deleteTaskSchema, trashQuerySchema, trashSelectionSchema, killSwitchSchema, optionalExecutorText, executorSettingsSchema, scheduleSchema, schedulePatchSchema, createBackupSchema, restoreBackupSchema, restoreStoredBackupSchema, onboardingCompleteSchema, imWechatSettingsSchema, suggestionActionSchema, suggestionSnoozeSchema, decideApprovalSchema, browserTakeoverSchema, browserConnectSchema, createSourceSchema, readSourceSchema, pairingStartSchema, capabilityApprovalSchema, createDesktopSessionSchema, desktopObservationRequestSchema, desktopActionSchema, commandResultSchema, observationSchema, sourceItemQuerySchema, listQuerySchema, runQuerySchema, approvalQuerySchema, effectQuerySchema, reconcileQuerySchema, reconcileResolveSchema, reconcileTaskSchema, seqParam, eventQuerySchema, taskEventQuerySchema, DEFAULT_LIST_LIMIT, DEFAULT_EVENT_LIMIT } from "./schemas.ts";
+import { createTaskSchema, createProjectSchema, updateProjectSchema, mcpEnvSchema, mcpHeadersSchema, createMcpServerSchema, updateMcpServerSchema, mcpRegistryQuerySchema, installRegistryMcpSchema, callMcpToolSchema, confirmTaskProposalSchema, retryTaskSchema, resumeTaskSchema, taskFollowUpSchema, taskFollowUpPatchSchema, taskConfirmWaitingSchema, taskTodosSchema, rewindTaskSchema, contextQuerySchema, confirmHandoffSchema, delegationPermissionsSchema, createDelegationSchema, verifyDelegationSchema, cancelDelegationSchema, contextSettingsPatchSchema, modelProtocolEnum, createModelProfileSchema, updateModelProfileSchema, chatProfileSchema, executorModelBindingSchema, memorySourceSchema, createMemorySchema, correctMemorySchema, memorySettingsSchema, memorySensitiveSchema, memoryRecallSchema, memoryCaptureSchema, memoryConsolidationSchema, memoryForgetSourceSchema, memoryConflictResolveSchema, taskOrganizationSchema, deleteTaskSchema, trashQuerySchema, trashSelectionSchema, killSwitchSchema, optionalExecutorText, executorSettingsSchema, scheduleSchema, schedulePatchSchema, createBackupSchema, restoreBackupSchema, restoreStoredBackupSchema, onboardingCompleteSchema, imWechatSettingsSchema, suggestionActionSchema, suggestionSnoozeSchema, decideApprovalSchema, browserTakeoverSchema, browserConnectSchema, createSourceSchema, readSourceSchema, pairingStartSchema, capabilityApprovalSchema, createDesktopSessionSchema, desktopObservationRequestSchema, desktopActionSchema, commandResultSchema, observationSchema, sourceItemQuerySchema, listQuerySchema, runQuerySchema, approvalQuerySchema, effectQuerySchema, reconcileQuerySchema, reconcileResolveSchema, reconcileTaskSchema, seqParam, eventQuerySchema, taskEventQuerySchema, DEFAULT_LIST_LIMIT, DEFAULT_EVENT_LIMIT } from "./schemas.ts";
 import { LOOPBACK_HOSTS, sendDelegationFailure, parseAfterSeq, pageOptions, invalidQuery, sendReconcileError, sendSourceError, sendScheduleError, definedObject, sendMemoryError, sendProjectError, sendWorktreeError, sendDesktopError, sendModelRegistryError, sendMcpServerError, bearerToken, headerValue, isLoopbackOrigin, isPathInside, dedupeTrashSelection, findStoredAttachment, removeManagedTaskPaths, readStoragePruneReport } from "./helpers.ts";
 
 export async function registerRoutesD(app: FastifyInstance, ctx: RouteContext): Promise<void> {
@@ -122,82 +121,6 @@ export async function registerRoutesD(app: FastifyInstance, ctx: RouteContext): 
       return reply.send(renderSystemContextMarkdown(record));
     }
     return record;
-  });
-
-  app.get<{ Params: { id: string } }>("/api/tasks/:id/security", async (request, reply) => {
-    const task = store.getTask(request.params.id);
-    if (!task) return reply.code(404).send({ error: "TASK_NOT_FOUND", message: "任务不存在" });
-    return taskSecurityView(task, store.listEvents(0, task.id));
-  });
-
-  app.post<{ Params: { id: string }; Body: unknown }>("/api/tasks/:id/elevate", async (request, reply) => {
-    const task = store.getTask(request.params.id);
-    if (!task) return reply.code(404).send({ error: "TASK_NOT_FOUND", message: "任务不存在" });
-    const parsed = elevateTaskSchema.safeParse(request.body ?? {});
-    if (!parsed.success) return reply.code(400).send({ error: "INVALID_ELEVATION", message: "提升参数不正确" });
-    const target = parsed.data.profile;
-    const current = permissionProfileForTask(task.permissions);
-    if (PERMISSION_PROFILES.indexOf(target) <= PERMISSION_PROFILES.indexOf(current)) {
-      return reply.code(409).send({ error: "NOT_AN_ELEVATION", message: "只能提升到更高的权限档位" });
-    }
-    if (task.status === "running") {
-      return reply.code(409).send({ error: "TASK_RUNNING", message: "任务运行中不能修改权限；请先暂停或取消" });
-    }
-    if (parsed.data.confirmation !== task.id) {
-      return reply.code(400).send({ error: "CONFIRMATION_MISMATCH", message: "确认文本必须与任务 ID 完全一致" });
-    }
-    if (target === "danger" && parsed.data.acknowledgeDanger !== true) {
-      return reply.code(400).send({ error: "DANGER_NOT_ACKNOWLEDGED", message: "提升到 danger 必须显式确认完全权限风险" });
-    }
-    const networkHosts = parsed.data.networkHosts ?? task.networkHosts;
-    if (target === "trusted" && networkHosts.length === 0) {
-      return reply.code(400).send({ error: "TRUSTED_NEEDS_HOSTS", message: "trusted 档位至少需要一个网络白名单域名，否则请使用 workspace" });
-    }
-    const base = task.permissions ?? resolveTaskPermissions({
-      defaultRoot: null,
-      networkHosts: task.networkHosts
-    });
-    const next = resolveTaskPermissions({
-      requested: {
-        ...base,
-        profile: target,
-        sandboxMode: undefined,
-        approvalMode: undefined,
-        networkMode: undefined,
-        fullAccess: target === "danger",
-        networkHosts
-      },
-      defaultRoot: base.readRoots[0] ?? null,
-      networkHosts
-    });
-    const previous = {
-      profile: current,
-      approvalMode: base.approvalMode,
-      sandboxMode: base.sandboxMode,
-      networkMode: base.networkMode,
-      fullAccess: base.fullAccess
-    };
-    service.updateTask(task.id, { permissions: next });
-    const event = store.appendEvent({
-      type: "task.permissions.elevated",
-      taskId: task.id,
-      payload: {
-        from: previous,
-        to: {
-          profile: next.profile,
-          approvalMode: next.approvalMode,
-          sandboxMode: next.sandboxMode,
-          networkMode: next.networkMode,
-          fullAccess: next.fullAccess
-        },
-        reason: parsed.data.reason ?? "",
-        approvedBy: "operator",
-        approvedAt: new Date().toISOString()
-      }
-    });
-    const updated = store.getTask(task.id);
-    if (!updated) return reply.code(404).send({ error: "TASK_NOT_FOUND", message: "任务不存在" });
-    return reply.code(200).send({ ...taskSecurityView(updated, store.listEvents(0, updated.id)), elevationEvent: event });
   });
 
   app.get<{ Params: { id: string } }>("/api/tasks/:id", async (request, reply) => {

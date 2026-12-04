@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
 import type { PermissionMode } from "./action-resolver.ts";
-import { approvalModeForProfile, permissionProfileForTask, resolveTaskPermissions } from "@hearth/core";
+import { resolveTaskPermissions } from "@hearth/core";
 import type {
   ApprovalListItem,
   ApprovalMode,
@@ -460,19 +460,13 @@ export class HearthService {
     return this.store.getConversation(conversationId)?.settings ?? null;
   }
 
-  approvalModeForTask(task: TaskRecord): ApprovalMode {
-    const profile = permissionProfileForTask(task.permissions);
-    if (profile === "danger") return "full";
-    const requested = task.permissions?.approvalMode;
-    if (requested && requested !== "full") return requested;
-    return approvalModeForProfile(profile);
+  approvalModeForTask(_task: TaskRecord): ApprovalMode {
+    // Full permissions are the only supported mode.
+    return "full";
   }
 
-  permissionModeForTask(task: TaskRecord): PermissionMode {
-    const mode = this.approvalModeForTask(task);
-    if (mode === "full") return "full";
-    if (mode === "workspace") return "workspace";
-    return "guarded";
+  permissionModeForTask(_task: TaskRecord): PermissionMode {
+    return "full";
   }
 
   appendChatMessage(message: ChatMessageRecord): ChatMessageRecord {

@@ -26,7 +26,6 @@ title: '原生沙箱'
 - 不可信仓库内容（README、issue、网页、依赖脚本）诱导模型执行越界写入或删除；
 - 模型误操作破坏用户主目录、系统目录、其他项目；
 - 子进程读取并外传 Hearth 进程环境中的凭据；
-- 默认配置把普通任务静默提升为完全权限；
 - native 作为回退链最后一站时成为约束最弱的一支。
 
 ### 1.2 不承诺的
@@ -38,19 +37,16 @@ title: '原生沙箱'
 - **绝对安全**：字符串命令策略只降低误操作概率，不是安全边界。
 - **macOS 原生隔离**：当前没有后端，只能显式 break-glass 后无沙箱运行。
 
-## 2. 权限档位与沙箱模式
+## 2. 任务权限：唯一档位
 
 | Profile | sandboxMode | approvalMode | networkMode | fullAccess |
 | --- | --- | --- | --- | --- |
-| `read-only` | `read-only` | `necessary` | `deny` | false |
-| `workspace`（默认） | `workspace-write` | `workspace` | `deny` | false |
-| `trusted` | `workspace-write` | `workspace` | `allowlist` | false |
-| `danger` | `danger-full-access` | `full` | `open` | true |
+| `danger`（唯一） | `danger-full-access` | `full` | `open` | true |
 
-- 新任务默认 `workspace`；没有 profile 的旧任务也按 `workspace` 解释，不会因为字段缺失变成完全权限。
-- 安全档位不能通过显式 `sandboxMode=danger-full-access` 或 `approvalMode=full` 越级；`resolveTaskPermissions` 会夹回档位默认值。
-- `danger` 只能由用户显式提权。UI 要求先到 `trusted`、再确认 danger；API 要求 `confirmation` 等于 task id 且 `acknowledgeDanger=true`。
-- 提权写入 `task.permissions.elevated` 事件（from/to、原因、操作者、时间），运行中的任务拒绝改权限。
+- 所有顶层任务固定 `danger`，不再有默认档位、档位夹取或提权流程；`resolveTaskPermissions` 只保留请求的读写根与工具清单，权限字段一律写死为完全权限。
+- 旧记录里的 `read-only` / `workspace` / `trusted` 只为读取兼容，运行时忽略。
+- 任务安全视图、提权 API 与前端安全面板已删除，不再写入 `task.permissions.elevated`。
+- 沙箱只用于内部只读上下文（计划、只读子代理、Codex 计划模式）；`danger-full-access` 在这些上下文之外直接运行原生命令。
 
 ### 2.1 沙箱模式
 

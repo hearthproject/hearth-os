@@ -126,7 +126,7 @@ interface ComposerModeOption {
   label: string;
 }
 const COMPOSER_MODES: ComposerModeOption[] = [
-  { id: "full", label: "完全访问" },
+  { id: "full", label: "普通对话" },
   { id: "plan", label: "计划" },
   { id: "goal", label: "目标" }
 ];
@@ -545,7 +545,7 @@ export function ChatPageView({ page }: { page: Record<string, any> }) {
                   type="button"
                   className="composer-mode-clear"
                   aria-label="退出当前模式"
-                  title="退出当前模式，回到完全访问"
+                  title="退出当前模式，回到普通对话"
                   disabled={planBusy || goalBusy}
                   onClick={() => void exitToBuildMode("退出当前执行模式")}
                 >

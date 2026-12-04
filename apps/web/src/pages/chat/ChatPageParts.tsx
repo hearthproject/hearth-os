@@ -126,7 +126,7 @@ interface ComposerModeOption {
   label: string;
 }
 const COMPOSER_MODES: ComposerModeOption[] = [
-  { id: "full", label: "完全访问" },
+  { id: "full", label: "普通对话" },
   { id: "plan", label: "计划" },
   { id: "goal", label: "目标" }
 ];

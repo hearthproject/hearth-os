@@ -5,16 +5,16 @@ the product contract, not an optional hardening step.
 
 ## Default posture
 
-- New tasks resolve to the `workspace` permission profile: `workspace-write`,
-  approval on external effects, network `deny`.
-- `trusted` and `danger` are explicit user choices. `danger` requires an approval
-  ticket and emits `task.permissions.elevated`; the audit feed is visible in the
-  Security panel.
-- The scheduler never injects `fullAccess`; it derives execution permission from
-  the stored task profile.
-- A missing sandbox backend is fail-closed. `HEARTH_NATIVE_SANDBOX=off` only works
-  together with `HEARTH_ALLOW_UNSANDBOXED=1`, and the UI records the break-glass
-  warning.
+- Every task resolves to the `danger` / full-access mode: `danger-full-access`,
+  `approvalMode=full`, `networkMode=open`, no sandbox and no per-action approval.
+- There is no default permission profile and no elevation path. Legacy
+  `read-only` / `workspace` / `trusted` values on stored records remain readable
+  but are ignored at runtime.
+- The scheduler and native executor always report full permission; no task can be
+  created in a narrower mode.
+- Sandbox backends still exist for internal read-only contexts (planning,
+  read-only subagents, Codex plan mode). They are not applied to top-level
+  task execution.
 
 ## Sandbox matrix
 
@@ -29,8 +29,9 @@ never reuse state outside the workspace bind.
 
 ## Network and secrets
 
-- Network is denied by default. `allowlist` goes through the cooperative egress
-  proxy and writes a `sandbox.audit` event for every allowed/denied host.
+- Task execution has network `open`. Sandboxed read-only contexts deny network by
+  default; `allowlist` goes through the cooperative egress proxy and writes a
+  `sandbox.audit` event for every allowed/denied host.
 - The egress proxy is not a kernel firewall; a process with raw sockets can
   bypass it. Use Docker `--network none` for untrusted code.
 - Provider keys are stored encrypted and redacted from logs, task evidence and

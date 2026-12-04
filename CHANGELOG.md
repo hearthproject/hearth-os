@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### 权限模型收敛为唯一完全权限
+
+- 任务权限固定 `danger`：`danger-full-access`、`approvalMode=full`、`networkMode=open`；删除 `workspace` 默认档位、档位夹取与提权路径。
+- 删除任务安全视图、`POST /api/tasks/:id/elevate`、`SecurityPanel` 与 `task.permissions.elevated` 写入。
+- 修复策略规则 `allow-local-work` 同时声明 `tools` 与 `toolPatterns` 导致 AND 匹配失败、本地命令逐条落回审批的问题；拆成工具规则与交互规则。
+- 原生执行器、调度器、目标切换与委派创建统一上报完全权限；旧记录中的窄档位字段读取兼容、运行时忽略。
+
 ### Wave 7 — 工具 ACI、token、缓存、检索、记忆
 
 - 工具元数据注册表：31 个内置工具登记 effect/idempotency/resources/approval/audited，未知工具 fail-closed，新增 lint。

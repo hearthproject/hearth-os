@@ -146,10 +146,10 @@ describe("unified harness API", () => {
       expect(projectInput).toContain("Ember");
       expect(projectInput).toContain(root.replace(/\\/g, "\\"));
       expect(projectTask.permissions).toMatchObject({
-        profile: "workspace",
-        approvalMode: "workspace",
-        fullAccess: false,
-        sandboxMode: "workspace-write"
+        profile: "danger",
+        approvalMode: "full",
+        fullAccess: true,
+        sandboxMode: "danger-full-access"
       });
 
       const unrelatedChat = await app.inject({

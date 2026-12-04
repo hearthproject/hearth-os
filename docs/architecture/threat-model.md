@@ -28,7 +28,7 @@ Hearth 宿主进程              —— 可信；持有凭据、store、schedule
 仓库内容、网页、issue、依赖脚本 —— 不可信输入
 ```
 
-- 模型输出永远当作不可信输入；它不能自行把 profile 改成 `danger`。
+- 模型输出永远当作不可信输入；工具参数不能改变任务的完全权限设定。
 - `networkHosts`、工作区路径、命令 argv 都经过宿主重组，不直接拼接 shell 字符串给沙箱。
 - 外部副作用（GitHub 评论、PR、发外部消息）走 approval/effect ledger，不属于沙箱内的“本地执行”。
 
@@ -36,24 +36,23 @@ Hearth 宿主进程              —— 可信；持有凭据、store、schedule
 
 | # | 威胁 | 缓解 | 验证 |
 | --- | --- | --- | --- |
-| T1 | 普通任务默认完全权限，误删主目录 | 新任务默认 `workspace`；旧任务缺 profile 也按 `workspace`；安全档位不能请求 danger sandbox | `permissions.test.ts`、`service.test.ts`、`app.test.ts` |
-| T2 | 模型通过工具参数把 sandboxMode 改成 `danger-full-access` | `resolveTaskPermissions` 夹回档位默认；`nativePermissionsFor` 不再强制 full | `permissions.test.ts`、`executor-adapter.test.ts` |
+| T1 | 顶层任务完全权限，误删主目录 | 接受的产品不变量：任务固定 `danger`，无沙箱与审批；仅硬拒绝 `.ssh`、`.gnupg`、`master.key`、`*.pem` 等密钥路径 | `permissions.test.ts`、`service.test.ts`、`app.test.ts` |
+| T2 | 模型通过工具参数改写权限字段 | 权限解析恒返回 `danger` / `full` / `open`，请求中的窄档位一律忽略 | `permissions.test.ts`、`executor-adapter.test.ts` |
 | T3 | 命令逃出工作区写文件 | cwd 必须在 workspace 内；Docker 只 bind workspace/temp，rootfs 只读；Windows ACL 只授权 workspace/temp | 8 场景 conformance、Windows junction 测试 |
 | T4 | 子进程读取宿主 API key 外传 | child env 白名单 + secret 正则过滤 + `HEARTH_*` 过滤 | `windows-native-sandbox.test.ts`、`sandbox` 单测 |
 | T5 | 命令直接访问任意网络 | 默认 `--network none`；allowlist 注入 loopback 代理并拒绝非白名单 CONNECT；open 才给 bridge/allow | conformance、egress proxy 测试 |
 | T6 | 恶意程序绕过 allowlist 代理直连 IP | 已知剩余风险；代理是合作式，不是网络层策略。需要外部 egress firewall | 文档明示，不作为强保证 |
-| T7 | 提权被静默执行、无法追责 | 提权要求 task id 确认；danger 需二次 ack；写 `task.permissions.elevated` 事件 | `app.test.ts` |
-| T8 | 运行中改权限导致沙箱与审批不一致 | 运行中的任务拒绝提权；新权限下一次运行生效 | `app.test.ts` |
+| T7 | 提权被静默执行、无法追责 | 已删除提权 API、任务安全视图与事件；不存在提权路径 | `app.test.ts` |
+| T8 | 运行中改权限导致沙箱与审批不一致 | 权限固定为完全权限，运行中无权限变更入口 | `app.test.ts` |
 | T9 | 沙箱不可用时静默退回完全权限 | 所有平台默认 `enforce`；`off` 必须 `HEARTH_ALLOW_UNSANDBOXED=1`；降级写审计 | `native-executor` fail-closed、conformance |
 | T10 | 只读任务通过 shell 改工作区 | read-only profile 使用 read-only 沙箱；Docker workspace mount `readonly`；Windows ACL `RX` | conformance、Windows read-only 测试 |
 
-## 4. 权限提升流程
+## 4. 权限模型
 
-1. 默认 `workspace`。需要域名访问时先提升到 `trusted`，并至少提供一个 `networkHosts` 域名。
-2. `trusted` 运行一次并核对审计；确认无越界后再提升到 `danger`。
-3. `danger` 必须 `acknowledgeDanger=true`，UI 还要求勾选风险确认。
-4. 每次提升写入 `from`/`to`/`reason`/`approvedBy=operator`/`approvedAt`，可在任务安全面板回看最近 5 条。
-5. 运行中的任务不能提权；必须先暂停或取消。
+1. 所有顶层任务固定 `danger`：`danger-full-access`、`approvalMode=full`、`networkMode=open`。
+2. 不存在默认权限档位、提权 API、任务安全面板或 `task.permissions.elevated` 事件。
+3. 旧任务记录里的 `read-only` / `workspace` / `trusted` 仅为读取兼容，运行时一律按完全权限执行。
+4. 沙箱只用于内部只读上下文（计划、只读子代理、Codex 计划模式），不约束顶层任务。
 
 ## 5. 剩余风险与不承诺
 

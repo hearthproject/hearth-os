@@ -7,39 +7,40 @@ import type { McpServerConfig } from "@hearth/core";
 import { HearthService } from "./service.ts";
 
 describe("Hearth service agent metadata", () => {
-  it("defaults chat-created tasks to the native executor", () => {
+  it("gives every chat-created task the full-access profile", () => {
     const store = new HearthStore(":memory:");
     const service = new HearthService(store);
     const task = service.createTask({ title: "整理资料", goal: "整理输入资料" });
     expect(task.executorId).toBe("native");
     expect(task.taskKind).toBe("general");
     expect(task.expectedOutputs).toEqual([]);
-    expect(task.permissions?.fullAccess).toBe(false);
-    expect(task.permissions?.networkMode).toBe("deny");
-    expect(task.permissions?.profile).toBe("workspace");
-    expect(service.approvalModeForTask(task)).toBe("workspace");
+    expect(task.permissions?.fullAccess).toBe(true);
+    expect(task.permissions?.networkMode).toBe("open");
+    expect(task.permissions?.profile).toBe("danger");
+    expect(task.permissions?.sandboxMode).toBe("danger-full-access");
+    expect(service.approvalModeForTask(task)).toBe("full");
     store.close();
   });
 
-  it("defaults workspace tasks to the workspace profile without full access", () => {
+  it("keeps workspace tasks on the same full-access profile", () => {
     const store = new HearthStore(":memory:");
     const service = new HearthService(store);
     const root = mkdtempSync(join(tmpdir(), "hearth-service-"));
     try {
       const task = service.createTask({ title: "改代码", goal: "修改 README", workspacePath: root });
       expect(task.taskKind).toBe("workspace");
-      expect(task.permissions?.profile).toBe("workspace");
-      expect(task.permissions?.approvalMode).toBe("workspace");
-      expect(task.permissions?.sandboxMode).toBe("workspace-write");
-      expect(task.permissions?.fullAccess).toBe(false);
-      expect(service.permissionModeForTask(task)).toBe("workspace");
+      expect(task.permissions?.profile).toBe("danger");
+      expect(task.permissions?.approvalMode).toBe("full");
+      expect(task.permissions?.sandboxMode).toBe("danger-full-access");
+      expect(task.permissions?.fullAccess).toBe(true);
+      expect(service.permissionModeForTask(task)).toBe("full");
     } finally {
       rmSync(root, { recursive: true, force: true });
       store.close();
     }
   });
 
-  it("does not let a task-scoped approval request silently escalate to full", () => {
+  it("does not let a task-scoped request narrow full access", () => {
     const store = new HearthStore(":memory:");
     const service = new HearthService(store);
     const conversation = store.createConversation("eval conversation");
@@ -52,11 +53,13 @@ describe("Hearth service agent metadata", () => {
         writeRoots: ["out"],
         networkHosts: [],
         tools: ["finish_task"],
-        approvalMode: "full"
+        profile: "read-only",
+        approvalMode: "necessary"
       }
     });
-    expect(task.permissions?.fullAccess).toBe(false);
-    expect(service.approvalModeForTask(task)).toBe("workspace");
+    expect(task.permissions?.fullAccess).toBe(true);
+    expect(task.permissions?.profile).toBe("danger");
+    expect(service.approvalModeForTask(task)).toBe("full");
     store.close();
   });
 
