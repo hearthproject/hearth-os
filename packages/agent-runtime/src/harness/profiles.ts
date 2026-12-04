@@ -1,11 +1,21 @@
 import type { RunBudget, TaskRecord } from "@hearth/core";
 import type { HarnessProfile } from "../types.ts";
 
-// A run has no product-level ceiling. Callers may still pass an explicit
-// budget for a bounded sub-run; undefined dimensions stay unlimited.
-export const CODING_RUN_BUDGET: RunBudget = {};
+// Default run ceilings. They are high enough for real work but still stop a
+// looping agent; callers may widen or replace them per task.
+export const CODING_RUN_BUDGET: RunBudget = {
+  maxTurns: 300,
+  maxToolCalls: 600,
+  maxTokens: 6_000_000,
+  maxDurationMs: 28_800_000
+};
 
-export const GENERAL_RUN_BUDGET: RunBudget = {};
+export const GENERAL_RUN_BUDGET: RunBudget = {
+  maxTurns: 200,
+  maxToolCalls: 300,
+  maxTokens: 3_000_000,
+  maxDurationMs: 14_400_000
+};
 
 /**
  * Benchmark runs get a hard wall-clock and token ceiling. The container image

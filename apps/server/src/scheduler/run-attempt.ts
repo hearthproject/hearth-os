@@ -15,7 +15,7 @@ import type {
 } from "@hearth/agent-runtime";
 import { deserializeAgentState, inspectJournal, journalPathFor, killWindowsProcessTree, resolveDesktopFilePath, CODING_RUN_BUDGET } from "@hearth/agent-runtime";
 import { checkpointSnapshotFromEvent, RUNTIME_CHECKPOINT_EVENT, runtimeJournalEvents, SqliteRuntimeJournal } from "../sqlite-runtime-journal.ts";
-import type { ApprovalMode, BudgetDimension, BudgetExhaustion, ContextItem, ContextSettings, ContextUsageSnapshot, DelegationJob, DelegationResult, ExecutorId, ExecutorSettings, FailureCause, FailureDiagnosis, HandoffPacket, HandoffRecord, RunBudget, RunCheckpointProof, RunCheckpointRecord, RunRecord, TaskError, TaskFollowUpRecord, TaskLease, TaskPauseResult, TaskProgressDetail, TaskRecord, TaskResumeReference, TeamOutcome } from "@hearth/core";
+import type { ApprovalMode, BudgetDimension, BudgetExhaustion, ContextItem, ContextSettings, ContextUsageSnapshot, DelegationJob, DelegationResult, ExecutorId, ExecutorSettings, FailureCause, FailureDiagnosis, HandoffPacket, HandoffRecord, RunBudget, RunCheckpointProof, RunCheckpointRecord, RunRecord, RunUsage, TaskError, TaskFollowUpRecord, TaskLease, TaskPauseResult, TaskProgressDetail, TaskRecord, TaskResumeReference, TeamOutcome } from "@hearth/core";
 import { runCodex } from "@hearth/codex-executor";
 import type { DshApprovalOutcome, DshApprovalRequest, DshContextEvent } from "@hearth/deepseek-executor";
 import type { HostKernel } from "../host-kernel.ts";
@@ -80,7 +80,7 @@ import type { HearthService } from "../service.ts";
 import { createControlGoalTools } from "../goal-tools.ts";
 import type { GoalService } from "../goals.ts";
 import { buildPlanningPrompt, type PlanService } from "../plans.ts";
-import { buildDeliveryRepairPrompt, buildTaskPrompt, prepareWorkspace, UnsupportedInputError, type PreparedWorkspace } from "../workspace.ts";
+import { buildDeliveryRepairPrompt, buildTaskPrompt, prepareWorkspace, UnsupportedInputError, type PreparedWorkspace, type TaskApprovalKind } from "../workspace.ts";
 import { wantsDirectFileRead, wantsPublicWebResearch, wantsScreenshot } from "../task-intent.ts";
 import type { WebSearchService } from "../web-search.ts";
 import type { SkillService } from "../skills/service.ts";
@@ -92,6 +92,13 @@ import { evaluateRunRecovery, runChainFor, stableDigest, type RecoveryDecision, 
 
 import { createExecutorAdapters, type CodexContextItem, type CodexRunner, type DshRunner, type ExecutionOutcome, type ExecutorAdapter, type ExecutorAttemptContext, type NativeRunner } from "../executor-adapter.ts";
 ;
+
+function approvalKindForTask(task: TaskRecord): TaskApprovalKind | null {
+  const outputs = task.expectedOutputs ?? [];
+  if (outputs.includes("pr-preview.json")) return "github.publish-pr";
+  if (outputs.includes("pr-review.md")) return "github.comment";
+  return null;
+}
 
 interface AttemptResult {
   status: "completed" | "waiting_input" | "waiting_approval" | "waiting_budget" | "paused" | "failed" | "cancelled";
@@ -225,13 +232,13 @@ export async function runAttempt(host: SchedulerHost, input: {
       const drafting = isTextDraftTask(task);
       let memoryContext = "";
       try {
-        memoryContext = drafting ? "" : host.memory.recall({
+        memoryContext = drafting ? "" : (await host.memory.recallSemantic({
           taskId,
           runId,
           text: task.goal,
           ...(task.projectId ? { scopes: [projectMemoryScope(task.projectId)] } : {}),
           ...(task.executionMode === "quick" ? { maxItems: 3, maxChars: 1200 } : {})
-        }).contextPack;
+        })).contextPack;
       } catch {
         memoryContext = "";
       }
@@ -407,7 +414,7 @@ export async function runAttempt(host: SchedulerHost, input: {
       if (executorId === "native" && resolvedAgentMode.effective === "team") {
         const safeTaskId = task.id.replace(/[^A-Za-z0-9._-]/g, "-") || "task";
         const stall = host.executorSettings().subagentStall;
-        const manager = new SubagentTaskManager(4, join(taskRoot, ".hearth", "subagents", `${safeTaskId}.json`), 8, stall);
+        const manager = new SubagentTaskManager(4, join(taskRoot, ".hearth", "subagents", `${safeTaskId}.json`), MAX_TOTAL_SUBAGENTS, stall);
         subagentManager = manager;
         for (const lost of manager.takeUnannouncedLost()) {
           const event = host.service.store.appendEvent({
@@ -445,6 +452,17 @@ export async function runAttempt(host: SchedulerHost, input: {
           parentWorktree: worktree,
           maxSubagents: remainingSubagents,
           manager,
+          budget,
+          ...(host.pricing ? {
+            costEstimator: (usage: RunUsage) => {
+              const estimate = host.pricing!.estimate({
+                providerId: null,
+                modelId: nativeSettings!.model,
+                usage
+              });
+              return estimate.priced ? estimate.usd : null;
+            }
+          } : {}),
           agentMode: "team" as const,
           allowedTypes: TEAM_AGENT_TYPES,
           defaultOutputSchema: TEAM_RECEIPT_SCHEMA,
@@ -725,6 +743,22 @@ export async function runAttempt(host: SchedulerHost, input: {
         threadId: result.threadId,
         usage: runUsage
       };
+      // External irreversible actions (push/PR/comment) always cross an
+      // approval gate, including in full-access mode. Full access widens local
+      // tools; it must not silently turn a local commit into a remote push.
+      const approvalKind = approvalKindForTask(task);
+      if (approvalKind) {
+        if (!host.approvals) throw new Error("审批管理器未启动，无法安全执行外部动作");
+        const request = await host.buildApproval(task, approvalKind, prepared);
+        host.assertLease(taskId, run.leaseEpoch ?? 0, controller.signal.aborted && host.stopping);
+        host.service.updateTask(taskId, {
+          status: "waiting_approval", currentRunId: runId, nextAction: "等待你确认外部动作",
+          error: null, resultSummary: finalText
+        }, runId);
+        host.goals?.onTaskGated(task, "approval");
+        await host.approvals.request({ ...request, taskId, runId, ...(task.goalId ? { goalId: task.goalId } : {}) });
+        return { status: "waiting_approval", run: completedRun, executorId, outDir, error: null, failure: null, aborted: controller.signal.aborted, leaseLost: false, cancelled: false };
+      }
       if (host.hasPendingFollowUp(taskId)) {
         host.service.updateTask(taskId, {
           status: "running", currentRunId: runId, nextAction: "收到补充信息，正在继续",

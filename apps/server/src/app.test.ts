@@ -742,7 +742,7 @@ describe("Hearth server", () => {
 
     const checked = await app.inject({ method: "POST", url: `/api/reconcile/${itemId}/check` });
     expect(checked.statusCode).toBe(200);
-    expect(checked.json()).toMatchObject({ status: "needs_human", checkCount: 0 });
+    expect(checked.json()).toMatchObject({ status: "open", checkCount: 1 });
 
     const resolved = await app.inject({
       method: "POST",

@@ -41,7 +41,7 @@ export const AGENT_PROFILES: Record<SubagentType, AgentProfile> = {
     tools: EXPLORE_TOOLS,
     mode: "plan",
     isolation: "readonly",
-    budget: {},
+    budget: { maxTurns: 40, maxToolCalls: 60, maxTokens: 160_000, maxDurationMs: 20 * 60_000 },
     outputContract: "Return a compact file list, key line numbers, conclusions and open questions. Do not edit."
   },
   plan: {
@@ -50,7 +50,7 @@ export const AGENT_PROFILES: Record<SubagentType, AgentProfile> = {
     tools: PLAN_TOOLS,
     mode: "plan",
     isolation: "readonly",
-    budget: {},
+    budget: { maxTurns: 60, maxToolCalls: 100, maxTokens: 300_000, maxDurationMs: 30 * 60_000 },
     outputContract: "Return ordered steps, 3-5 key files and concrete risks. Do not edit."
   },
   review: {
@@ -59,7 +59,7 @@ export const AGENT_PROFILES: Record<SubagentType, AgentProfile> = {
     tools: REVIEW_TOOLS,
     mode: "plan",
     isolation: "readonly",
-    budget: {},
+    budget: { maxTurns: 50, maxToolCalls: 80, maxTokens: 240_000, maxDurationMs: 25 * 60_000 },
     outputContract: "Return findings sorted by severity, each with file:line and a suggested fix. Do not edit."
   },
   implement: {
@@ -68,7 +68,7 @@ export const AGENT_PROFILES: Record<SubagentType, AgentProfile> = {
     tools: [],
     mode: "build",
     isolation: "worktree",
-    budget: {},
+    budget: { maxTurns: 120, maxToolCalls: 240, maxTokens: 800_000, maxDurationMs: 60 * 60_000 },
     outputContract: "Return a summary, changed files, test results and the commit SHA. Do not merge or push."
   },
   "general-purpose": {
@@ -77,7 +77,7 @@ export const AGENT_PROFILES: Record<SubagentType, AgentProfile> = {
     tools: [],
     mode: "build",
     isolation: "worktree",
-    budget: {},
+    budget: { maxTurns: 100, maxToolCalls: 200, maxTokens: 600_000, maxDurationMs: 50 * 60_000 },
     outputContract: "Return a summary, changed files, test results and the commit SHA. Do not merge or push."
   }
 };

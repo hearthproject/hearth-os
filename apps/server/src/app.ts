@@ -22,6 +22,7 @@ import { registerEvidenceRoutes } from "./evidence/routes.ts";
 import { registerEvalApi } from "./evidence/eval-api.ts";
 import { BASELINE_VARIANT, variantById } from "./evidence/variant.ts";
 import { ReconcileError, ReconcileService } from "./reconcile.ts";
+import { GitHubReconciler } from "./github-reconciler.ts";
 import { ExecutorSettingsStore } from "./executor-settings.ts";
 import { clearExecutorHealthCache, executorHealth as readExecutorHealth, executorRuntimeSettings, probeExecutor } from "./executor-runtime.ts";
 import { findCodexBinary, installDshTeamRuntime, installExecutorRuntime, type ExecutorInstallProgress } from "./executor-installer.ts";
@@ -176,13 +177,16 @@ export async function buildServer(options: BuildServerOptions = {}) {
   const effectExecutor = options.effectExecutor ?? ((effect) => executeEffect(effect, {
     getArtifact: (id) => store.getArtifact(id)
   }));
-  const memory = new MemoryService(service);
+  const embeddingProvider = options.libraryEmbeddingProvider === null
+    ? null
+    : options.libraryEmbeddingProvider ?? new LocalEmbeddingProvider({ cacheDir: LIBRARY_MODEL_DIR });
+  const memory = new MemoryService(service, () => new Date(), {
+    ...(embeddingProvider ? { embeddingProvider } : {})
+  });
   const library = new LibraryService(store, {
     memory,
     handoffRoot: options.handoffRoot ?? HANDOFF_DIR,
-    ...(options.libraryEmbeddingProvider === null
-      ? {}
-      : { embeddingProvider: options.libraryEmbeddingProvider ?? new LocalEmbeddingProvider({ cacheDir: LIBRARY_MODEL_DIR }) })
+    ...(embeddingProvider ? { embeddingProvider } : {})
   });
   const mcpRegistry = new McpRegistryClient();
   const mcpServers = new McpServerService({ store, secretBox, registry: mcpRegistry, library });
@@ -211,7 +215,9 @@ export async function buildServer(options: BuildServerOptions = {}) {
     backupRoot: options.backupRoot ?? BACKUP_DIR,
     masterKeyPath: options.masterKeyPath ?? MASTER_KEY_PATH
   });
-  const reconcile = new ReconcileService(service);
+  const reconcile = new ReconcileService(service, {
+    providers: { github: new GitHubReconciler() }
+  });
   const approvals = new ApprovalManager(service, effectExecutor, {
     guard: (taskId) => {
       security.assertActionsAllowed();
@@ -219,7 +225,8 @@ export async function buildServer(options: BuildServerOptions = {}) {
       delegations.assertEffectAllowed(taskId);
     },
     onUncertain: (effect, reason) => {
-      reconcile.enqueue(effect, reason);
+      const item = reconcile.enqueue(effect, reason);
+      void reconcile.check(item.id).catch(() => undefined);
     },
     onDecided: (approval) => ontologyWriter.captureApprovalDecision(approval)
   });
@@ -444,6 +451,7 @@ export async function buildServer(options: BuildServerOptions = {}) {
         tenants,
         ...(options.hostKernel ? { host: options.hostKernel } : {}),
         approvals,
+        pricing,
         goals,
         plans,
         context,

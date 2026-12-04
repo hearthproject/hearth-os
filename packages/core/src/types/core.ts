@@ -447,6 +447,19 @@ export interface BudgetExhaustion {
   limit: number;
 }
 
+/**
+ * Serialisable task acceptance spec. The server validates it with
+ * evidence/verification.ts before use; core only owns the storage shape.
+ */
+export interface TaskVerificationSpec {
+  schemaVersion: 1;
+  id: string;
+  title?: string;
+  mode: "production" | "eval";
+  units: Array<Record<string, unknown>>;
+  aggregate: { mode: "all" | "any" | "threshold"; minPass?: number };
+}
+
 export interface TaskRecord {
   executionMode?: ExecutionMode;
   id: string;
@@ -475,6 +488,8 @@ export interface TaskRecord {
   executorId?: ExecutorId;
   taskKind?: TaskKind;
   expectedOutputs?: string[];
+  /** Optional acceptance spec run before the task is allowed to complete. */
+  verification?: TaskVerificationSpec | null;
   permissions?: TaskPermissions;
   pendingInput?: string | null;
   methodId?: string | null;

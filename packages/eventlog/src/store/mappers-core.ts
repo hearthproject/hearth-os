@@ -128,8 +128,8 @@ import type {
 } from "./types.ts";
 export function upsertTask(db: DatabaseSync, task: TaskRecord): void {
   db.prepare(
-    `INSERT INTO tasks (id, external_ref, request_hash, template_id, title, goal, status, created_at, updated_at, deadline, inputs_json, network_hosts_json, output_dir, current_run_id, next_action, error_json, result_summary, waiting_kind, conversation_id, executor_id, task_kind, expected_outputs_json, permissions_json, pending_input, method_id, method_version, project_id, pinned_at, archived_at, goal_id, budget_override_json, harness_variant_id, deleted_at, trash_batch_id, execution_mode, mode, plan_id, mcp_server_ids_json)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO tasks (id, external_ref, request_hash, template_id, title, goal, status, created_at, updated_at, deadline, inputs_json, network_hosts_json, output_dir, current_run_id, next_action, error_json, result_summary, waiting_kind, conversation_id, executor_id, task_kind, expected_outputs_json, verification_json, permissions_json, pending_input, method_id, method_version, project_id, pinned_at, archived_at, goal_id, budget_override_json, harness_variant_id, deleted_at, trash_batch_id, execution_mode, mode, plan_id, mcp_server_ids_json)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(id) DO UPDATE SET
        external_ref=excluded.external_ref, request_hash=excluded.request_hash,
        template_id=excluded.template_id, title=excluded.title, goal=excluded.goal, status=excluded.status,
@@ -139,7 +139,7 @@ export function upsertTask(db: DatabaseSync, task: TaskRecord): void {
        result_summary=excluded.result_summary, waiting_kind=excluded.waiting_kind,
        conversation_id=excluded.conversation_id,
        executor_id=excluded.executor_id, task_kind=excluded.task_kind,
-       expected_outputs_json=excluded.expected_outputs_json, permissions_json=excluded.permissions_json,
+       expected_outputs_json=excluded.expected_outputs_json, verification_json=excluded.verification_json, permissions_json=excluded.permissions_json,
        pending_input=excluded.pending_input, method_id=excluded.method_id, method_version=excluded.method_version,
        project_id=excluded.project_id,
         pinned_at=excluded.pinned_at, archived_at=excluded.archived_at, goal_id=excluded.goal_id,
@@ -154,6 +154,7 @@ export function upsertTask(db: DatabaseSync, task: TaskRecord): void {
     task.resultSummary ?? null, task.waitingKind ?? null, task.conversationId ?? null,
     task.executorId ?? "codex", task.taskKind ?? "general",
     JSON.stringify(task.expectedOutputs ?? []),
+    task.verification ? JSON.stringify(task.verification) : null,
     task.permissions ? JSON.stringify(task.permissions) : null,
     task.pendingInput ?? null,
     task.methodId ?? null, task.methodVersion ?? null, task.projectId ?? null,
@@ -289,6 +290,10 @@ export function updateTask(db: DatabaseSync, taskId: string | null, patch: Recor
   if ("expectedOutputs" in patch) {
     db.prepare("UPDATE tasks SET expected_outputs_json = ? WHERE id = ?")
       .run(JSON.stringify(patch.expectedOutputs ?? []), taskId);
+  }
+  if ("verification" in patch) {
+    db.prepare("UPDATE tasks SET verification_json = ? WHERE id = ?")
+      .run(patch.verification ? JSON.stringify(patch.verification) : null, taskId);
   }
   if ("inputs" in patch) {
     db.prepare("UPDATE tasks SET inputs_json = ? WHERE id = ?")

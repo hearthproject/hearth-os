@@ -104,6 +104,7 @@ export const createTaskSchema = z.object({
   executorId: z.enum(EXECUTOR_IDS).optional(),
   taskKind: z.enum(["delivery", "workspace", "general"]).optional(),
   expectedOutputs: z.array(z.string().trim().min(1).max(200)).max(20).optional(),
+  verification: z.unknown().optional(),
   projectId: z.string().trim().min(1).max(120).optional(),
   mcpServerIds: z.array(z.string().trim().min(1).max(120)).max(8).optional(),
   harnessVariantId: z.string().trim().min(1).max(80).optional(),

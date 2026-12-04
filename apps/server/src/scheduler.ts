@@ -60,6 +60,7 @@ import type { McpServerService } from "./mcp-servers.ts";
 import { DEFAULT_RUN_BUDGET, nativePermissionsFor, runNativeTask } from "./native-executor.ts";
 import type { EvidenceService } from "./evidence/service.ts";
 import type { EffectLevel, PolicyAction } from "./evidence/policy.ts";
+import type { PricingRegistry } from "./evidence/pricing.ts";
 import type { DegradationDirective } from "./evidence/cost.ts";
 import type { EffectiveHarnessConfig } from "./evidence/variant.ts";
 import { ContextBroker } from "./context-broker.ts";
@@ -153,6 +154,7 @@ export interface SchedulerOptions {
   modelSettingsForExecutor?: ((executorId: ExecutorId) => ModelSettings | null) | undefined;
   runBudget?: RunBudget;
   approvals?: ApprovalManager;
+  pricing?: PricingRegistry;
   leases?: TaskLeaseService;
   delegations?: DelegationService;
   backgroundTools?: BackgroundToolService;
@@ -203,7 +205,7 @@ function abortableSleep(ms: number, signal: AbortSignal): Promise<void> {
   });
 }
 import { hashStable, stableJson, pruneRunCheckpointFiles, digestWorkspace, policyPermissionMode, applyDegradationBudget, dshApprovalMetadata, effectForActionClass, policyActionForTool, policyActionFromResolved, dshToolApprovalSummary, approvalArguments, errorCode, resolveToolAction, patchFileTargets, errorMessage, expectedOutputsForTask, isTerminalStatus, clipText, safeStringify, budgetDimensionLabel, formatBudgetValue, inheritPreviousOutput } from "./scheduler/helpers.ts";
-import { loop as loop_loop, executorSettings as loop_executorSettings, scheduleAvailable as loop_scheduleAvailable, markExecutorUnavailable as loop_markExecutorUnavailable, waitForWake as loop_waitForWake, wake as loop_wake, assertCompleted as loop_assertCompleted, restoreResumeState as loop_restoreResumeState, readCheckpointBody as loop_readCheckpointBody, persistNativeCheckpoint as loop_persistNativeCheckpoint, workspaceDigestFor as loop_workspaceDigestFor, usageWithMetrics as loop_usageWithMetrics, startLeaseHeartbeat as loop_startLeaseHeartbeat, assertLease as loop_assertLease, releaseLease as loop_releaseLease, deliveryIssues as loop_deliveryIssues, failRun as loop_failRun, publishProgress as loop_publishProgress, settlePendingCleanups as loop_settlePendingCleanups, writeRunEvidence as loop_writeRunEvidence, agentModeEvidenceForRun as loop_agentModeEvidenceForRun, appendTeamOutcome as loop_appendTeamOutcome } from "./scheduler/loop.ts";
+import { loop as loop_loop, executorSettings as loop_executorSettings, scheduleAvailable as loop_scheduleAvailable, markExecutorUnavailable as loop_markExecutorUnavailable, waitForWake as loop_waitForWake, wake as loop_wake, assertCompleted as loop_assertCompleted, restoreResumeState as loop_restoreResumeState, readCheckpointBody as loop_readCheckpointBody, persistNativeCheckpoint as loop_persistNativeCheckpoint, workspaceDigestFor as loop_workspaceDigestFor, usageWithMetrics as loop_usageWithMetrics, startLeaseHeartbeat as loop_startLeaseHeartbeat, assertLease as loop_assertLease, releaseLease as loop_releaseLease, buildApproval as loop_buildApproval, githubNetworkAction as loop_githubNetworkAction, deliveryIssues as loop_deliveryIssues, failRun as loop_failRun, publishProgress as loop_publishProgress, settlePendingCleanups as loop_settlePendingCleanups, writeRunEvidence as loop_writeRunEvidence, agentModeEvidenceForRun as loop_agentModeEvidenceForRun, appendTeamOutcome as loop_appendTeamOutcome } from "./scheduler/loop.ts";
 import { runTask as runTask_runTask } from "./scheduler/run-task.ts";
 import { runAttempt as runAttempt_runAttempt, authorizeNativeTool as runAttempt_authorizeNativeTool, authorizeDshTool as runAttempt_authorizeDshTool } from "./scheduler/run-attempt.ts";
 import { finishWaitingInput as runtimeEvents_finishWaitingInput, finishBudgetExhausted as runtimeEvents_finishBudgetExhausted, inferBudgetDimension as runtimeEvents_inferBudgetDimension, budgetLimitKey as runtimeEvents_budgetLimitKey, markRunFailed as runtimeEvents_markRunFailed, taskErrorFor as runtimeEvents_taskErrorFor, decideNextAction as runtimeEvents_decideNextAction, diagnoseFailure as runtimeEvents_diagnoseFailure, captureDshContextEvent as runtimeEvents_captureDshContextEvent, recordRunInput as runtimeEvents_recordRunInput, capture as runtimeEvents_capture, rememberTaskContextUsage as runtimeEvents_rememberTaskContextUsage, rememberBrowserSecrets as runtimeEvents_rememberBrowserSecrets, captureNativeEvent as runtimeEvents_captureNativeEvent, recordWatchdog as runtimeEvents_recordWatchdog, captureCodexItem as runtimeEvents_captureCodexItem, latestRun as runtimeEvents_latestRun, takeNextFollowUp as runtimeEvents_takeNextFollowUp, hasPendingFollowUp as runtimeEvents_hasPendingFollowUp, taskRoot as runtimeEvents_taskRoot, outDirForRun as runtimeEvents_outDirForRun, remainingBudget as runtimeEvents_remainingBudget, effectiveBudget as runtimeEvents_effectiveBudget, usageForRuns as runtimeEvents_usageForRuns, selectHandoffTarget as runtimeEvents_selectHandoffTarget, executorEnabledForTask as runtimeEvents_executorEnabledForTask, nextActionForCause as runtimeEvents_nextActionForCause, inheritedPackId as runtimeEvents_inheritedPackId, buildHandoffPrompt as runtimeEvents_buildHandoffPrompt, expandRefTool as runtimeEvents_expandRefTool, writeHandoffFile as runtimeEvents_writeHandoffFile, appendHandoffNotice as runtimeEvents_appendHandoffNotice, refreshProjectDossier as runtimeEvents_refreshProjectDossier, refreshTaskSummary as runtimeEvents_refreshTaskSummary } from "./scheduler/runtime-events.ts";
@@ -229,6 +231,7 @@ export class HearthScheduler {
   private readonly modelSettingsForExecutor: (executorId: ExecutorId) => ModelSettings | null;
   private readonly runBudget: RunBudget;
   private readonly approvals: ApprovalManager | undefined;
+  readonly pricing: PricingRegistry | undefined;
   private readonly githubRun: CommandRunner | undefined;
   private readonly githubCacheRoot: string;
   private readonly sourceContentRoot: string;
@@ -310,6 +313,7 @@ export class HearthScheduler {
         : null);
     this.runBudget = options.runBudget ?? DEFAULT_RUN_BUDGET;
     this.approvals = options.approvals;
+    this.pricing = options.pricing;
     this.githubRun = options.githubRun;
     this.githubCacheRoot = options.githubCacheRoot ?? GIT_CACHE_DIR;
     this.sourceContentRoot = options.sourceContentRoot ?? SOURCE_CONTENT_DIR;
@@ -1138,6 +1142,14 @@ export class HearthScheduler {
 
   private async deliveryIssues(...args: any[]): Promise<any> {
     return (loop_deliveryIssues as any)(this, ...args);
+  }
+
+  async buildApproval(...args: any[]): Promise<any> {
+    return (loop_buildApproval as any)(this, ...args);
+  }
+
+  githubNetworkAction(...args: any[]): any {
+    return (loop_githubNetworkAction as any)(this, ...args);
   }
 
   private async failRun(...args: any[]): Promise<any> {

@@ -123,6 +123,9 @@ export async function registerRoutesC(app: FastifyInstance, ctx: RouteContext): 
     if (parsed.data.executorId !== undefined) input.executorId = parsed.data.executorId;
     if (parsed.data.taskKind !== undefined) input.taskKind = parsed.data.taskKind;
     if (parsed.data.expectedOutputs !== undefined) input.expectedOutputs = parsed.data.expectedOutputs;
+    if (parsed.data.verification !== undefined) {
+      input.verification = parsed.data.verification as NonNullable<CreateTaskInput["verification"]>;
+    }
     if (parsed.data.permissions !== undefined) input.permissions = parsed.data.permissions;
     if (parsed.data.projectId !== undefined) input.projectId = parsed.data.projectId;
     if (parsed.data.mcpServerIds !== undefined) input.mcpServerIds = parsed.data.mcpServerIds;

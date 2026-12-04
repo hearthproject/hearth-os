@@ -34,7 +34,8 @@ import type {
   TaskResumeReference,
   TaskProposalRecord,
   TaskRecord,
-  TaskStatus
+  TaskStatus,
+  TaskVerificationSpec
 } from "@hearth/core";
 import { assertTransition, defaultConversationSettings, EXECUTOR_IDS, TASK_STATUS_LABELS, TASK_STATUSES } from "@hearth/core";
 import { HearthStore, type PageOptions } from "@hearth/eventlog";
@@ -44,6 +45,7 @@ import { executorName, resolveExecutorFromEnabled, resolveExecutorLocked } from 
 import { buildTaskResultAnswer, buildTaskStatusMessage, selectPrimaryAnswerArtifact, summaryLooksLikePointer, TASK_ANSWER_FILE_BYTES_LIMIT } from "./task-status-messages.ts";
 import { GITHUB_NETWORK_HOSTS, wantsGithubAccess, wantsPublicWebResearch } from "./task-intent.ts";
 import { approvalView } from "./approval-display.ts";
+import { validateVerificationSpec } from "./evidence/verification.ts";
 
 export interface CreateTaskInput {
   executionMode?: TaskRecord["executionMode"];
@@ -64,6 +66,8 @@ export interface CreateTaskInput {
   executorId?: ExecutorId;
   taskKind?: TaskKind;
   expectedOutputs?: string[];
+  /** Optional acceptance spec. Invalid specs are rejected before a task is created. */
+  verification?: TaskVerificationSpec;
   permissions?: TaskPermissions;
   outputDir?: string;
   methodId?: string;
@@ -246,6 +250,18 @@ export class HearthService {
         );
       }
     }
+    let verification: TaskVerificationSpec | null = null;
+    if (input.verification) {
+      const checked = validateVerificationSpec(input.verification);
+      if (!checked.ok) {
+        throw new TaskInputSelectionError(
+          "INVALID_VERIFICATION",
+          `验收规格不合法：${checked.errors.join("；")}`,
+          400
+        );
+      }
+      verification = checked.spec as unknown as TaskVerificationSpec;
+    }
     const defaultRoot = workspacePath ?? (project ? resolve(project.path) : null);
     const permissions = resolveTaskPermissions({
       requested: input.permissions,
@@ -277,6 +293,7 @@ export class HearthService {
       executorId,
       taskKind,
       expectedOutputs,
+      ...(verification ? { verification } : {}),
       ...(permissions ? { permissions } : {}),
       methodId: input.methodId ?? null,
       methodVersion: input.methodVersion ?? null,
