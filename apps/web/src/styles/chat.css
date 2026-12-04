@@ -90,21 +90,51 @@
 
 .new-chat-button {
   display: flex;
+  align-items: center;
+  gap: 9px;
   width: 100%;
-  justify-content: flex-start;
-  height: var(--row-h);
-  padding: 0 8px;
-  border: 0;
-  border-radius: var(--radius);
-  background: transparent;
-  color: var(--ink-secondary);
-  font-size: var(--fs-12);
-  font-weight: 500;
+  height: 40px;
+  padding: 0 9px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: var(--fs-13);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  transition:
+    border-color 120ms ease,
+    background-color 120ms ease,
+    transform 120ms ease;
 }
 
 .new-chat-button:hover:not(:disabled) {
-  background: var(--surface-sunk);
-  color: var(--ink);
+  border-color: var(--line-strong);
+  background: var(--surface-raised);
+}
+
+.new-chat-button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.new-chat-button:disabled {
+  color: var(--ink-tertiary);
+}
+
+.new-chat-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  background: var(--ember-tint);
+  color: var(--ember);
+}
+
+.new-chat-button:hover:not(:disabled) .new-chat-icon {
+  background: var(--ember);
+  color: var(--ember-on-ink);
 }
 
 .conversation-list {
@@ -1734,6 +1764,44 @@
   letter-spacing: 0.02em;
 }
 
+.rail-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  margin: 8px 2px 2px;
+  padding-left: 8px;
+}
+
+.rail-group-head .rail-group-title {
+  margin: 0;
+}
+
+.rail-group-add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink-secondary);
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+.rail-group-add:hover:not(:disabled) {
+  background: var(--surface-sunk);
+  color: var(--ink);
+}
+
+.rail-group-add:disabled {
+  color: var(--ink-tertiary);
+  opacity: 0.5;
+}
+
 .rail-project {
   display: flex;
   flex-direction: column;
@@ -1816,24 +1884,6 @@
   margin: 0 0 2px 27px;
   color: var(--danger, #c4564a);
   font-size: var(--fs-11);
-}
-
-.rail-footer-button {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  height: var(--row-h);
-  padding: 0 8px;
-  border: 0;
-  border-radius: var(--radius);
-  background: transparent;
-  color: var(--ink-secondary);
-  font-size: var(--fs-12);
-}
-
-.rail-footer-button:hover:not(:disabled) {
-  background: var(--surface-sunk);
-  color: var(--ink);
 }
 
 .chat-project-chip {

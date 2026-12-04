@@ -1,35 +1,33 @@
 import { useQuery } from "@tanstack/react-query";
-import { ChevronDown, Command, MoreHorizontal } from "lucide-react";
+import { Command } from "lucide-react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { api } from "../lib/api.ts";
-import { FOOTER_NAV, MAIN_NAV, MORE_NAV, type NavItem } from "../lib/navigation.ts";
+import { FOOTER_NAV, MAIN_NAV, type NavItem } from "../lib/navigation.ts";
 import { prefetchRoute } from "../lib/route-loaders.ts";
 import { HearthMark } from "./HearthMark.tsx";
 import { CommandPalette } from "./CommandPalette.tsx";
 import { ConversationSidebar } from "./ConversationSidebar.tsx";
 
-const MORE_STORAGE_KEY = "hearth.nav-more";
-
 export function AppShell() {
   const { pathname } = useLocation();
   const [commandOpen, setCommandOpen] = useState(false);
-  const moreActive = MORE_NAV.some((item) => pathname === item.path || pathname.startsWith(`${item.path}/`));
-  const [moreOpen, setMoreOpen] = useState(() => moreActive || readMoreOpen());
   const executorsQuery = useQuery({ queryKey: ["executors"], queryFn: api.executors, refetchInterval: 30_000 });
   const executors = executorsQuery.data?.executors ?? [];
   const readyExecutors = executors.filter((executor) => executor.health.canRun);
-  const primaryExecutor = executors.find((executor) => executor.id === executorsQuery.data?.preferredExecutorId)
-    ?? readyExecutors.find((executor) => executor.id === "native")
-    ?? readyExecutors.find((executor) => executor.id === "codex")
-    ?? readyExecutors[0]
-    ?? null;
+  const primaryExecutor =
+    executors.find((executor) => executor.id === executorsQuery.data?.preferredExecutorId) ??
+    readyExecutors.find((executor) => executor.id === "native") ??
+    readyExecutors.find((executor) => executor.id === "codex") ??
+    readyExecutors[0] ??
+    null;
   const chatMode = pathname === "/";
-  const connectionIssue = executorsQuery.isSuccess && !primaryExecutor
-    ? { label: "执行器不可用", to: "/settings" }
-    : executorsQuery.isSuccess && primaryExecutor && !primaryExecutor.effectiveModel
-      ? { label: "执行器尚未绑定模型", to: "/settings" }
-      : null;
+  const connectionIssue =
+    executorsQuery.isSuccess && !primaryExecutor
+      ? { label: "执行器不可用", to: "/settings" }
+      : executorsQuery.isSuccess && primaryExecutor && !primaryExecutor.effectiveModel
+        ? { label: "执行器尚未绑定模型", to: "/settings" }
+        : null;
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -41,17 +39,6 @@ export function AppShell() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
-
-  useEffect(() => {
-    if (moreActive) setMoreOpen(true);
-  }, [moreActive]);
-
-  function toggleMore() {
-    setMoreOpen((current) => {
-      writeMoreOpen(!current);
-      return !current;
-    });
-  }
 
   return (
     <div className="shell">
@@ -68,22 +55,9 @@ export function AppShell() {
         </button>
 
         <nav className="nav" aria-label="主导航">
-          {MAIN_NAV.map((item) => <NavRow key={item.id} item={item} />)}
-          <button
-            className={`nav-item nav-more-toggle${moreOpen ? " open" : ""}`}
-            onClick={toggleMore}
-            aria-expanded={moreOpen}
-            aria-controls="nav-more"
-          >
-            <MoreHorizontal size={18} />
-            <span className="nav-label">更多</span>
-            <ChevronDown size={14} className="nav-more-chevron" />
-          </button>
-          {moreOpen && (
-            <div className="nav-more" id="nav-more">
-              {MORE_NAV.map((item) => <NavRow key={item.id} item={item} />)}
-            </div>
-          )}
+          {MAIN_NAV.map((item) => (
+            <NavRow key={item.id} item={item} />
+          ))}
         </nav>
 
         <ConversationSidebar />
@@ -91,11 +65,7 @@ export function AppShell() {
         <NavRow item={SETTINGS_ITEM} />
 
         {connectionIssue && (
-          <NavLink
-            to={connectionIssue.to}
-            className="connection-state"
-            data-connection-state="degraded"
-          >
+          <NavLink to={connectionIssue.to} className="connection-state" data-connection-state="degraded">
             <span className="status-dot offline" />
             <span>{connectionIssue.label}</span>
           </NavLink>
@@ -109,9 +79,12 @@ export function AppShell() {
       </main>
 
       <nav className="mobile-nav" aria-label="移动端导航">
-        {MAIN_NAV.map((item) => <NavRow key={item.id} item={item} mobile />)}
+        {MAIN_NAV.map((item) => (
+          <NavRow key={item.id} item={item} mobile />
+        ))}
         <button className="mobile-nav-item" onClick={() => setCommandOpen(true)}>
-          <Command size={19} /><span>更多</span>
+          <Command size={19} />
+          <span>搜索</span>
         </button>
       </nav>
       <CommandPalette open={commandOpen} onClose={() => setCommandOpen(false)} />
@@ -137,19 +110,3 @@ function NavRow({ item, mobile = false }: { item: NavItem; mobile?: boolean }) {
 }
 
 const SETTINGS_ITEM = FOOTER_NAV[0]!;
-
-function readMoreOpen(): boolean {
-  try {
-    return window.localStorage.getItem(MORE_STORAGE_KEY) === "1";
-  } catch {
-    return false;
-  }
-}
-
-function writeMoreOpen(open: boolean): void {
-  try {
-    window.localStorage.setItem(MORE_STORAGE_KEY, open ? "1" : "0");
-  } catch {
-    // localStorage 不可用时只影响下次打开时的默认值
-  }
-}

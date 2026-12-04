@@ -359,20 +359,13 @@ async function main() {
     }
   });
 
-  await runTest(page, "keeps primary destinations and discloses the rest", async () => {
+  await runTest(page, "keeps every destination in the primary navigation", async () => {
     await page.goto(baseUrl, { waitUntil: "networkidle" });
     const nav = page.locator(".nav").first();
-    for (const label of ["聊天", "资料库"]) {
+    for (const label of ["聊天", "资料库", "定时任务", "连接微信"]) {
       assert.equal(await nav.getByRole("link", { name: label, exact: true }).count(), 1, `${label} should be a primary link`);
     }
     assert.equal(await page.locator(".sidebar").getByRole("link", { name: "设置", exact: true }).count(), 1, "settings should stay reachable from the sidebar");
-    if (await page.locator("#nav-more").count() === 0) {
-      await page.locator(".nav-more-toggle").click();
-    }
-    await page.locator("#nav-more").waitFor({ timeout: 15_000 });
-    for (const label of ["定时任务", "连接微信"]) {
-      assert.equal(await page.locator("#nav-more").getByRole("link", { name: label, exact: true }).count(), 1, `${label} should be a secondary link`);
-    }
 
     await page.keyboard.press("Control+k");
     await page.locator(".command-dialog").waitFor({ timeout: 15_000 });

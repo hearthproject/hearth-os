@@ -1,7 +1,16 @@
 import { useState, type MouseEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate } from "react-router-dom";
-import { Folder, FolderPlus, Loader2, MessageCircle, MessageSquare, Plus, Trash2, TriangleAlert } from "lucide-react";
+import {
+  Folder,
+  Loader2,
+  MessageCircle,
+  MessageSquare,
+  MessageSquarePlus,
+  Plus,
+  Trash2,
+  TriangleAlert
+} from "lucide-react";
 import { api, ApiError } from "../lib/api.ts";
 import { useChatSelection, requestChat } from "../lib/chat-selection.ts";
 import { isActive, needsAttention } from "../lib/format.ts";
@@ -18,7 +27,11 @@ export function ConversationSidebar() {
   const [creatingChat, setCreatingChat] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const conversationsQuery = useQuery({ queryKey: ["conversations"], queryFn: api.conversations, refetchInterval: 30_000 });
+  const conversationsQuery = useQuery({
+    queryKey: ["conversations"],
+    queryFn: api.conversations,
+    refetchInterval: 30_000
+  });
   const projectsQuery = useQuery({ queryKey: ["projects"], queryFn: api.projects, refetchInterval: 60_000 });
   const tasksQuery = useQuery({ queryKey: ["tasks"], queryFn: api.tasks, refetchInterval: 30_000 });
   const imQuery = useQuery({ queryKey: ["imBridge"], queryFn: api.im, refetchInterval: 4_000, staleTime: 2_000 });
@@ -28,9 +41,10 @@ export function ConversationSidebar() {
   const tasks = tasksQuery.data?.tasks ?? [];
   const imView = imQuery.data;
   // 绑定了微信的项目/账号固定一个入口，位置在新对话下方、项目与最近之上，且不随会话列表变化。
-  const fixedIm = imView && imView.settings.wechat.enabled && imView.settings.wechat.conversationId
-    ? { conversationId: imView.settings.wechat.conversationId, projectTitle: imView.settings.wechat.projectTitle }
-    : null;
+  const fixedIm =
+    imView && imView.settings.wechat.enabled && imView.settings.wechat.conversationId
+      ? { conversationId: imView.settings.wechat.conversationId, projectTitle: imView.settings.wechat.projectTitle }
+      : null;
   const fixedImConversationId = fixedIm?.conversationId ?? null;
   const projectsById = new Map(projects.map((project) => [project.id, project]));
   const tasksByConversation = new Map<string, TaskListItem[]>();
@@ -40,26 +54,36 @@ export function ConversationSidebar() {
     list.push(task);
     tasksByConversation.set(task.conversationId, list);
   }
-  const fixedImTasks = fixedImConversationId ? tasksByConversation.get(fixedImConversationId) ?? [] : [];
+  const fixedImTasks = fixedImConversationId ? (tasksByConversation.get(fixedImConversationId) ?? []) : [];
   const fixedImTaskRunning = fixedImTasks.some((task) => !task.archivedAt && isActive(task.status));
-  const fixedImRunning = Boolean(imView?.status.wechat.running || (imView?.status.wechat.queued ?? 0) > 0) || fixedImTaskRunning;
+  const fixedImRunning =
+    Boolean(imView?.status.wechat.running || (imView?.status.wechat.queued ?? 0) > 0) || fixedImTaskRunning;
   const projectGroups = projects.map((project) => ({
     project,
-    conversations: conversations.filter((conversation) => conversation.projectId === project.id && conversation.id !== fixedImConversationId)
+    conversations: conversations.filter(
+      (conversation) => conversation.projectId === project.id && conversation.id !== fixedImConversationId
+    )
   }));
-  const standalone = conversations.filter((conversation) => conversation.id !== fixedImConversationId && (!conversation.projectId || !projectsById.has(conversation.projectId)));
+  const standalone = conversations.filter(
+    (conversation) =>
+      conversation.id !== fixedImConversationId &&
+      (!conversation.projectId || !projectsById.has(conversation.projectId))
+  );
   const canSwitch = !selection.busy;
 
   function openChat(conversationId: string | null, projectId: string | null = null) {
     if (selection.busy) return;
-    if (conversationId === selection.conversationId && projectId === selection.pendingProjectId && pathname === "/") return;
+    if (conversationId === selection.conversationId && projectId === selection.pendingProjectId && pathname === "/")
+      return;
     requestChat(conversationId, projectId);
     if (pathname !== "/") navigate("/");
   }
 
   async function startNewChat() {
     if (!canSwitch || creatingChat) return;
-    const reusable = standalone.find((conversation) => conversation.messageCount === 0 && conversation.title === "新对话");
+    const reusable = standalone.find(
+      (conversation) => conversation.messageCount === 0 && conversation.title === "新对话"
+    );
     if (reusable) {
       openChat(reusable.id);
       return;
@@ -138,7 +162,10 @@ export function ConversationSidebar() {
   return (
     <section className="sidebar-conversations" aria-label="对话">
       <button className="new-chat-button" onClick={() => void startNewChat()} disabled={!canSwitch || creatingChat}>
-        {creatingChat ? <Loader2 size={15} className="spin" /> : <Plus size={15} />} 新对话
+        <span className="new-chat-icon" aria-hidden="true">
+          {creatingChat ? <Loader2 size={15} className="spin" /> : <Plus size={15} />}
+        </span>
+        <span>新对话</span>
       </button>
       {fixedIm && (
         <button
@@ -155,11 +182,25 @@ export function ConversationSidebar() {
         </button>
       )}
       <div className="conversation-list">
-        {conversations.length === 0 && projects.length === 0 && <p className="rail-empty">还没有对话</p>}
-        {projectGroups.length > 0 && <p className="rail-group-title">项目</p>}
+        <div className="rail-group-head">
+          <p className="rail-group-title">项目</p>
+          <button
+            type="button"
+            className="rail-group-add"
+            onClick={() => setProjectDialogOpen(true)}
+            title="新建项目"
+            aria-label="新建项目"
+          >
+            <Plus size={16} />
+          </button>
+        </div>
+        {projects.length === 0 && <p className="rail-empty">还没有项目，点 + 新建</p>}
         {projectGroups.map(({ project, conversations: projectConversations }) => (
           <div className="rail-project" key={project.id}>
-            <div className={`rail-project-head ${selection.pendingProjectId === project.id ? "active" : ""}`} title={project.path}>
+            <div
+              className={`rail-project-head ${selection.pendingProjectId === project.id ? "active" : ""}`}
+              title={project.path}
+            >
               <button
                 className="rail-project-name"
                 onClick={() => openChat(null, project.id)}
@@ -175,7 +216,7 @@ export function ConversationSidebar() {
                 title="在此项目中新建对话"
                 aria-label={`在 ${project.name} 中新建对话`}
               >
-                <Plus size={12} />
+                <MessageSquarePlus size={12} />
               </button>
               <button
                 className="rail-project-delete"
@@ -191,13 +232,14 @@ export function ConversationSidebar() {
             {projectConversations.map(renderConversation)}
           </div>
         ))}
-        {(standalone.length > 0 || projects.length > 0) && <p className="rail-group-title">最近</p>}
+        {standalone.length > 0 && <p className="rail-group-title">最近</p>}
         {standalone.map(renderConversation)}
       </div>
-      {error && <p className="sidebar-error" role="alert">{error}</p>}
-      <button className="rail-footer-button" onClick={() => setProjectDialogOpen(true)} disabled={!canSwitch}>
-        <FolderPlus size={14} /> 新建项目
-      </button>
+      {error && (
+        <p className="sidebar-error" role="alert">
+          {error}
+        </p>
+      )}
       {projectDialogOpen && (
         <ProjectDialog
           onClose={() => setProjectDialogOpen(false)}
@@ -236,10 +278,22 @@ function ConversationItem({
     <div className={`conversation-item ${active ? "active" : ""}`}>
       <div className="conversation-row">
         <button className="conversation-select" onClick={onSelect} disabled={disabled} title={conversation.title}>
-          <span className="rail-item-icon" aria-hidden="true"><MessageSquare size={15} /></span>
+          <span className="rail-item-icon" aria-hidden="true">
+            <MessageSquare size={15} />
+          </span>
           <span className="conversation-title">{conversation.title}</span>
-          {running > 0 && <span className="conv-inline running"><Loader2 size={10} className="spin" />运行中</span>}
-          {attention > 0 && running === 0 && <span className="conv-inline attention"><TriangleAlert size={10} />待处理</span>}
+          {running > 0 && (
+            <span className="conv-inline running">
+              <Loader2 size={10} className="spin" />
+              运行中
+            </span>
+          )}
+          {attention > 0 && running === 0 && (
+            <span className="conv-inline attention">
+              <TriangleAlert size={10} />
+              待处理
+            </span>
+          )}
         </button>
         <button className="conversation-delete" onClick={onDelete} disabled={disabled} aria-label="删除对话">
           {deleting ? <Loader2 size={13} className="spin" /> : <Trash2 size={13} />}
