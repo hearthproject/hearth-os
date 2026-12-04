@@ -195,7 +195,7 @@ jobs:
           path: |
             longrun.log
             sandbox.log
-            docs/evaluation/harness-longrun-*.md
+            .hearth/test-reports/harness-longrun-*.md
           if-no-files-found: ignore
           retention-days: 7
 
@@ -264,3 +264,4 @@ jobs:
           path: bench/reports/
           if-no-files-found: warn
           retention-days: 7
+

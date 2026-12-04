@@ -17,10 +17,10 @@ const required = [
   "CHANGELOG.md",
   "LICENSE",
   "docs/evidence/capability-matrix.md",
-  "docs/guides/八分钟离线演示.md",
-  "docs/reports/durable-execution.md",
-  "docs/reports/cassette-replay.md",
-  "docs/design/tool-memory-runtime.md",
+  "docs/guides/demo.md",
+  "docs/architecture/system/durable-execution.md",
+  "docs/architecture/system/cassette-replay.md",
+  "docs/architecture/product/tool-memory-runtime.md",
   "scripts/data/export-trajectories.ts",
   "scripts/check-file-size.mjs"
 ];
@@ -49,3 +49,4 @@ process.stdout.write(JSON.stringify({
   issues
 }, null, 2) + "\n");
 if (issues.length > 0) process.exitCode = 1;
+

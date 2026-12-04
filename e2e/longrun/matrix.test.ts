@@ -81,7 +81,7 @@ afterAll(() => {
     "本记录证明执行框架的状态机与恢复路径，不证明真实模型通过率、真实网络故障恢复或数周长期运行能力。",
     ""
   ].join("\n");
-  const dir = join(process.cwd(), "docs", "evaluation");
+  const dir = join(process.cwd(), ".hearth", "test-reports");
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, `harness-longrun-${new Date().toISOString().slice(0, 10)}.md`), report, "utf8");
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
@@ -601,3 +601,4 @@ function writeGoal(root: string, maxTurns: number): void {
     updatedAt: new Date().toISOString()
   }, null, 2), "utf8");
 }
+
