@@ -30,6 +30,7 @@ describe("schedule trigger parser", () => {
     expect(parseScheduleTrigger("每月十五号 18:00 核对账单").cron).toBe("0 18 15 * *");
     expect(parseScheduleTrigger("每小时的第 15 分钟检查队列").cron).toBe("15 * * * *");
     expect(parseScheduleTrigger("每 30 分钟检查一次服务").cron).toBe("*/30 * * * *");
+    expect(parseScheduleTrigger("每半小时检查一次服务").cron).toBe("*/30 * * * *");
     expect(parseScheduleTrigger("每2小时巡检一次机房").cron).toBe("0 */2 * * *");
     expect(parseScheduleTrigger("每60分钟同步一次数据").cron).toBe("0 * * * *");
   });

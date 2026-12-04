@@ -127,6 +127,8 @@ function normalize(value: string): string {
 }
 
 function detectRecurrence(text: string): Recurrence | null {
+  if (/每(?:隔)?\s*半\s*个?\s*小时/.test(text)) return { kind: "minutes", every: 30 };
+
   const everyMinutes = new RegExp(`每(?:隔)?\\s*(${NUMBER_PATTERN})\\s*分钟`).exec(text);
   if (everyMinutes) {
     const every = readNumber(everyMinutes[1] ?? "");
