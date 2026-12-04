@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import type { TaskRecord } from "@hearth/core";
 
 interface DossierSections {
@@ -20,6 +20,8 @@ export interface ProjectDossier {
   generatedAt: string;
   sections: DossierSections;
   markdown: string;
+  /** Human-readable copy inside the project: <project>/.hearth/PROJECT.md */
+  filePath: string | null;
 }
 
 export interface CompileDossierInput {
@@ -62,17 +64,27 @@ export class DossierStore {
     this.rootDir = rootDir;
   }
 
-  read(projectId: string): ProjectDossier | null {
+  read(projectId: string, projectPath?: string | null): ProjectDossier | null {
     const dir = this.projectDir(projectId);
     const jsonPath = join(dir, "dossier.json");
-    if (!existsSync(jsonPath)) return null;
-    try {
-      const parsed = JSON.parse(readFileSync(jsonPath, "utf8")) as Partial<ProjectDossier>;
-      if (!parsed.sections || typeof parsed.sections !== "object") return null;
-      return normalizeDossier(parsed, projectId);
-    } catch {
-      return readMarkdownFallback(this.markdownPath(projectId), projectId);
+    let parsed: Partial<ProjectDossier> | null = null;
+    if (existsSync(jsonPath)) {
+      try {
+        parsed = JSON.parse(readFileSync(jsonPath, "utf8")) as Partial<ProjectDossier>;
+        if (!parsed.sections || typeof parsed.sections !== "object") parsed = null;
+      } catch {
+        parsed = null;
+      }
     }
+    const resolvedProjectPath = projectPath?.trim()
+      || (typeof parsed?.projectPath === "string" ? parsed.projectPath : "");
+    const projectFile = resolvedProjectPath ? projectDossierPath(resolvedProjectPath) : null;
+    if (projectFile && existsSync(projectFile)) {
+      const fromProject = readMarkdownFallback(projectFile, projectId, resolvedProjectPath);
+      if (fromProject) return fromProject;
+    }
+    if (parsed) return normalizeDossier(parsed, projectId, resolvedProjectPath);
+    return readMarkdownFallback(this.markdownPath(projectId), projectId, resolvedProjectPath);
   }
 
   compile(input: CompileDossierInput): ProjectDossier {
@@ -101,19 +113,32 @@ export class DossierStore {
       ),
       evidence: completed.slice(0, limit).map((task) => `- ${task.title} → ${task.outputDir || "(无产物目录)"}（task:${task.id}）`)
     };
+    const projectFile = input.projectPath.trim() ? projectDossierPath(input.projectPath) : null;
     const dossier: ProjectDossier = {
       projectId: input.projectId,
       projectName: input.projectName,
       projectPath: input.projectPath,
       generatedAt: now.toISOString(),
       sections,
-      markdown: ""
+      markdown: "",
+      filePath: projectFile
     };
     dossier.markdown = renderMarkdown(dossier);
     const dir = this.projectDir(input.projectId);
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, "dossier.json"), JSON.stringify(dossier, null, 2), "utf8");
     writeFileSync(join(dir, "PROJECT.md"), dossier.markdown, "utf8");
+    if (projectFile) {
+      try {
+        mkdirSync(dirname(projectFile), { recursive: true });
+        writeFileSync(projectFile, dossier.markdown, "utf8");
+      } catch (error) {
+        throw new DossierError(
+          "PROJECT_FILE_WRITE_FAILED",
+          `无法写入项目档案文件 ${projectFile}：${error instanceof Error ? error.message : String(error)}`
+        );
+      }
+    }
     return dossier;
   }
 
@@ -138,7 +163,7 @@ function renderMarkdown(dossier: ProjectDossier): string {
   return [
     `# 项目档案：${dossier.projectName}`,
     "",
-    `> 自动编译于 ${dossier.generatedAt}。可以人工编辑，下次编译会覆盖自动分节。`,
+    `> 自动编译于 ${dossier.generatedAt}。此文件可以直接编辑，下一次任务会读取编辑后的内容；点“重新编译”会覆盖它。`,
     "",
     "## 概览",
     ...bulletOrEmpty(dossier.sections.overview),
@@ -167,7 +192,7 @@ function renderMarkdown(dossier: ProjectDossier): string {
   ].join("\n");
 }
 
-function normalizeDossier(parsed: Partial<ProjectDossier>, projectId: string): ProjectDossier {
+function normalizeDossier(parsed: Partial<ProjectDossier>, projectId: string, projectPath?: string): ProjectDossier {
   const sections = parsed.sections as Partial<DossierSections>;
   const normalized: DossierSections = {
     overview: strings(sections.overview),
@@ -179,19 +204,22 @@ function normalizeDossier(parsed: Partial<ProjectDossier>, projectId: string): P
     pitfalls: strings(sections.pitfalls),
     evidence: strings(sections.evidence)
   };
+  const resolvedProjectPath = projectPath?.trim()
+    || (typeof parsed.projectPath === "string" ? parsed.projectPath : "");
   return {
     projectId,
     projectName: typeof parsed.projectName === "string" ? parsed.projectName : projectId,
-    projectPath: typeof parsed.projectPath === "string" ? parsed.projectPath : "",
+    projectPath: resolvedProjectPath,
     generatedAt: typeof parsed.generatedAt === "string" ? parsed.generatedAt : new Date(0).toISOString(),
     sections: normalized,
     markdown: typeof parsed.markdown === "string" && parsed.markdown.trim()
       ? parsed.markdown
-      : renderMarkdown({ projectId, projectName: parsed.projectName ?? projectId, projectPath: parsed.projectPath ?? "", generatedAt: parsed.generatedAt ?? "", sections: normalized, markdown: "" })
+      : renderMarkdown({ projectId, projectName: parsed.projectName ?? projectId, projectPath: resolvedProjectPath, generatedAt: parsed.generatedAt ?? "", sections: normalized, markdown: "", filePath: null }),
+    filePath: resolvedProjectPath ? projectDossierPath(resolvedProjectPath) : null
   };
 }
 
-function readMarkdownFallback(path: string, projectId: string): ProjectDossier | null {
+function readMarkdownFallback(path: string, projectId: string, projectPath = ""): ProjectDossier | null {
   if (!existsSync(path)) return null;
   try {
     const markdown = readFileSync(path, "utf8");
@@ -199,14 +227,19 @@ function readMarkdownFallback(path: string, projectId: string): ProjectDossier |
     return {
       projectId,
       projectName: markdown.match(/^# 项目档案：(.+)$/m)?.[1]?.trim() ?? projectId,
-      projectPath: "",
+      projectPath,
       generatedAt: new Date(statSync(path).mtimeMs).toISOString(),
       sections,
-      markdown
+      markdown,
+      filePath: path
     };
   } catch {
     return null;
   }
+}
+
+export function projectDossierPath(projectPath: string): string {
+  return join(projectPath, ".hearth", "PROJECT.md");
 }
 
 function parseMarkdownSections(markdown: string): DossierSections {

@@ -1,10 +1,12 @@
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 
 export interface WorkstyleProfile {
   content: string;
   updatedAt: string;
   isDefault: boolean;
+  source: "project" | "global" | "default";
+  filePath: string | null;
 }
 
 export const DEFAULT_WORKSTYLE = `# 我的工作方式
@@ -47,34 +49,79 @@ export class WorkstyleStore {
     this.maxChars = options.maxChars ?? 20_000;
   }
 
-  read(): WorkstyleProfile {
+  read(projectPath?: string | null): WorkstyleProfile {
+    const projectFile = this.projectFile(projectPath);
+    if (projectFile && existsSync(projectFile)) {
+      try {
+        const content = readFileSync(projectFile, "utf8");
+        if (content.trim()) {
+          return {
+            content,
+            updatedAt: new Date(statSync(projectFile).mtimeMs).toISOString(),
+            isDefault: false,
+            source: "project",
+            filePath: projectFile
+          };
+        }
+      } catch {
+        // Fall back to the global profile if the project file cannot be read.
+      }
+    }
     if (!existsSync(this.path)) {
-      return { content: DEFAULT_WORKSTYLE, updatedAt: new Date(0).toISOString(), isDefault: true };
+      return {
+        content: DEFAULT_WORKSTYLE,
+        updatedAt: new Date(0).toISOString(),
+        isDefault: true,
+        source: "default",
+        filePath: this.path
+      };
     }
     try {
       return {
         content: readFileSync(this.path, "utf8"),
         updatedAt: new Date(statSync(this.path).mtimeMs).toISOString(),
-        isDefault: false
+        isDefault: false,
+        source: "global",
+        filePath: this.path
       };
     } catch {
-      return { content: DEFAULT_WORKSTYLE, updatedAt: new Date(0).toISOString(), isDefault: true };
+      return {
+        content: DEFAULT_WORKSTYLE,
+        updatedAt: new Date(0).toISOString(),
+        isDefault: true,
+        source: "default",
+        filePath: this.path
+      };
     }
   }
 
-  write(content: string): WorkstyleProfile {
+  write(content: string, projectPath?: string | null): WorkstyleProfile {
     const clean = content.replace(/\r\n/g, "\n").trim();
     if (!clean) throw new WorkstyleError("WORKSTYLE_EMPTY", "工作方式不能为空；可以恢复默认内容。");
     if (clean.length > this.maxChars) {
       throw new WorkstyleError("WORKSTYLE_TOO_LONG", `工作方式最多 ${this.maxChars} 个字符。`);
     }
-    mkdirSync(dirname(this.path), { recursive: true });
-    writeFileSync(this.path, `${clean}\n`, "utf8");
-    return { content: clean, updatedAt: new Date().toISOString(), isDefault: false };
+    const target = this.projectFile(projectPath) ?? this.path;
+    mkdirSync(dirname(target), { recursive: true });
+    writeFileSync(target, `${clean}\n`, "utf8");
+    return this.read(projectPath);
   }
 
-  reset(): WorkstyleProfile {
+  reset(projectPath?: string | null): WorkstyleProfile {
+    const projectFile = this.projectFile(projectPath);
+    if (projectFile) {
+      try {
+        rmSync(projectFile, { force: true });
+      } catch {
+        // Ignore a missing or locked project override and fall back below.
+      }
+      return this.read(projectPath);
+    }
     return this.write(DEFAULT_WORKSTYLE);
+  }
+
+  private projectFile(projectPath?: string | null): string | null {
+    return projectPath?.trim() ? join(projectPath, ".hearth", "WORKSTYLE.md") : null;
   }
 }
 

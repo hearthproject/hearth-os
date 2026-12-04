@@ -28,6 +28,8 @@ export interface PreparedWorkspace {
   outDir: string;
   inputs: PreparedInput[];
   repository?: RepositoryContext;
+  /** Original project folder, when the task belongs to a registered project. */
+  projectPath?: string;
 }
 
 export class UnsupportedInputError extends Error {
@@ -42,6 +44,7 @@ export async function prepareWorkspace(options: {
   workspaceDir: string;
   executionRoot?: string;
   outDir?: string;
+  projectPath?: string;
   task: TaskRecord;
   webFetch?: typeof fetchWebSnapshot;
   onWebFetch?: (snapshot: WebSnapshot) => void;
@@ -289,7 +292,7 @@ export async function prepareWorkspace(options: {
     });
   }
 
-  return { root, outDir, inputs: prepared, ...(repository ? { repository } : {}) };
+  return { root, outDir, inputs: prepared, ...(repository ? { repository } : {}), ...(options.projectPath ? { projectPath: resolve(options.projectPath) } : {}) };
 }
 
 function resolveTaskInputPath(options: { repoRoot: string; task: TaskRecord; attachmentRoot?: string | undefined }, value: string): string {

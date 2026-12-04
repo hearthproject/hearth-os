@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -50,10 +50,17 @@ describe("project dossier", () => {
       expect(dossier.sections.pitfalls[0]).toContain("测试失败");
       expect(dossier.markdown).toContain("# 项目档案：Hearth");
       expect(dossier.markdown).toContain("## 未完成任务");
+      expect(dossier.filePath).toBe(join(root, ".hearth", "PROJECT.md"));
+      expect(readFileSync(join(root, ".hearth", "PROJECT.md"), "utf8")).toContain("结果 done");
 
       const read = store.read("project_1");
       expect(read?.sections.evidence[0]).toContain("artifacts/done");
 
+      const handEdited = read!.markdown.replace("结果 done", "手工修改后的结果");
+      writeFileSync(join(root, ".hearth", "PROJECT.md"), handEdited, "utf8");
+      expect(store.read("project_1", root)?.sections.decisions[0]).toContain("手工修改后的结果");
+
+      writeFileSync(join(root, ".hearth", "PROJECT.md"), read!.markdown, "utf8");
       writeFileSync(join(root, "project_1", "dossier.json"), "{broken", "utf8");
       const fallback = store.read("project_1");
       expect(fallback?.markdown).toContain("项目档案");
@@ -92,6 +99,23 @@ describe("work style profile", () => {
       expect(saved.content).toContain("先跑测试");
       expect(store.read().isDefault).toBe(false);
       expect(store.reset().content).toContain("## 沟通");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("reads and writes a project-level work style override", () => {
+    const root = mkdtempSync(join(tmpdir(), "hearth-workstyle-project-"));
+    try {
+      const store = new WorkstyleStore(join(root, "WORKSTYLE.md"));
+      const project = join(root, "project");
+      expect(store.read(project)).toMatchObject({ isDefault: true, source: "default" });
+      const saved = store.write("# 项目工作方式\n\n- 先跑项目测试。", project);
+      expect(saved.source).toBe("project");
+      expect(saved.filePath).toBe(join(project, ".hearth", "WORKSTYLE.md"));
+      expect(store.read(project).content).toContain("先跑项目测试");
+      expect(store.read().source).toBe("default");
+      expect(store.reset(project).source).toBe("default");
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

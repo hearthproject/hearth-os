@@ -265,10 +265,24 @@ export class TaskStore extends HearthStoreBase {
   }
 
   listConversations(options: { includeDeleted?: boolean } = {}): ConversationRecord[] {
+    // Anchor the sidebar to when a conversation started, not when its latest
+    // message or title landed. Replying to an old conversation must not
+    // reshuffle the list.
+    const firstUserMessage = `(
+      SELECT conversation_id, MIN(created_at) AS first_message_at
+      FROM chat_messages
+      WHERE role = 'user'
+      GROUP BY conversation_id
+    )`;
     return (this.db.prepare(
       options.includeDeleted
-        ? "SELECT * FROM conversations ORDER BY updated_at DESC"
-        : "SELECT * FROM conversations WHERE deleted_at IS NULL ORDER BY updated_at DESC"
+        ? `SELECT c.* FROM conversations c
+           LEFT JOIN ${firstUserMessage} first ON first.conversation_id = c.id
+           ORDER BY COALESCE(first.first_message_at, c.created_at) DESC, c.created_at DESC`
+        : `SELECT c.* FROM conversations c
+           LEFT JOIN ${firstUserMessage} first ON first.conversation_id = c.id
+           WHERE c.deleted_at IS NULL
+           ORDER BY COALESCE(first.first_message_at, c.created_at) DESC, c.created_at DESC`
     ).all() as DbRow[])
       .map(rowToConversation);
   }

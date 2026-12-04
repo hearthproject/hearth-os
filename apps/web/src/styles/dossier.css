@@ -62,6 +62,23 @@
   margin: 0;
 }
 
+.dossier-file-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 0;
+  color: var(--ink-tertiary);
+  font-size: var(--fs-12);
+}
+
+.dossier-file-row code {
+  color: var(--ink-secondary);
+  font-family: var(--font-mono);
+  font-size: var(--fs-11);
+  overflow-wrap: anywhere;
+}
+
 .dossier-sections {
   display: grid;
   gap: 12px;

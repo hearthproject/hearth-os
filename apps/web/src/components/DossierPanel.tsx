@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { FolderOpen, Loader2, RefreshCw, RotateCcw, Save } from "lucide-react";
+import { Check, Copy, FolderOpen, Loader2, RefreshCw, RotateCcw, Save } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "../lib/api.ts";
 import { relativeTime } from "../lib/format.ts";
-import type { DossierSectionsView } from "../lib/types.ts";
+import type { DossierSectionsView, WorkstyleView } from "../lib/types.ts";
 
 const SECTION_LABELS: Array<[keyof DossierSectionsView, string]> = [
   ["overview", "概览"],
@@ -15,6 +15,8 @@ const SECTION_LABELS: Array<[keyof DossierSectionsView, string]> = [
   ["pitfalls", "坑与失败"],
   ["evidence", "证据入口"]
 ];
+
+const GLOBAL_SCOPE = "__global__";
 
 export function DossierPanel() {
   const [tab, setTab] = useState<"dossier" | "workstyle">("dossier");
@@ -72,9 +74,11 @@ function ProjectDossier() {
       {compile.error && <p className="form-error">{compile.error.message}</p>}
       {dossier.data?.dossier ? (
         <>
-          <p className="dossier-meta">
-            编译于 {relativeTime(dossier.data.dossier.generatedAt)} · {dossier.data.dossier.projectPath}
-          </p>
+          <FilePathRow
+            path={dossier.data.dossier.filePath ?? dossier.data.dossier.projectPath}
+            label={dossier.data.dossier.filePath ? "档案文件" : "项目路径"}
+          />
+          <p className="dossier-meta">档案更新于 {relativeTime(dossier.data.dossier.generatedAt)}</p>
           <div className="dossier-sections">
             {SECTION_LABELS.map(([key, label]) => {
               const items = dossier.data!.dossier!.sections[key];
@@ -91,7 +95,7 @@ function ProjectDossier() {
         </>
       ) : selected && !dossier.isLoading ? (
         <div className="dossier-empty">
-          <p>这个项目还没有档案。点“重新编译”会读取项目结构、任务记录和约定文件，生成第一份档案。</p>
+          <p>这个项目还没有档案。点“重新编译”会读取项目结构、任务记录和约定文件，并把档案写入 <code>&lt;项目&gt;/.hearth/PROJECT.md</code>。</p>
           <button type="button" className="button primary" onClick={() => compile.mutate()}>生成档案</button>
         </div>
       ) : dossier.isLoading ? <p className="form-hint"><Loader2 className="spin" size={15} /> 正在读取档案…</p> : null}
@@ -100,31 +104,61 @@ function ProjectDossier() {
 }
 
 function WorkstyleEditor() {
-  const query = useQuery({ queryKey: ["workstyle"], queryFn: api.workstyle });
+  const projects = useQuery({ queryKey: ["projects"], queryFn: api.projects });
+  const [scope, setScope] = useState<string>(GLOBAL_SCOPE);
   const [draft, setDraft] = useState("");
   const queryClient = useQueryClient();
+  const selectedProject = projects.data?.projects.find((project) => project.id === scope) ?? null;
+  const query = useQuery({
+    queryKey: ["workstyle", scope],
+    queryFn: () => scope === GLOBAL_SCOPE ? api.workstyle() : api.projectWorkstyle(scope),
+    enabled: scope === GLOBAL_SCOPE || Boolean(scope)
+  });
+  const profile: WorkstyleView | undefined = query.data?.workstyle;
+
   useEffect(() => {
-    if (query.data) setDraft(query.data.workstyle.content);
-  }, [query.data]);
+    if (profile) setDraft(profile.content);
+  }, [profile]);
 
   const save = useMutation({
-    mutationFn: () => api.updateWorkstyle(draft),
+    mutationFn: () => scope === GLOBAL_SCOPE ? api.updateWorkstyle(draft) : api.updateProjectWorkstyle(scope, draft),
     onSuccess: (data) => {
       setDraft(data.workstyle.content);
-      void queryClient.invalidateQueries({ queryKey: ["workstyle"] });
+      void queryClient.invalidateQueries({ queryKey: ["workstyle", scope] });
     }
   });
   const reset = useMutation({
-    mutationFn: api.resetWorkstyle,
+    mutationFn: () => scope === GLOBAL_SCOPE ? api.resetWorkstyle() : api.resetProjectWorkstyle(scope),
     onSuccess: (data) => {
       setDraft(data.workstyle.content);
-      void queryClient.invalidateQueries({ queryKey: ["workstyle"] });
+      void queryClient.invalidateQueries({ queryKey: ["workstyle", scope] });
     }
   });
 
+  const projectFile = selectedProject ? `${selectedProject.path.replace(/[\\/]+$/, "")}/.hearth/WORKSTYLE.md` : null;
+  const displayPath = scope === GLOBAL_SCOPE ? profile?.filePath : projectFile ?? profile?.filePath ?? null;
+
   return (
     <div className="dossier-body">
-      <p className="dossier-meta">这里的偏好会作为 coding 任务的工作方式提示；目标、权限和仓库约定仍然优先。</p>
+      <div className="dossier-toolbar">
+        <label>
+          <FolderOpen size={15} />
+          <select value={scope} onChange={(event) => setScope(event.target.value)}>
+            <option value={GLOBAL_SCOPE}>全局默认（所有项目）</option>
+            {(projects.data?.projects ?? []).map((project) => (
+              <option key={project.id} value={project.id}>{project.name}</option>
+            ))}
+          </select>
+        </label>
+      </div>
+      {displayPath && <FilePathRow path={displayPath} label="工作方式文件" />}
+      <p className="dossier-meta">
+        {scope === GLOBAL_SCOPE
+          ? "这里的偏好会作为所有项目的 coding 工作方式提示；项目目录下的 .hearth/WORKSTYLE.md 会覆盖它。"
+          : profile?.source === "project"
+            ? "当前使用本项目的独立工作方式；删除该文件即可恢复继承全局设置。"
+            : "当前继承全局工作方式；保存后会写入本项目的 .hearth/WORKSTYLE.md，只影响这个项目。"}
+      </p>
       <textarea
         className="dossier-editor"
         value={draft}
@@ -137,12 +171,39 @@ function WorkstyleEditor() {
           {save.isPending ? <Loader2 className="spin" size={15} /> : <Save size={15} />} 保存
         </button>
         <button type="button" className="button" onClick={() => reset.mutate()} disabled={reset.isPending}>
-          {reset.isPending ? <Loader2 className="spin" size={15} /> : <RotateCcw size={15} />} 恢复默认
+          {reset.isPending ? <Loader2 className="spin" size={15} /> : <RotateCcw size={15} />} {scope === GLOBAL_SCOPE ? "恢复默认" : "恢复继承"}
         </button>
       </div>
       {save.error && <p className="form-error">{save.error.message}</p>}
       {reset.error && <p className="form-error">{reset.error.message}</p>}
-      {query.data?.workstyle.isDefault && <p className="form-hint">当前是默认内容；保存后会写入本机数据目录。</p>}
+      {scope !== GLOBAL_SCOPE && !profile?.filePath && projectFile && (
+        <p className="form-hint">保存后会写入 {projectFile}。</p>
+      )}
+      {scope === GLOBAL_SCOPE && profile?.isDefault && <p className="form-hint">当前是默认内容；保存后会写入本机数据目录。</p>}
     </div>
+  );
+}
+
+function FilePathRow({ path, label }: { path: string; label: string }) {
+  const [copied, setCopied] = useState<"idle" | "ok" | "error">("idle");
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(path);
+      setCopied("ok");
+    } catch {
+      setCopied("error");
+    }
+    window.setTimeout(() => setCopied("idle"), 1_800);
+  }
+
+  return (
+    <p className="dossier-file-row">
+      <span>{label}：<code>{path}</code></span>
+      <button type="button" className="ghost-button compact" onClick={() => void copy()}>
+        {copied === "ok" ? <Check size={13} /> : <Copy size={13} />}
+        {copied === "ok" ? "已复制" : copied === "error" ? "复制失败" : "复制路径"}
+      </button>
+    </p>
   );
 }

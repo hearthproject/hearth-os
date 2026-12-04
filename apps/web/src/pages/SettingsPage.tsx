@@ -14,6 +14,7 @@ import {
   Trash2
 } from "lucide-react";
 import { api } from "../lib/api.ts";
+import { executorLabel } from "../lib/labels.ts";
 import { formatNumber } from "../lib/format.ts";
 import { DEFAULT_CONTEXT_WINDOW_TOKENS, DEFAULT_MAX_OUTPUT_TOKENS } from "@hearth/core/constants";
 import { suggestContextWindowTokens } from "@hearth/core";
@@ -129,6 +130,7 @@ function ExecutorsTab() {
 function ModelsTab() {
   const queryClient = useQueryClient();
   const registryQuery = useQuery({ queryKey: ["modelRegistry"], queryFn: api.modelRegistry });
+  const executorSettingsQuery = useQuery({ queryKey: ["executorSettings"], queryFn: api.executorSettings });
   const [draft, setDraft] = useState<ProfileDraft>(EMPTY_DRAFT);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editorOpen, setEditorOpen] = useState(false);
@@ -137,6 +139,7 @@ function ModelsTab() {
   const [models, setModels] = useState<string[]>([]);
   const [chatProfileId, setChatProfileId] = useState("");
   const registry = registryQuery.data;
+  const preferredExecutorId = executorSettingsQuery.data?.settings.preferredExecutorId ?? "native";
 
   useEffect(() => {
     if (registry) setChatProfileId(registry.chatProfileId ?? "");
@@ -147,7 +150,8 @@ function ModelsTab() {
       queryClient.invalidateQueries({ queryKey: ["modelRegistry"] }),
       queryClient.invalidateQueries({ queryKey: ["modelSettings"] }),
       queryClient.invalidateQueries({ queryKey: ["health"] }),
-      queryClient.invalidateQueries({ queryKey: ["executors"] })
+      queryClient.invalidateQueries({ queryKey: ["executors"] }),
+      queryClient.invalidateQueries({ queryKey: ["executorSettings"] })
     ]);
   }
 
@@ -279,11 +283,17 @@ function ModelsTab() {
     setBusy("chat");
     setNotice(null);
     try {
-      await api.setChatProfile(chatProfileId || null);
-      setNotice({ tone: "ok", text: "默认模型档案已更新。" });
+      const result = await api.setChatProfile(chatProfileId || null);
+      if (result.applied) {
+        setNotice({ tone: "ok", text: `已把 ${executorLabel(result.applied.executorId)} 切换到「${result.applied.profileName} · ${result.applied.model}」。` });
+      } else if (result.skipped) {
+        setNotice({ tone: "info", text: `已保存为默认；${executorLabel(result.skipped.executorId)} ${result.skipped.reason}，现有绑定没有变化。` });
+      } else {
+        setNotice({ tone: "ok", text: "默认模型已更新。" });
+      }
       await refreshRegistry();
     } catch (error) {
-      setNotice({ tone: "error", text: error instanceof Error ? error.message : "默认模型档案保存失败" });
+      setNotice({ tone: "error", text: error instanceof Error ? error.message : "默认模型保存失败" });
     } finally {
       setBusy(null);
     }
@@ -340,10 +350,10 @@ function ModelsTab() {
     <section className="settings-tab-panel model-settings-panel">
       <section className="panel settings-section">
         <div className="settings-body">
-          <div className="section-heading"><div><h3>默认模型档案</h3></div></div>
+          <div className="section-heading"><div><h3>默认模型</h3></div></div>
           <div className="chat-profile-row">
             <label>
-              <span>自动绑定候选</span>
+              <span>优先执行器使用的模型</span>
               <select value={chatProfileId} onChange={(event) => setChatProfileId(event.target.value)}>
                 <option value="">未选择</option>
                 {(registry?.profiles ?? []).map((profile) => <option key={profile.id} value={profile.id}>{profile.name} · {profile.model}</option>)}
@@ -353,7 +363,7 @@ function ModelsTab() {
               {busy === "chat" ? <Loader2 size={15} className="spin" /> : <Save size={15} />} 保存
             </button>
           </div>
-          <p className="settings-hint">仅用于给尚未绑定模型的新执行器选择兼容档案。已绑定执行器的实际模型请在对话输入框中切换，这里的档案不会覆盖现有绑定。</p>
+          <p className="settings-hint">保存后会把当前优先执行器（{executorLabel(preferredExecutorId)}）切换到该档案；其他执行器各自的绑定不变。尚未绑定的新执行器也会优先使用它自动绑定。</p>
         </div>
       </section>
 
@@ -373,7 +383,7 @@ function ModelsTab() {
                       <strong>{profile.name}</strong>
                       <small>{profile.providerName} · {profile.model}</small>
                     </div>
-                    {registry?.chatProfileId === profile.id && <span className="status-chip ok">自动绑定候选</span>}
+                    {registry?.chatProfileId === profile.id && <span className="status-chip ok">当前默认</span>}
                   </div>
                   <div className="model-card-actions">
                     <button className="ghost-button compact" onClick={() => edit(profile)}><Pencil size={13} /> 编辑</button>

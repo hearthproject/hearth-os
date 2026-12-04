@@ -447,12 +447,15 @@ export interface ProjectDossierView {
   generatedAt: string;
   sections: DossierSectionsView;
   markdown: string;
+  filePath: string | null;
 }
 
 export interface WorkstyleView {
   content: string;
   updatedAt: string;
   isDefault: boolean;
+  source: "project" | "global" | "default";
+  filePath: string | null;
 }
 
 export interface OnboardingVerificationView {

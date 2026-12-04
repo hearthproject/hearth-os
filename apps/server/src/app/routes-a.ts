@@ -6,7 +6,7 @@ import { basename, dirname, extname, isAbsolute, join, resolve } from "node:path
 import { fileURLToPath } from "node:url";
 import fastifyStatic from "@fastify/static";
 import Fastify, { LogController, type FastifyReply } from "fastify";
-import type { EventEnvelope, ExecutorHealth, ExecutorId, ExecutorView, TaskRecord } from "@hearth/core";
+import type { EventEnvelope, ExecutorHealth, ExecutorId, ExecutorModelBindingView, ExecutorView, TaskRecord } from "@hearth/core";
 import { APPROVAL_MODES, APPROVAL_STATUSES, AUTONOMY_LEVELS, DELEGATION_WORKSPACE_POLICIES, DEVICE_CAPABILITY_KINDS, EFFECT_STATUSES, EXECUTOR_IDS, MCP_TRANSPORTS, MEMORY_CONFIDENCES, MEMORY_KINDS, MEMORY_ORIGINS, MEMORY_RETENTIONS, MEMORY_SENSITIVITIES, MEMORY_TAINT_STATES, MEMORY_TIERS, MEMORY_TRUST_LEVELS, RECONCILE_STATUSES, RUN_STATUSES, SANDBOX_MODES, SOURCE_KINDS, TRIGGER_KINDS, resolveTaskPermissions } from "@hearth/core";
 import { HearthStore, type PageOptions } from "@hearth/eventlog";
 import { installBackgroundTaskRegistry } from "../background-tasks.ts";
@@ -475,8 +475,8 @@ export async function registerRoutesA(app: FastifyInstance, ctx: RouteContext): 
 
   app.get<{ Params: { id: string } }>("/api/projects/:id/dossier", async (request, reply) => {
     try {
-      projects.get(request.params.id);
-      return { dossier: dossiers.read(request.params.id) };
+      const project = projects.get(request.params.id);
+      return { dossier: dossiers.read(project.id, project.path) };
     } catch (error) {
       return sendProjectError(reply, error);
     }
@@ -511,6 +511,38 @@ export async function registerRoutesA(app: FastifyInstance, ctx: RouteContext): 
   });
 
   app.post("/api/profile/workstyle/reset", async () => ({ workstyle: workstyle.reset() }));
+
+  app.get<{ Params: { id: string } }>("/api/projects/:id/workstyle", async (request, reply) => {
+    try {
+      const project = projects.get(request.params.id);
+      return { workstyle: workstyle.read(project.path) };
+    } catch (error) {
+      return sendProjectError(reply, error);
+    }
+  });
+
+  app.put<{ Params: { id: string } }>("/api/projects/:id/workstyle", async (request, reply) => {
+    const parsed = z.object({ content: z.string().min(1).max(20_000) }).safeParse(request.body ?? {});
+    if (!parsed.success) return reply.code(400).send({ error: "INVALID_WORKSTYLE", message: "工作方式内容不正确" });
+    try {
+      const project = projects.get(request.params.id);
+      return { workstyle: workstyle.write(parsed.data.content, project.path) };
+    } catch (error) {
+      if (error instanceof WorkstyleError) {
+        return reply.code(400).send({ error: error.code, message: error.message });
+      }
+      return sendProjectError(reply, error);
+    }
+  });
+
+  app.post<{ Params: { id: string } }>("/api/projects/:id/workstyle/reset", async (request, reply) => {
+    try {
+      const project = projects.get(request.params.id);
+      return { workstyle: workstyle.reset(project.path) };
+    } catch (error) {
+      return sendProjectError(reply, error);
+    }
+  });
 
   app.patch("/api/web-search/settings", async (request, reply) => {
     const parsed = z.object({
@@ -641,9 +673,24 @@ export async function registerRoutesA(app: FastifyInstance, ctx: RouteContext): 
     if (!parsed.success) return reply.code(400).send({ error: "INVALID_CHAT_PROFILE", message: "默认模型档案格式不正确" });
     try {
       modelRegistry.setChatProfile(parsed.data.profileId);
+      let applied: { executorId: ExecutorId; profileName: string; model: string } | null = null;
+      let skipped: { executorId: ExecutorId; reason: string } | null = null;
+      if (parsed.data.profileId) {
+        const profile = modelRegistry.getProfile(parsed.data.profileId);
+        const preferred = executorSettingsStore.load().preferredExecutorId ?? "native";
+        const binding = modelRegistry.bindingViews().find((item: ExecutorModelBindingView) => item.executorId === preferred);
+        if (profile && binding) {
+          if (binding.allowedProtocols.includes(profile.protocol)) {
+            modelRegistry.saveBinding(preferred, { profileId: profile.id, protocolOverride: null, modelOverride: null });
+            applied = { executorId: preferred, profileName: profile.name, model: profile.model };
+          } else {
+            skipped = { executorId: preferred, reason: `不支持 ${profile.protocol} 协议` };
+          }
+        }
+      }
       clearExecutorHealthCache();
       const chat = modelRegistry.chatSettings();
-      return { registry: modelRegistry.view(), chatConfigured: Boolean(chat && chatModelConfigured(chat)) };
+      return { registry: modelRegistry.view(), chatConfigured: Boolean(chat && chatModelConfigured(chat)), applied, skipped };
     } catch (error) {
       return sendModelRegistryError(reply, error);
     }

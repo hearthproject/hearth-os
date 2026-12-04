@@ -278,6 +278,12 @@ export const api = {
     request<{ workstyle: WorkstyleView }>("/api/profile/workstyle", { method: "PUT", body: JSON.stringify({ content }) }),
   resetWorkstyle: () =>
     request<{ workstyle: WorkstyleView }>("/api/profile/workstyle/reset", { method: "POST" }),
+  projectWorkstyle: (id: string) =>
+    request<{ workstyle: WorkstyleView }>(`/api/projects/${encodeURIComponent(id)}/workstyle`),
+  updateProjectWorkstyle: (id: string, content: string) =>
+    request<{ workstyle: WorkstyleView }>(`/api/projects/${encodeURIComponent(id)}/workstyle`, { method: "PUT", body: JSON.stringify({ content }) }),
+  resetProjectWorkstyle: (id: string) =>
+    request<{ workstyle: WorkstyleView }>(`/api/projects/${encodeURIComponent(id)}/workstyle/reset`, { method: "POST" }),
   mcpServers: () => request<{ servers: McpServerView[] }>("/api/mcp/servers"),
   createMcpServer: (input: { name: string; transport?: "stdio" | "streamable-http"; command?: string; args?: string[]; url?: string | null; env?: Record<string, string>; headers?: Record<string, string>; enabled?: boolean }) => request<{ server: McpServerView }>("/api/mcp/servers", {
     method: "POST",
@@ -314,7 +320,12 @@ export const api = {
     body: JSON.stringify(input)
   }),
   deleteModelProfile: (id: string) => request<void>(`/api/model-profiles/${encodeURIComponent(id)}`, { method: "DELETE" }),
-  setChatProfile: (profileId: string | null) => request<{ registry: ModelRegistryView; chatConfigured: boolean }>("/api/model-registry/chat-profile", {
+  setChatProfile: (profileId: string | null) => request<{
+    registry: ModelRegistryView;
+    chatConfigured: boolean;
+    applied: { executorId: ExecutorId; profileName: string; model: string } | null;
+    skipped: { executorId: ExecutorId; reason: string } | null;
+  }>("/api/model-registry/chat-profile", {
     method: "PUT",
     body: JSON.stringify({ profileId })
   }),

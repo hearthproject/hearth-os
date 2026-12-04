@@ -210,6 +210,7 @@ export async function runAttempt(host: SchedulerHost, input: {
         repoRoot: host.repoRoot,
         workspaceDir: taskRoot,
         ...(executionRoot ? { executionRoot } : {}),
+        ...(project ? { projectPath: project.path } : {}),
         outDir,
         task,
         githubCacheRoot: host.githubCacheRoot,

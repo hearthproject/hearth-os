@@ -874,6 +874,36 @@ describe("unified harness API", () => {
     await app.close();
   });
 
+  it("applies a new default model to the preferred executor", async () => {
+    const app = await buildServer({
+      store,
+      serveWeb: false,
+      modelSettingsPath: join(root, "settings.json"),
+      attachmentRoot: join(root, "files")
+    });
+    const firstProfileId = await createTestProfile(app, "First default", "openai-chat", "first-default");
+    const secondProfileId = await createTestProfile(app, "Second default", "openai-chat", "second-default");
+    await bindProfile(app, "native", firstProfileId);
+
+    const saved = await app.inject({
+      method: "PUT",
+      url: "/api/model-registry/chat-profile",
+      payload: { profileId: secondProfileId }
+    });
+    expect(saved.statusCode, saved.body).toBe(200);
+    expect(saved.json().applied).toMatchObject({
+      executorId: "native",
+      profileName: "Second default",
+      model: "second-default"
+    });
+
+    const executors = await app.inject({ method: "GET", url: "/api/executors" });
+    const native = executors.json().executors.find((executor: { id: string }) => executor.id === "native");
+    expect(native.modelBinding.profileId).toBe(secondProfileId);
+    expect(native.effectiveModel.model).toBe("second-default");
+    await app.close();
+  });
+
   it("uses the global preference even when an old conversation saved another executor", async () => {
     const executorSettingsPath = join(root, "executor-settings.json");
     const app = await buildServer({

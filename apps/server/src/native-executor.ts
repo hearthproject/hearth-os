@@ -328,10 +328,10 @@ export async function runNativeTask(options: NativeRunOptions): Promise<NativeRu
   const goalBlock = !directRead && !options.isSubagent && !options.skipBuiltinGoalTools ? goalContinuationPrompt(options.prepared.root) : null;
   const memoryIndex = coding ? memoryIndexBlock(options.prepared.root) : null;
   const projectDossier = coding && !options.isSubagent && options.task.projectId
-    ? dossierPromptBlock(new DossierStore(DOSSIER_DIR).read(options.task.projectId))
+    ? dossierPromptBlock(new DossierStore(DOSSIER_DIR).read(options.task.projectId, options.prepared.projectPath))
     : null;
   const workstyleBlock = coding && !options.isSubagent
-    ? workstylePromptBlock(new WorkstyleStore(WORKSTYLE_PATH).read())
+    ? workstylePromptBlock(new WorkstyleStore(WORKSTYLE_PATH).read(options.prepared.projectPath))
     : null;
   const taskExtras = [
     ...(taskProfile.hints.length > 0 ? [`## ${taskProfile.label} profile\n${taskProfile.hints.map((hint) => `- ${hint}`).join("\n")}`] : []),

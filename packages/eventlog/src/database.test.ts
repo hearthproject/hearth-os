@@ -545,6 +545,43 @@ describe("HearthStore", () => {
     store.close();
   });
 
+  it("keeps conversation order anchored to the first user message", () => {
+    const store = new HearthStore(":memory:");
+    const older = store.createConversation("较早开始");
+    const newer = store.createConversation("较晚开始");
+    store.createChatMessage({
+      id: "older-user",
+      conversationId: older.id,
+      role: "user",
+      content: "较早的第一条",
+      taskId: null,
+      attachments: [],
+      createdAt: "2026-11-01T10:00:00.000Z"
+    });
+    store.createChatMessage({
+      id: "newer-user",
+      conversationId: newer.id,
+      role: "user",
+      content: "较晚的第一条",
+      taskId: null,
+      attachments: [],
+      createdAt: "2026-11-01T11:00:00.000Z"
+    });
+    expect(store.listConversations().map((item) => item.id)).toEqual([newer.id, older.id]);
+
+    store.createChatMessage({
+      id: "older-assistant",
+      conversationId: older.id,
+      role: "assistant",
+      content: "后来才回复",
+      taskId: null,
+      attachments: [],
+      createdAt: "2026-11-01T12:00:00.000Z"
+    });
+    expect(store.listConversations().map((item) => item.id)).toEqual([newer.id, older.id]);
+    store.close();
+  });
+
   it("soft deletes conversations with their tasks and restores the linked batch", () => {
     const store = new HearthStore(":memory:");
     const conversation = store.createConversation("可恢复对话");
