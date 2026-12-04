@@ -504,7 +504,7 @@ export const executorSettingsSchema = z.object({
 export const scheduleSchema = z.object({
   name: z.string().trim().min(1).max(80),
   prompt: z.string().trim().min(1).max(20_000),
-  cron: z.string().trim().min(1).max(200),
+  cron: z.string().trim().min(1).max(2_000).optional(),
   timezone: z.string().trim().min(1).max(80).optional(),
   executorId: z.enum(EXECUTOR_IDS).optional(),
   approvalMode: z.enum(["necessary", "workspace", "full"]).optional(),

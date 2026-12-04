@@ -23,6 +23,51 @@ describe("schedule service", () => {
     expect(conversation?.settings.approvalMode).toBe("full");
   });
 
+  it("derives the trigger from a natural-language task description", () => {
+    const state = setup();
+    const schedule = state.schedules.create({
+      name: "自然语言计划",
+      prompt: "每天 09:00、12:30、18:00 汇总行业动态并输出简报"
+    });
+    expect(schedule.cron).toBe("0 9,18 * * *;30 12 * * *");
+    expect(schedule.timezone).toBe("Asia/Shanghai");
+    expect(schedule.nextRunAt).toBe("2026-01-01T01:00:00.000Z");
+  });
+
+  it("advances across several trigger expressions in one day", async () => {
+    const state = setup();
+    const schedule = state.schedules.create({
+      name: "多时段",
+      prompt: "执行",
+      cron: "0 9 * * *;30 18 * * *"
+    });
+    expect(schedule.nextRunAt).toBe("2026-01-01T01:00:00.000Z");
+
+    state.setNow(new Date("2026-01-01T02:00:00.000Z"));
+    await state.schedules.tick();
+    expect(store?.getSchedule(schedule.id)?.nextRunAt).toBe("2026-01-01T10:30:00.000Z");
+
+    state.setNow(new Date("2026-01-01T10:30:00.000Z"));
+    await state.schedules.tick();
+    expect(store?.listScheduleRuns(schedule.id)).toHaveLength(2);
+    expect(store?.getSchedule(schedule.id)?.nextRunAt).toBe("2026-01-02T01:00:00.000Z");
+  });
+
+  it("re-parses the trigger when the task description changes", () => {
+    const state = setup();
+    const schedule = state.schedules.create({ name: "改期", prompt: "执行", cron: "0 9 * * *" });
+    const updated = state.schedules.update(schedule.id, { prompt: "每天 10:00 和 21:30 执行" });
+    expect(updated.cron).toBe("0 10 * * *;30 21 * * *");
+    expect(updated.nextRunAt).toBe("2026-01-01T02:00:00.000Z");
+  });
+
+  it("rejects a task description without a trigger time", () => {
+    const state = setup();
+    expect(() => state.schedules.create({ name: "缺少时间", prompt: "每天汇总行业新闻" })).toThrow(/没有识别到具体触发时间/);
+    const schedule = state.schedules.create({ name: "旧计划", prompt: "执行", cron: "0 9 * * *" });
+    expect(() => state.schedules.update(schedule.id, { prompt: "每天整理待办" })).toThrow(/没有识别到具体触发时间/);
+  });
+
   it("triggers a due schedule once and records the task in its conversation", async () => {
     const state = setup();
     const schedule = state.schedules.create({ name: "每小时", prompt: "检查一次", cron: "0 * * * *", executorId: "native" });

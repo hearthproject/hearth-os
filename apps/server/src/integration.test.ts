@@ -324,6 +324,24 @@ describe("cross-module integration", () => {
       expect(runs.json().runs).toHaveLength(0);
     });
 
+    it("derives the trigger from the task description and rejects a missing time", async () => {
+      const created = await app.inject({
+        method: "POST",
+        url: "/api/schedules",
+        payload: { name: "自然语言巡检", prompt: "每天 09:00、18:30 汇总行业动态" }
+      });
+      expect(created.statusCode).toBe(201);
+      expect((created.json() as { cron: string }).cron).toBe("0 9 * * *;30 18 * * *");
+
+      const missing = await app.inject({
+        method: "POST",
+        url: "/api/schedules",
+        payload: { name: "缺少时间", prompt: "每天汇总行业新闻" }
+      });
+      expect(missing.statusCode).toBe(400);
+      expect((missing.json() as { error: string }).error).toBe("INVALID_SCHEDULE_TRIGGER");
+    });
+
     it("refuses an immediate run while the executor is unavailable", async () => {
       const created = await app.inject({
         method: "POST",

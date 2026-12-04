@@ -16,6 +16,7 @@ import type {
 import { defaultConversationSettings } from "@hearth/core";
 import { executorName } from "./executors.ts";
 import { classifyFailureClass } from "./failure-policy.ts";
+import { parseScheduleTrigger, ScheduleTriggerError } from "./schedule-trigger.ts";
 import type { HearthService } from "./service.ts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -30,7 +31,8 @@ const MAX_DUE_RUNS_SCAN = 2_000;
 export interface ScheduleInput {
   name: string;
   prompt: string;
-  cron: string;
+  /** Optional explicit cron. When omitted the trigger is parsed from `prompt`. */
+  cron?: string | undefined;
   timezone?: string | undefined;
   executorId?: ExecutorId | undefined;
   approvalMode?: ApprovalMode | undefined;
@@ -146,7 +148,7 @@ export class ScheduleService {
     const name = cleanName(input.name);
     const prompt = cleanPrompt(input.prompt);
     const timezone = cleanTimezone(input.timezone);
-    const cron = cleanCron(input.cron, timezone);
+    const cron = resolveCron(input.cron, prompt, timezone);
     const approvalMode = "full" as const;
     const executorId = input.executorId ?? "native";
     const taskKind = input.taskKind ?? "general";
@@ -194,10 +196,18 @@ export class ScheduleService {
     const name = patch.name === undefined ? current.name : cleanName(patch.name);
     const prompt = patch.prompt === undefined ? current.prompt : cleanPrompt(patch.prompt);
     const timezone = patch.timezone === undefined ? current.timezone : cleanTimezone(patch.timezone);
-    const cron = patch.cron === undefined ? current.cron : cleanCron(patch.cron, timezone);
+    const promptChanged = prompt !== current.prompt;
+    const cron = patch.cron !== undefined
+      ? cleanCron(patch.cron, timezone)
+      : promptChanged
+        ? resolveCron(undefined, prompt, timezone)
+        : current.cron;
     const enabled = patch.enabled ?? current.enabled;
     const approvalMode = patch.approvalMode ?? current.approvalMode;
-    const changedSchedule = patch.cron !== undefined || patch.timezone !== undefined || patch.enabled !== undefined;
+    const changedSchedule = patch.cron !== undefined
+      || promptChanged
+      || patch.timezone !== undefined
+      || patch.enabled !== undefined;
     const reenabled = !current.enabled && enabled;
     const next = this.service.store.updateSchedule(id, {
       name,
@@ -773,8 +783,13 @@ export class ScheduleService {
   }
 }
 
-function validateCron(cron: string, timezone: string): string {
-  return cleanCron(cron, timezone);
+/**
+ * A schedule may carry more than one cron expression (`;` separated) when the
+ * task fires at several exact times of day. A single five-field expression
+ * cannot represent e.g. 09:00 and 18:30 without also firing at 09:30.
+ */
+function cronExpressions(value: string): string[] {
+  return value.split(";").map((part) => part.trim()).filter((part) => part.length > 0);
 }
 
 function timezoneIsValid(timezone: string): boolean {
@@ -786,6 +801,18 @@ function timezoneIsValid(timezone: string): boolean {
   }
 }
 
+function resolveCron(explicit: string | undefined, prompt: string, timezone: string): string {
+  if (explicit !== undefined && explicit.trim() !== "") return cleanCron(explicit, timezone);
+  try {
+    return cleanCron(parseScheduleTrigger(prompt, timezone).cron, timezone);
+  } catch (error) {
+    if (error instanceof ScheduleTriggerError) {
+      throw new ScheduleError("INVALID_SCHEDULE_TRIGGER", error.message);
+    }
+    throw error;
+  }
+}
+
 function cleanName(value: string): string {
   const name = value.trim();
   if (!name) throw new ScheduleError("INVALID_SCHEDULE_NAME", "请填写定时任务名称");
@@ -794,7 +821,7 @@ function cleanName(value: string): string {
 
 function cleanPrompt(value: string): string {
   const prompt = value.trim();
-  if (!prompt) throw new ScheduleError("INVALID_SCHEDULE_PROMPT", "请填写固定提示词");
+  if (!prompt) throw new ScheduleError("INVALID_SCHEDULE_PROMPT", "请填写任务描述");
   return prompt.slice(0, 20_000);
 }
 
@@ -805,24 +832,31 @@ function cleanTimezone(value: string | undefined): string {
 }
 
 function cleanCron(value: string, timezone: string): string {
-  const cron = value.trim();
-  if (!cron) throw new ScheduleError("INVALID_CRON", "请填写 Cron 表达式");
-  try {
-    const instance = new Cron(cron, { timezone, paused: true });
-    instance.stop();
-  } catch (error) {
-    throw new ScheduleError("INVALID_CRON", `Cron 表达式无效：${error instanceof Error ? error.message : String(error)}`);
+  const expressions = cronExpressions(value);
+  if (expressions.length === 0) throw new ScheduleError("INVALID_CRON", "请填写触发时间");
+  for (const expression of expressions) {
+    try {
+      const instance = new Cron(expression, { timezone, paused: true });
+      instance.stop();
+    } catch (error) {
+      throw new ScheduleError("INVALID_CRON", `触发时间无效：${error instanceof Error ? error.message : String(error)}`);
+    }
   }
-  return cron;
+  return expressions.join(";");
 }
 
 function nextRunAt(cron: string, timezone: string, from: Date): string | null {
-  const instance = new Cron(cron, { timezone, paused: true });
-  try {
-    return instance.nextRun(from)?.toISOString() ?? null;
-  } finally {
-    instance.stop();
+  let earliest: Date | null = null;
+  for (const expression of cronExpressions(cron)) {
+    const instance = new Cron(expression, { timezone, paused: true });
+    try {
+      const next = instance.nextRun(from);
+      if (next && (!earliest || next.getTime() < earliest.getTime())) earliest = next;
+    } finally {
+      instance.stop();
+    }
   }
+  return earliest?.toISOString() ?? null;
 }
 
 function boundedInt(value: number | undefined, fallback: number, min: number, max: number, field: string): number {
