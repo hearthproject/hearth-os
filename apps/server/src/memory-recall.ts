@@ -8,7 +8,7 @@
  * so an old episodic note does not outrank a fresh correction.
  */
 
-export interface MemoryLike {
+interface MemoryLike {
   id: string;
   content: string;
   tier?: string;
