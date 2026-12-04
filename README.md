@@ -54,6 +54,15 @@ npm ci && npm run dev
 
 **表述边界：** 当前矩阵与 pilot 可以引用，但只有单网关、单模型和小样本；没有 ≥30 条人工复核时不报 judge-human κ；历史 run 的产物已按保留策略清理，不用旧数据倒推 $/task。
 
+## 评测边界
+
+本仓负责运行时、单元/集成/契约测试、崩溃恢复矩阵、白盒场景（`scenarios/`）、Harbor installed-agent 适配与 bench fixture；`hearth-eval` 负责题库、holdout、评分器、实验编排、SQLite、控制台、人工复核、公开 benchmark 导入与外部 Agent 评测。两侧只通过 `@hearth/eval-contract` 的 v1 schema 和版本化 JSON/HTTP 通信，本仓不 import eval 源码，eval 也不 import 本仓源码。
+
+```bash
+npm run typecheck:scenarios   # 白盒场景类型检查
+npm run scenario:report       # 运行 25 个场景，输出 scenario-report/1
+```
+
 ## 快速开始
 
 要求 Node.js 22.13+（服务端使用内置 `node:sqlite`）。

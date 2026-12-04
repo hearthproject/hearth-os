@@ -25,8 +25,8 @@ npm run bench:build
 npm run bench:harbor-test
 ```
 
-The test command locates the Harbor Python environment in sibling
-`hearth-eval/.hearth/harbor-venv` or uses `HARBOR_PYTHON`.
+The test command locates the Harbor Python environment in `.hearth/harbor-venv`
+of this repository or uses `HARBOR_PYTHON`.
 
 `dist/hearth_agent.py` and `dist/hearth-run-agent.mjs` are generated. Edit the
 sources under `integrations/harbor/` and `scripts/bench/run-agent.ts`.

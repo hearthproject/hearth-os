@@ -28,7 +28,9 @@ const MOCK_HOST = process.env.E2E_MOCK_HOST ?? "::";
 const MODEL_HOST = process.env.E2E_MODEL_HOST ?? "[::ffff:127.0.0.1]";
 
 const OS_ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
-const EVAL_ROOT = resolve(process.env.HEARTH_EVAL_REPO ?? "D:/App/hearth-eval");
+// Dev-only cross-repo E2E. Runtime code never reads the eval repository; this
+// harness starts both servers and points at a sibling checkout by default.
+const EVAL_ROOT = resolve(process.env.HEARTH_EVAL_REPO ?? join(OS_ROOT, "..", "hearth-eval"));
 const STAMP = new Date().toISOString().replace(/[:.]/g, "-");
 const ROOT = join(tmpdir(), `hearth-evidence-e2e-${STAMP}`);
 const OS_DATA = join(ROOT, ".hearth");

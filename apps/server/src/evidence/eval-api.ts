@@ -14,6 +14,10 @@ import type { EvidenceService } from "./service.ts";
 import { completeChat } from "../model-client.ts";
 import { sha256Hex } from "./contracts.ts";
 
+// Version of the HTTP + JSON contract consumed by hearth-eval. Keep in sync
+// with @hearth/eval-contract (packages/eval-contract in hearth-eval).
+export const EVAL_BRIDGE_VERSION = "1.0.0";
+
 const inputSchema = z.object({
   kind: z.enum(["file", "url"]),
   label: z.string().trim().min(1).max(200),
@@ -103,6 +107,26 @@ function textArtifact(artifact: { relativePath: string; mimeType: string; bytes:
 export function registerEvalApi(app: FastifyInstance, options: EvalApiOptions): void {
   const { service, store, evidence } = options;
   const tasks = service.store;
+
+  app.addHook("onSend", async (request, reply, payload) => {
+    if (request.url.startsWith("/api/eval/")) {
+      reply.header("x-hearth-eval-bridge", EVAL_BRIDGE_VERSION);
+    }
+    return payload;
+  });
+
+  app.get("/api/eval/health", async () => ({
+    status: "ok",
+    bridgeVersion: EVAL_BRIDGE_VERSION,
+    endpoints: [
+      { method: "POST", path: "/api/eval/tasks", purpose: "controlled task creation", response: "task + created" },
+      { method: "GET", path: "/api/eval/tasks/:taskId", purpose: "task view", response: "task" },
+      { method: "POST", path: "/api/eval/tasks/:taskId/cancel", purpose: "task cancel", response: "task" },
+      { method: "GET", path: "/api/eval/tasks/:taskId/trace", purpose: "trace pagination", response: "events + hasMore + nextSeq" },
+      { method: "GET", path: "/api/eval/tasks/:taskId/artifacts", purpose: "artifact and sha256 evidence manifest", response: "outputDir + artifacts" },
+      { method: "POST", path: "/api/eval/judge", purpose: "model judge", response: "criteria + confidence + usage" }
+    ]
+  }));
 
   app.post("/api/eval/tasks", async (request, reply) => {
     const parsed = evalTaskSchema.safeParse(request.body ?? {});

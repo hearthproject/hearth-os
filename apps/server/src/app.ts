@@ -423,8 +423,9 @@ export async function buildServer(options: BuildServerOptions = {}) {
     envPath: process.env.HEARTH_PRICING_FILE ?? null,
     fallbackPath: join(REPO_ROOT, "config", "pricing.json")
   });
-  const evalRepoPath = process.env.HEARTH_EVAL_REPO
-    ?? (existsSync(join(REPO_ROOT, "..", "hearth-eval")) ? join(REPO_ROOT, "..", "hearth-eval") : null);
+  // Runtime never discovers the eval repository on its own. Set HEARTH_EVAL_REPO
+  // explicitly when an evidence manifest should include eval-side git facts.
+  const evalRepoPath = process.env.HEARTH_EVAL_REPO ?? null;
   const evidence = new EvidenceService({
     store: evidenceStore,
     service,

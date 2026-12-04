@@ -5,6 +5,6 @@
     "types": ["node"],
     "jsx": "react-jsx"
   },
-  "include": ["packages/**/*.ts", "apps/**/*.ts", "apps/**/*.tsx", "vitest.config.ts"],
+  "include": ["packages/**/*.ts", "apps/**/*.ts", "apps/**/*.tsx", "scenarios/**/*.ts", "vitest.config.ts"],
   "exclude": ["node_modules", "dist", "docs"]
 }

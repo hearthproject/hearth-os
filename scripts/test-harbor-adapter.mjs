@@ -3,15 +3,14 @@ import { existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
 const root = resolve(import.meta.dirname, "..");
-const siblingEval = resolve(dirname(root), "hearth-eval");
 const candidates = [
   process.env.HARBOR_PYTHON,
-  join(siblingEval, ".hearth", "harbor-venv", "Scripts", "python.exe"),
-  join(siblingEval, ".hearth", "harbor-venv", "bin", "python")
+  join(root, ".hearth", "harbor-venv", "Scripts", "python.exe"),
+  join(root, ".hearth", "harbor-venv", "bin", "python")
 ].filter(Boolean);
 const python = candidates.find((candidate) => existsSync(candidate));
 if (!python) {
-  console.error("Harbor Python was not found. Set HARBOR_PYTHON or install Harbor in ../hearth-eval/.hearth/harbor-venv.");
+  console.error("Harbor Python was not found. Set HARBOR_PYTHON or install Harbor in .hearth/harbor-venv.");
   process.exit(1);
 }
 
