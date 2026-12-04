@@ -138,20 +138,20 @@
   resize: vertical;
 }
 
-/* Dossier lives inside Settings now: follow the settings rail, no card boxes. */
-.settings-content .dossier-tabs {
+/* Dossier lives inside the library now: follow the library view, no card boxes. */
+.library-view-body .dossier-tabs {
   align-self: flex-start;
 }
 
-.settings-content .dossier-body {
+.library-view-body .dossier-body {
   max-width: none;
 }
 
-.settings-content .dossier-sections {
+.library-view-body .dossier-sections {
   gap: 0;
 }
 
-.settings-content .dossier-section {
+.library-view-body .dossier-section {
   padding: 14px 0;
   border: 0;
   border-top: 1px solid var(--line);
@@ -159,11 +159,11 @@
   background: transparent;
 }
 
-.settings-content .dossier-section:first-child {
+.library-view-body .dossier-section:first-child {
   padding-top: 0;
   border-top: 0;
 }
 
-.settings-content .dossier-editor {
+.library-view-body .dossier-editor {
   min-height: 360px;
 }

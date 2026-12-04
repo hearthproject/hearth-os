@@ -1,8 +1,7 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import {
-  ChevronDown,
   Clock3,
   History,
   Loader2,
@@ -15,6 +14,7 @@ import {
   X
 } from "lucide-react";
 import { api } from "../lib/api.ts";
+import { requestChat } from "../lib/chat-selection.ts";
 import { formatDate } from "../lib/format.ts";
 import { executorLabel } from "../lib/labels.ts";
 import type {
@@ -42,6 +42,7 @@ const EMPTY_DRAFT: ScheduleDraft = {
 };
 
 export function SchedulesPage() {
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const schedulesQuery = useQuery({ queryKey: ["schedules"], queryFn: api.schedules, refetchInterval: 15_000 });
   const executorsQuery = useQuery({ queryKey: ["executors"], queryFn: api.executors, refetchInterval: 30_000 });
@@ -52,6 +53,11 @@ export function SchedulesPage() {
   const schedules = schedulesQuery.data?.schedules ?? [];
   // 只让用户选择真实可运行的执行器，未验证 / 未安装的不出现在创建入口。
   const readyExecutors = (executorsQuery.data?.executors ?? []).filter((executor) => executor.health.canRun);
+
+  function openConversation(conversationId: string) {
+    requestChat(conversationId);
+    navigate("/");
+  }
 
   function startCreate() {
     setDraft({ ...EMPTY_DRAFT, executorId: readyExecutors[0]?.id ?? "native" });
@@ -77,7 +83,7 @@ export function SchedulesPage() {
   async function save() {
     if (!draft) return;
     if (!draft.name.trim() || !draft.prompt.trim()) {
-      setNotice({ tone: "error", text: "请填写名称和任务描述。" });
+      setNotice({ tone: "error", text: "请填写名称和运行描述。" });
       return;
     }
     setBusy("save");
@@ -120,7 +126,7 @@ export function SchedulesPage() {
     setNotice(null);
     try {
       await api.runSchedule(schedule.id);
-      setNotice({ tone: "ok", text: `已触发「${schedule.name}」，任务已经进入排队。` });
+      setNotice({ tone: "ok", text: `已触发「${schedule.name}」，运行已经进入排队。` });
       setHistoryId(schedule.id);
       await refreshSchedules();
     } catch (error) {
@@ -131,7 +137,7 @@ export function SchedulesPage() {
   }
 
   async function remove(schedule: ScheduleRecord) {
-    if (!window.confirm(`删除定时任务「${schedule.name}」？专属对话和历史任务会保留。`)) return;
+    if (!window.confirm(`删除定时任务「${schedule.name}」？专属对话和历史运行会保留。`)) return;
     setBusy(`delete:${schedule.id}`);
     setNotice(null);
     try {
@@ -151,7 +157,6 @@ export function SchedulesPage() {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ["schedules"] }),
       queryClient.invalidateQueries({ queryKey: ["scheduleRuns"] }),
-      queryClient.invalidateQueries({ queryKey: ["tasks"] }),
       queryClient.invalidateQueries({ queryKey: ["conversations"] })
     ]);
   }
@@ -161,7 +166,7 @@ export function SchedulesPage() {
       <div className="page-head">
         <div>
           <h1>定时任务</h1>
-          <p className="page-meta">写下要做什么、什么时候触发；到点会自动创建任务并进入专属对话，进度、结果和失败原因都能回看。</p>
+          <p className="page-meta">写下要做什么、什么时候触发；到点会自动进入专属对话执行，进度、结果和失败原因都能回看。</p>
         </div>
         <div className="page-actions">
           <button className="icon-button" aria-label="刷新定时任务" title="刷新定时任务" onClick={() => void schedulesQuery.refetch()} disabled={schedulesQuery.isFetching}>
@@ -199,14 +204,14 @@ export function SchedulesPage() {
               )}
             </label>
             <label className="span-2">
-              <span>任务描述</span>
+              <span>运行描述</span>
               <textarea
                 rows={5}
                 value={draft.prompt}
                 onChange={(event) => updateDraft("prompt", event.target.value)}
                 placeholder="描述要做什么、什么时候触发。例如：每天 09:00、12:30、18:00 汇总行业动态并输出简报。"
               />
-              <small className="field-hint">把任务内容和触发时间写在一起；一天有多个固定时间点时依次列出即可。</small>
+              <small className="field-hint">把要做的内容和触发时间写在一起；一天有多个固定时间点时依次列出即可。</small>
             </label>
             <label className="check-row span-2">
               <input type="checkbox" checked={draft.enabled} onChange={(event) => updateDraft("enabled", event.target.checked)} />
@@ -249,7 +254,11 @@ export function SchedulesPage() {
                 <span><Clock3 size={13} /> 下次：{schedule.enabled ? formatDate(schedule.nextRunAt) : "暂停中"}</span>
                 <span><History size={13} /> 上次：{formatDate(schedule.lastRunAt)}</span>
                 <ScheduleRunBadge status={schedule.lastStatus} />
-                {schedule.lastTaskId && <Link to={`/tasks/${schedule.lastTaskId}`}>最近任务 <ChevronDown size={12} /></Link>}
+                {schedule.lastTaskId && (
+                  <button type="button" className="link-button" onClick={() => openConversation(schedule.conversationId)}>
+                    查看对话
+                  </button>
+                )}
               </div>
 
               <div className="schedule-actions">
@@ -269,7 +278,7 @@ export function SchedulesPage() {
                 </button>
               </div>
 
-              {historyId === schedule.id && <ScheduleHistory schedule={schedule} />}
+              {historyId === schedule.id && <ScheduleHistory schedule={schedule} onOpenConversation={openConversation} />}
             </section>
           ))}
         </div>
@@ -278,7 +287,7 @@ export function SchedulesPage() {
   );
 }
 
-function ScheduleHistory({ schedule }: { schedule: ScheduleRecord }) {
+function ScheduleHistory({ schedule, onOpenConversation }: { schedule: ScheduleRecord; onOpenConversation: (conversationId: string) => void }) {
   const runsQuery = useQuery({
     queryKey: ["scheduleRuns", schedule.id],
     queryFn: () => api.scheduleRuns(schedule.id),
@@ -301,8 +310,8 @@ function ScheduleHistory({ schedule }: { schedule: ScheduleRecord }) {
             <li key={run.id}>
               <ScheduleRunBadge status={run.status} />
               <span className="schedule-run-time">{formatDate(run.scheduledFor)}</span>
-              <span className="schedule-run-detail">{run.error ?? (run.taskId ? "任务已创建" : "未创建任务")}</span>
-              {run.taskId && <Link to={`/tasks/${run.taskId}`}>打开任务</Link>}
+              <span className="schedule-run-detail">{run.error ?? (run.taskId ? "已进入对话执行" : "未创建运行")}</span>
+              {run.taskId && <button type="button" className="link-button" onClick={() => onOpenConversation(schedule.conversationId)}>打开对话</button>}
             </li>
           ))}
         </ol>

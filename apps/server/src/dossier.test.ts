@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -46,10 +46,10 @@ describe("project dossier", () => {
         now: new Date("2026-11-10T00:00:00.000Z")
       });
       expect(dossier.sections.decisions[0]).toContain("结果 done");
-      expect(dossier.sections.openTasks[0]).toContain("[running]");
       expect(dossier.sections.pitfalls[0]).toContain("测试失败");
       expect(dossier.markdown).toContain("# 项目档案：Hearth");
-      expect(dossier.markdown).toContain("## 未完成任务");
+      expect(dossier.markdown).not.toContain("## 未完成任务");
+      expect(dossier.sections.overview.join("\n")).not.toContain("任务：");
       expect(dossier.filePath).toBe(join(root, ".hearth", "PROJECT.md"));
       expect(readFileSync(join(root, ".hearth", "PROJECT.md"), "utf8")).toContain("结果 done");
 
@@ -65,6 +65,32 @@ describe("project dossier", () => {
       const fallback = store.read("project_1");
       expect(fallback?.markdown).toContain("项目档案");
       expect(fallback?.sections.decisions[0]).toContain("结果 done");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("drops legacy task sections from old dossier files", () => {
+    const root = mkdtempSync(join(tmpdir(), "hearth-dossier-legacy-"));
+    try {
+      const store = new DossierStore(root);
+      const dir = join(root, "project_1");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, "dossier.json"), JSON.stringify({
+        projectId: "project_1",
+        projectName: "Hearth",
+        projectPath: root,
+        generatedAt: "2026-11-01T00:00:00.000Z",
+        sections: {
+          overview: ["- 项目：Hearth", "- 任务：3 个，完成 1 个，未完成 2 个"],
+          stack: [], commands: [], conventions: [], decisions: [], openTasks: ["- [running] 跑测试"], pitfalls: [], evidence: []
+        },
+        markdown: ""
+      }), "utf8");
+      const read = store.read("project_1");
+      expect(read?.sections.overview.join("\n")).not.toContain("任务：");
+      expect(read?.markdown).not.toContain("未完成任务");
+      expect((read as unknown as { sections: Record<string, unknown> }).sections.openTasks).toBeUndefined();
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

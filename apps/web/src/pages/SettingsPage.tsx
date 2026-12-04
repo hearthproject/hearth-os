@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -25,11 +25,10 @@ import type {
 } from "../lib/types.ts";
 import { ExecutorSettingsPanel } from "../components/ExecutorSettingsPanel.tsx";
 import { DataSettingsPanel } from "../components/DataSettingsPanel.tsx";
-import { DossierPanel } from "../components/DossierPanel.tsx";
 import { AppearanceSettingsPanel } from "../components/AppearanceSettingsPanel.tsx";
 import { DiagnosticsPanel } from "../components/DiagnosticsPanel.tsx";
 
-type SettingsTab = "appearance" | "executors" | "models" | "dossier" | "data" | "diagnostics";
+type SettingsTab = "appearance" | "executors" | "models" | "data" | "diagnostics";
 
 interface ProfileDraft {
   name: string;
@@ -47,7 +46,6 @@ const TABS: Array<{ id: SettingsTab; label: string }> = [
   { id: "appearance", label: "外观" },
   { id: "executors", label: "执行器" },
   { id: "models", label: "模型" },
-  { id: "dossier", label: "档案" },
   { id: "data", label: "数据" },
   { id: "diagnostics", label: "诊断" }
 ];
@@ -77,12 +75,18 @@ const EMPTY_DRAFT: ProfileDraft = {
 
 export function SettingsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
+  const navigate = useNavigate();
   const requestedTab = searchParams.get("tab");
   const [tab, setTab] = useState<SettingsTab>(isSettingsTab(requestedTab) ? requestedTab : "executors");
 
   useEffect(() => {
+    // 档案已经并入资料库；旧书签继续落到新的入口。
+    if (requestedTab === "dossier") {
+      navigate("/library?view=dossier", { replace: true });
+      return;
+    }
     if (isSettingsTab(requestedTab)) setTab(requestedTab);
-  }, [requestedTab]);
+  }, [requestedTab, navigate]);
 
   function selectTab(next: SettingsTab) {
     setTab(next);
@@ -113,7 +117,6 @@ export function SettingsPage() {
           {tab === "appearance" && <AppearanceSettingsPanel />}
           {tab === "executors" && <ExecutorsTab />}
           {tab === "models" && <ModelsTab />}
-          {tab === "dossier" && <DossierPanel />}
           {tab === "data" && <DataSettingsPanel />}
           {tab === "diagnostics" && <DiagnosticsPanel />}
         </div>

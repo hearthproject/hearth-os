@@ -8,13 +8,11 @@ import {
   MessageSquare,
   MessageSquarePlus,
   Plus,
-  Trash2,
-  TriangleAlert
+  Trash2
 } from "lucide-react";
 import { api, ApiError } from "../lib/api.ts";
 import { useChatSelection, requestChat } from "../lib/chat-selection.ts";
-import { isActive, needsAttention } from "../lib/format.ts";
-import type { ConversationListItem, LocalProjectView, TaskListItem } from "../lib/types.ts";
+import type { ConversationListItem, LocalProjectView } from "../lib/types.ts";
 import { ProjectDialog } from "./ProjectDialog.tsx";
 
 export function ConversationSidebar() {
@@ -33,12 +31,10 @@ export function ConversationSidebar() {
     refetchInterval: 30_000
   });
   const projectsQuery = useQuery({ queryKey: ["projects"], queryFn: api.projects, refetchInterval: 60_000 });
-  const tasksQuery = useQuery({ queryKey: ["tasks"], queryFn: api.tasks, refetchInterval: 30_000 });
   const imQuery = useQuery({ queryKey: ["imBridge"], queryFn: api.im, refetchInterval: 4_000, staleTime: 2_000 });
 
   const conversations = conversationsQuery.data?.conversations ?? [];
   const projects = projectsQuery.data?.projects ?? [];
-  const tasks = tasksQuery.data?.tasks ?? [];
   const imView = imQuery.data;
   // 绑定了微信的项目/账号固定一个入口，位置在新对话下方、项目与最近之上，且不随会话列表变化。
   const fixedIm =
@@ -47,17 +43,7 @@ export function ConversationSidebar() {
       : null;
   const fixedImConversationId = fixedIm?.conversationId ?? null;
   const projectsById = new Map(projects.map((project) => [project.id, project]));
-  const tasksByConversation = new Map<string, TaskListItem[]>();
-  for (const task of tasks) {
-    if (!task.conversationId) continue;
-    const list = tasksByConversation.get(task.conversationId) ?? [];
-    list.push(task);
-    tasksByConversation.set(task.conversationId, list);
-  }
-  const fixedImTasks = fixedImConversationId ? (tasksByConversation.get(fixedImConversationId) ?? []) : [];
-  const fixedImTaskRunning = fixedImTasks.some((task) => !task.archivedAt && isActive(task.status));
-  const fixedImRunning =
-    Boolean(imView?.status.wechat.running || (imView?.status.wechat.queued ?? 0) > 0) || fixedImTaskRunning;
+  const fixedImRunning = Boolean(imView?.status.wechat.running || (imView?.status.wechat.queued ?? 0) > 0);
   const projectGroups = projects.map((project) => ({
     project,
     conversations: conversations.filter(
@@ -112,7 +98,7 @@ export function ConversationSidebar() {
         await api.deleteConversation(conversation.id);
       } catch (caught) {
         if (!(caught instanceof ApiError) || caught.code !== "TASK_RUNNING") throw caught;
-        if (!window.confirm("这个对话里还有任务正在运行。取消运行中的任务并删除整个对话吗？")) return;
+        if (!window.confirm("这个对话里还有一条正在运行的消息。取消运行并删除整个对话吗？")) return;
         await api.deleteConversation(conversation.id, true);
       }
       if (selection.conversationId === conversation.id) openChat(null);
@@ -149,7 +135,6 @@ export function ConversationSidebar() {
       <ConversationItem
         key={conversation.id}
         conversation={conversation}
-        tasks={tasksByConversation.get(conversation.id) ?? []}
         active={conversation.id === selection.conversationId}
         disabled={!canSwitch}
         deleting={busyId === conversation.id}
@@ -177,7 +162,7 @@ export function ConversationSidebar() {
         >
           <MessageCircle size={15} />
           <span className="fixed-im-title">微信IM</span>
-          {fixedImRunning && <Loader2 size={11} className="spin fixed-im-running" aria-label="微信IM 正在执行任务" />}
+          {fixedImRunning && <Loader2 size={11} className="spin fixed-im-running" aria-label="微信IM 正在运行" />}
           <span className="fixed-im-badge">已绑定</span>
         </button>
       )}
@@ -256,7 +241,6 @@ export function ConversationSidebar() {
 
 function ConversationItem({
   conversation,
-  tasks,
   active,
   disabled,
   deleting,
@@ -264,16 +248,12 @@ function ConversationItem({
   onDelete
 }: {
   conversation: ConversationListItem;
-  tasks: TaskListItem[];
   active: boolean;
   disabled: boolean;
   deleting: boolean;
   onSelect: () => void;
   onDelete: (event: MouseEvent) => void;
 }) {
-  const open = tasks.filter((task) => !task.archivedAt);
-  const running = open.filter((task) => isActive(task.status)).length;
-  const attention = open.filter((task) => needsAttention(task.status)).length;
   return (
     <div className={`conversation-item ${active ? "active" : ""}`}>
       <div className="conversation-row">
@@ -282,18 +262,6 @@ function ConversationItem({
             <MessageSquare size={15} />
           </span>
           <span className="conversation-title">{conversation.title}</span>
-          {running > 0 && (
-            <span className="conv-inline running">
-              <Loader2 size={10} className="spin" />
-              运行中
-            </span>
-          )}
-          {attention > 0 && running === 0 && (
-            <span className="conv-inline attention">
-              <TriangleAlert size={10} />
-              待处理
-            </span>
-          )}
         </button>
         <button className="conversation-delete" onClick={onDelete} disabled={disabled} aria-label="删除对话">
           {deleting ? <Loader2 size={13} className="spin" /> : <Trash2 size={13} />}

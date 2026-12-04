@@ -11,13 +11,10 @@ import { ChatPage } from "./pages/ChatPage.tsx";
 
 const ConnectionsPage = lazy(() => pageLoaders.connections().then((module) => ({ default: module.ConnectionsPage })));
 const LibraryPage = lazy(() => pageLoaders.library().then((module) => ({ default: module.LibraryPage })));
-const MemoryPage = lazy(() => pageLoaders.memory().then((module) => ({ default: module.MemoryPage })));
 const OnboardingPage = lazy(() => pageLoaders.onboarding().then((module) => ({ default: module.OnboardingPage })));
 const SettingsPage = lazy(() => pageLoaders.settings().then((module) => ({ default: module.SettingsPage })));
 const SchedulesPage = lazy(() => pageLoaders.schedules().then((module) => ({ default: module.SchedulesPage })));
 const EvidencePage = lazy(() => pageLoaders.evidence().then((module) => ({ default: module.EvidencePage })));
-const TaskListPage = lazy(() => pageLoaders.tasks().then((module) => ({ default: module.TaskListPage })));
-const TaskDetailPage = lazy(() => pageLoaders.taskDetail().then((module) => ({ default: module.TaskDetailPage })));
 
 export default function App() {
   return (
@@ -30,14 +27,12 @@ export default function App() {
           <Route path="welcome" element={<Suspended><OnboardingPage /></Suspended>} />
           <Route element={<AppShell />}>
             <Route index element={<ChatPage />} />
-            <Route path="tasks" element={<Suspended><TaskListPage /></Suspended>} />
-            <Route path="tasks/:id" element={<Suspended><TaskDetailPage /></Suspended>} />
             <Route path="inbox" element={<Navigate to="/" replace />} />
             <Route path="knowledge" element={<Navigate to="/library" replace />} />
-            <Route path="memory" element={<Suspended><MemoryPage /></Suspended>} />
+            <Route path="memory" element={<Navigate to="/library?view=memory" replace />} />
             <Route path="library" element={<Suspended><LibraryPage /></Suspended>} />
             <Route path="context" element={<Navigate to="/library?handoff=1" replace />} />
-            <Route path="dossier" element={<Navigate to="/settings?tab=dossier" replace />} />
+            <Route path="dossier" element={<Navigate to="/library?view=dossier" replace />} />
             <Route path="schedules" element={<Suspended><SchedulesPage /></Suspended>} />
             <Route path="evidence" element={<Suspended><EvidencePage /></Suspended>} />
             <Route path="observability" element={<Navigate to="/settings?tab=diagnostics" replace />} />
@@ -79,8 +74,6 @@ function FirstRunGate({ children }: { children: ReactNode }) {
 
 function EventBridge() {
   const queryClient = useQueryClient();
-  const { pathname } = useLocation();
-  const routedTaskId = pathname.startsWith("/tasks/") ? decodeURIComponent(pathname.slice("/tasks/".length)) : null;
 
   useEffect(() => {
     const taskRefreshTimers = new Map<string, number>();
@@ -135,14 +128,13 @@ function EventBridge() {
     };
 
     const unsubscribe = subscribeToEvents((event, envelope) => {
-      const eventTaskId = envelope?.taskId ?? routedTaskId;
+      const eventTaskId = envelope?.taskId ?? null;
       appendTaskProgress(envelope);
 
       if (event === "task.progress") return;
 
       if (event === "task.created" || event === "task.updated") {
         invalidateTask(eventTaskId, true);
-        void queryClient.invalidateQueries({ queryKey: ["tasks"] });
         void queryClient.invalidateQueries({ queryKey: ["conversations"] });
         void queryClient.invalidateQueries({ queryKey: ["conversation"] });
         void queryClient.invalidateQueries({ queryKey: ["artifacts"] });
@@ -161,14 +153,12 @@ function EventBridge() {
         invalidateTask(eventTaskId);
         if (event === "artifact.published") {
           void queryClient.invalidateQueries({ queryKey: ["artifacts"] });
-          void queryClient.invalidateQueries({ queryKey: ["tasks"] });
         }
         return;
       }
       if (event.startsWith("plan.")) {
         void queryClient.invalidateQueries({ queryKey: ["plans"] });
         void queryClient.invalidateQueries({ queryKey: ["conversation"] });
-        void queryClient.invalidateQueries({ queryKey: ["tasks"] });
         return;
       }
       if (["chat.message.created", "chat.message.updated", "message"].includes(event)) {        void queryClient.invalidateQueries({ queryKey: ["conversations"] });
@@ -227,7 +217,7 @@ function EventBridge() {
       pendingTaskProgress.clear();
       unsubscribe();
     };
-  }, [queryClient, routedTaskId]);
+  }, [queryClient]);
 
   return null;
 }

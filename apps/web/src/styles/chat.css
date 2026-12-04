@@ -235,10 +235,6 @@
   font-size: var(--fs-12);
 }
 
-.conversation-item.active .conv-inline.attention {
-  color: var(--risk);
-}
-
 .chat-header {
   align-items: center;
   gap: 12px;

@@ -8,7 +8,6 @@ interface DossierSections {
   commands: string[];
   conventions: string[];
   decisions: string[];
-  openTasks: string[];
   pitfalls: string[];
   evidence: string[];
 }
@@ -92,13 +91,11 @@ export class DossierStore {
     const limit = Math.max(1, Math.min(20, input.maxItems ?? 8));
     const tasks = [...input.tasks].sort((left, right) => right.updatedAt.localeCompare(left.updatedAt));
     const completed = tasks.filter((task) => task.status === "completed");
-    const open = tasks.filter((task) => task.status !== "completed" && task.status !== "cancelled");
     const failed = tasks.filter((task) => task.status === "failed" || task.status === "recoverable");
     const sections: DossierSections = {
       overview: [
         `项目：${input.projectName}`,
         `路径：${input.projectPath}`,
-        `任务：${tasks.length} 个，完成 ${completed.length} 个，未完成 ${open.length} 个`,
         completed[0] ? `最近完成：${completed[0].title}（${shortDate(completed[0].updatedAt)}）` : "还没有完成记录"
       ],
       stack: detectStack(input.projectPath),
@@ -107,7 +104,6 @@ export class DossierStore {
       decisions: completed.slice(0, limit).map((task) =>
         `- ${task.title}：${clip(task.resultSummary || task.goal, MAX_ENTRY_CHARS)}（${shortDate(task.updatedAt)}，task:${task.id}）`
       ),
-      openTasks: open.slice(0, limit).map((task) => `- [${task.status}] ${task.title}（${shortDate(task.updatedAt)}，task:${task.id}）`),
       pitfalls: failed.slice(0, limit).map((task) =>
         `- ${task.title}：${clip(task.error?.message || task.resultSummary || "未记录原因", MAX_ENTRY_CHARS)}（task:${task.id}）`
       ),
@@ -180,9 +176,6 @@ function renderMarkdown(dossier: ProjectDossier): string {
     "## 最近决策与结果",
     ...bulletOrEmpty(dossier.sections.decisions),
     "",
-    "## 未完成任务",
-    ...bulletOrEmpty(dossier.sections.openTasks),
-    "",
     "## 坑与失败",
     ...bulletOrEmpty(dossier.sections.pitfalls),
     "",
@@ -193,17 +186,10 @@ function renderMarkdown(dossier: ProjectDossier): string {
 }
 
 function normalizeDossier(parsed: Partial<ProjectDossier>, projectId: string, projectPath?: string): ProjectDossier {
-  const sections = parsed.sections as Partial<DossierSections>;
-  const normalized: DossierSections = {
-    overview: strings(sections.overview),
-    stack: strings(sections.stack),
-    commands: strings(sections.commands),
-    conventions: strings(sections.conventions),
-    decisions: strings(sections.decisions),
-    openTasks: strings(sections.openTasks),
-    pitfalls: strings(sections.pitfalls),
-    evidence: strings(sections.evidence)
-  };
+  const sections = cleanLegacySections(parsed.sections as Partial<DossierSections>);
+  const markdown = typeof parsed.markdown === "string" && parsed.markdown.trim()
+    ? stripLegacyTaskSection(parsed.markdown)
+    : renderMarkdown({ projectId, projectName: parsed.projectName ?? projectId, projectPath: projectPath ?? "", generatedAt: parsed.generatedAt ?? "", sections, markdown: "", filePath: null });
   const resolvedProjectPath = projectPath?.trim()
     || (typeof parsed.projectPath === "string" ? parsed.projectPath : "");
   return {
@@ -211,10 +197,8 @@ function normalizeDossier(parsed: Partial<ProjectDossier>, projectId: string, pr
     projectName: typeof parsed.projectName === "string" ? parsed.projectName : projectId,
     projectPath: resolvedProjectPath,
     generatedAt: typeof parsed.generatedAt === "string" ? parsed.generatedAt : new Date(0).toISOString(),
-    sections: normalized,
-    markdown: typeof parsed.markdown === "string" && parsed.markdown.trim()
-      ? parsed.markdown
-      : renderMarkdown({ projectId, projectName: parsed.projectName ?? projectId, projectPath: resolvedProjectPath, generatedAt: parsed.generatedAt ?? "", sections: normalized, markdown: "", filePath: null }),
+    sections,
+    markdown,
     filePath: resolvedProjectPath ? projectDossierPath(resolvedProjectPath) : null
   };
 }
@@ -222,8 +206,9 @@ function normalizeDossier(parsed: Partial<ProjectDossier>, projectId: string, pr
 function readMarkdownFallback(path: string, projectId: string, projectPath = ""): ProjectDossier | null {
   if (!existsSync(path)) return null;
   try {
-    const markdown = readFileSync(path, "utf8");
-    const sections = parseMarkdownSections(markdown);
+    const raw = readFileSync(path, "utf8");
+    const markdown = stripLegacyTaskSection(raw);
+    const sections = cleanLegacySections(parseMarkdownSections(markdown));
     return {
       projectId,
       projectName: markdown.match(/^# 项目档案：(.+)$/m)?.[1]?.trim() ?? projectId,
@@ -238,6 +223,29 @@ function readMarkdownFallback(path: string, projectId: string, projectPath = "")
   }
 }
 
+/** 旧档案里的任务统计与“未完成任务”是已下线功能的残留，读取时直接丢弃。 */
+function cleanLegacySections(input: Partial<DossierSections>): DossierSections {
+  const sections: DossierSections = {
+    overview: strings(input.overview),
+    stack: strings(input.stack),
+    commands: strings(input.commands),
+    conventions: strings(input.conventions),
+    decisions: strings(input.decisions),
+    pitfalls: strings(input.pitfalls),
+    evidence: strings(input.evidence)
+  };
+  sections.overview = sections.overview.filter((line) => !line.replace(/^- /, "").trim().startsWith("任务："));
+  return sections;
+}
+
+function stripLegacyTaskSection(markdown: string): string {
+  return markdown
+    .replace(/\n## 未完成任务\n[\s\S]*?(?=\n## |\s*$)/m, "")
+    .split("\n")
+    .filter((line) => !line.trim().replace(/^- /, "").startsWith("任务："))
+    .join("\n");
+}
+
 export function projectDossierPath(projectPath: string): string {
   return join(projectPath, ".hearth", "PROJECT.md");
 }
@@ -249,12 +257,11 @@ function parseMarkdownSections(markdown: string): DossierSections {
     ["commands", "命令"],
     ["conventions", "约定"],
     ["decisions", "最近决策与结果"],
-    ["openTasks", "未完成任务"],
     ["pitfalls", "坑与失败"],
     ["evidence", "证据入口"]
   ];
   const sections: DossierSections = {
-    overview: [], stack: [], commands: [], conventions: [], decisions: [], openTasks: [], pitfalls: [], evidence: []
+    overview: [], stack: [], commands: [], conventions: [], decisions: [], pitfalls: [], evidence: []
   };
   const blocks = markdown.split(/^## /m);
   for (const block of blocks) {

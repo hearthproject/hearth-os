@@ -1,13 +1,3 @@
-import type { TaskStatus } from "./types.ts";
-
-export function needsAttention(status: TaskStatus): boolean {
-  return status === "waiting_approval" || status === "waiting_input" || status === "recoverable" || status === "failed";
-}
-
-export function isActive(status: TaskStatus): boolean {
-  return status === "queued" || status === "running";
-}
-
 export function formatDate(value: string | null): string {
   if (!value) return "—";
   return new Intl.DateTimeFormat("zh-CN", {

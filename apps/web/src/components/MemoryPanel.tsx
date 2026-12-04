@@ -30,7 +30,7 @@ function activeCount(memories: Memory[]): number {
   return memories.filter((memory) => memory.status !== "forgotten").length;
 }
 
-export function MemoryPage() {
+export function MemoryPanel() {
   const [tab, setTab] = useState<TabId>("all");
   const snapshot = useQuery({ queryKey: ["memory"], queryFn: api.memory, refetchInterval: 30_000 });
   const storage = useQuery({ queryKey: ["memory-storage"], queryFn: api.memoryStorage });
@@ -55,10 +55,10 @@ export function MemoryPage() {
   }), [memories, data]);
 
   return (
-    <div className="page memory-page">
-      <header className="page-head memory-inspector-head">
+    <div className="memory-page memory-panel">
+      <header className="memory-inspector-head memory-panel-head">
         <div>
-          <h1>记忆</h1>
+          <h2>记忆</h2>
           <p className="memory-inspector-lead">文件是唯一真源，数据库只做索引；常驻是你的规则与偏好，按需只在相关时注入。</p>
         </div>
         <div className="memory-stats">

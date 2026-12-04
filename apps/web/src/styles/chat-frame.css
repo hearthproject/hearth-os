@@ -60,23 +60,6 @@
   min-width: 0;
 }
 
-.conv-inline {
-  display: inline-flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 3px;
-  font-size: 10px;
-  line-height: 1;
-}
-
-.conv-inline.running {
-  color: var(--accent);
-}
-
-.conv-inline.attention {
-  color: var(--risk);
-}
-
 .conversation-delete {
   width: 28px;
   border: 0;

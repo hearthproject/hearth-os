@@ -11,7 +11,6 @@ const SECTION_LABELS: Array<[keyof DossierSectionsView, string]> = [
   ["commands", "命令"],
   ["conventions", "约定"],
   ["decisions", "最近决策与结果"],
-  ["openTasks", "未完成任务"],
   ["pitfalls", "坑与失败"],
   ["evidence", "证据入口"]
 ];
@@ -69,8 +68,7 @@ function ProjectDossier() {
             </button>
           )}
         </div>
-      )}
-      {!projects.data?.projects.length && <p className="empty-state">还没有注册项目。在左侧边栏点击“新建项目”，添加一个本地文件夹。</p>}
+      )}      {!projects.data?.projects.length && <p className="empty-state">还没有注册项目。在左侧边栏点击“新建项目”，添加一个本地文件夹。</p>}
       {compile.error && <p className="form-error">{compile.error.message}</p>}
       {dossier.data?.dossier ? (
         <>
@@ -81,7 +79,9 @@ function ProjectDossier() {
           <p className="dossier-meta">档案更新于 {relativeTime(dossier.data.dossier.generatedAt)}</p>
           <div className="dossier-sections">
             {SECTION_LABELS.map(([key, label]) => {
-              const items = dossier.data!.dossier!.sections[key];
+              const items = (dossier.data!.dossier!.sections[key] ?? [])
+                .map((item) => item.replace(/^- /, ""))
+                .filter((item) => item && !item.startsWith("任务："));
               return (
                 <section className="dossier-section" key={key}>
                   <h3>{label}</h3>
@@ -95,10 +95,16 @@ function ProjectDossier() {
         </>
       ) : selected && !dossier.isLoading ? (
         <div className="dossier-empty">
-          <p>这个项目还没有档案。点“重新编译”会读取项目结构、任务记录和约定文件，并把档案写入 <code>&lt;项目&gt;/.hearth/PROJECT.md</code>。</p>
+          <p>这个项目还没有档案。点“重新编译”会读取项目结构、约定文件和历史结果，并把档案写入 <code>&lt;项目&gt;/.hearth/PROJECT.md</code>。</p>
           <button type="button" className="button primary" onClick={() => compile.mutate()}>生成档案</button>
         </div>
-      ) : dossier.isLoading ? <p className="form-hint"><Loader2 className="spin" size={15} /> 正在读取档案…</p> : null}
+      ) : dossier.isLoading ? (
+        <p className="form-hint"><Loader2 className="spin" size={15} /> 正在读取档案…</p>
+      ) : projects.data?.projects.length ? (
+        <div className="dossier-empty">
+          <p>先选择一个项目，档案会跟着项目走。</p>
+        </div>
+      ) : null}
     </div>
   );
 }

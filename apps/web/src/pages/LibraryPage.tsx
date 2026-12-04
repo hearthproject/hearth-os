@@ -25,6 +25,26 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import type { LibraryNode, LibrarySearchHit, LibraryTreeNode, McpServerView, SkillView } from "@hearth/core";
 import { api } from "../lib/api.ts";
 import { LibraryHandoffPanel } from "../components/LibraryHandoffPanel.tsx";
+import { DossierPanel } from "../components/DossierPanel.tsx";
+import { MemoryPanel } from "../components/MemoryPanel.tsx";
+
+type LibraryView = "files" | "dossier" | "memory";
+
+const VIEWS: Array<{ id: LibraryView; label: string; icon: typeof Library }> = [
+  { id: "files", label: "资料", icon: Library },
+  { id: "dossier", label: "档案", icon: FolderKanban },
+  { id: "memory", label: "记忆", icon: Brain }
+];
+
+const VIEW_META: Record<LibraryView, string> = {
+  files: "文件、技能和 MCP，都在一个地方。",
+  dossier: "项目档案与你的工作方式，跟着项目一起走。",
+  memory: "文件是唯一真源，数据库只做索引；常驻规则与按需经验都收在这里。"
+};
+
+function isLibraryView(value: string | null): value is LibraryView {
+  return value === "files" || value === "dossier" || value === "memory";
+}
 
 const KIND_LABELS: Record<LibraryNode["kind"], string> = {
   root: "分类",
@@ -43,6 +63,8 @@ export function LibraryPage() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
+  const requestedView = params.get("view");
+  const view: LibraryView = isLibraryView(requestedView) ? requestedView : "files";
   const handoff = params.get("handoff") === "1";
   const [query, setQuery] = useState("");
   const [submittedQuery, setSubmittedQuery] = useState("");
@@ -50,14 +72,22 @@ export function LibraryPage() {
   const [trashOpen, setTrashOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
+  function selectView(next: LibraryView) {
+    const nextParams = new URLSearchParams(params);
+    nextParams.delete("handoff");
+    if (next === "files") nextParams.delete("view");
+    else nextParams.set("view", next);
+    setParams(nextParams, { replace: true });
+  }
+
   const statusQuery = useQuery({ queryKey: ["library-status"], queryFn: api.libraryStatus, refetchInterval: 30_000 });
-  const treeQuery = useQuery({ queryKey: ["library-tree"], queryFn: () => api.libraryTree(2) });
+  const treeQuery = useQuery({ queryKey: ["library-tree"], queryFn: () => api.libraryTree(2), enabled: view === "files" });
   const detailsQuery = useQuery({
     queryKey: ["library-node", selectedId],
     queryFn: () => api.libraryNode(selectedId!),
-    enabled: Boolean(selectedId)
+    enabled: view === "files" && Boolean(selectedId)
   });
-  const trashQuery = useQuery({ queryKey: ["library-trash"], queryFn: api.libraryTrash, enabled: trashOpen });
+  const trashQuery = useQuery({ queryKey: ["library-trash"], queryFn: api.libraryTrash, enabled: view === "files" && trashOpen });
   const details = detailsQuery.data;
   const selectedSkillId = details?.node.kind === "skill" && typeof details.node.metadata.skillId === "string"
     ? details.node.metadata.skillId
@@ -194,8 +224,8 @@ export function LibraryPage() {
     if (window.confirm(message)) deleteMutation.mutate(node);
   }
 
-  const results = (searchMutation.data?.hits ?? []).filter((hit) => !isTaskNode(hit.node));
-  const rootNodes = (treeQuery.data?.nodes ?? []).filter((node) => !isTaskNode(node));
+  const results = (searchMutation.data?.hits ?? []).filter((hit) => !isTaskNode(hit.node) && !isMemoryRoot(hit.node));
+  const rootNodes = (treeQuery.data?.nodes ?? []).filter((node) => !isTaskNode(node) && !isMemoryRoot(node));
   const total = statusQuery.data?.itemCount ?? 0;
 
   return (
@@ -204,11 +234,11 @@ export function LibraryPage() {
         <div>
           <h1>{handoff ? "交接" : "资料库"}</h1>
           <p className="page-meta">
-            {handoff ? "从记忆里生成接手摘要，存成交接包交给下一个人或账号。" : "你的文件、记忆、资料和技能，都在一个地方。"}
+            {handoff ? "从记忆里生成接手摘要，存成交接包交给下一个人或账号。" : VIEW_META[view]}
           </p>
         </div>
         <div className="library-head-actions">
-          {!handoff && <>
+          {!handoff && view === "files" && <>
             <span className="library-total">{total > 0 ? `${total} 份资料` : "还没有资料"}</span>
             <button className="ghost-button" onClick={addFolder} disabled={addRootMutation.isPending}>
               {addRootMutation.isPending ? <Loader2 size={15} className="spin" /> : <Plus size={15} />} 添加文件夹
@@ -220,18 +250,43 @@ export function LibraryPage() {
               {refreshMutation.isPending ? <Loader2 size={15} className="spin" /> : <RefreshCw size={15} />} 刷新资料
             </button>
           </>}
-          <button className="ghost-button" onClick={() => setParams(handoff ? {} : { handoff: "1" })}>
+          {!handoff && <button className="ghost-button" onClick={() => setParams(handoff ? {} : { handoff: "1" })}>
             {handoff ? <Library size={15} /> : <Users size={15} />} {handoff ? "返回资料库" : "交接"}
-          </button>
+          </button>}
         </div>
       </div>
+
+      {!handoff && (
+        <div className="library-view-tabs" role="tablist" aria-label="资料库视图">
+          {VIEWS.map((item) => {
+            const Icon = item.icon;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                aria-selected={view === item.id}
+                className={`library-view-tab${view === item.id ? " active" : ""}`}
+                onClick={() => selectView(item.id)}
+              >
+                <Icon size={14} />
+                {item.label}
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {handoff ? <LibraryHandoffPanel
         onSaved={(nodeId) => {
           setParams({});
           setSelectedId(nodeId);
         }}
-      /> : <>
+      /> : view === "dossier" ? (
+        <div className="library-view-body"><DossierPanel /></div>
+      ) : view === "memory" ? (
+        <div className="library-view-body"><MemoryPanel /></div>
+      ) : <>
       <form className="library-search" onSubmit={submitSearch}>
         <label>
           <Search size={17} />
@@ -475,6 +530,11 @@ function TrashList({
 
 function isTaskNode(node: LibraryNode): boolean {
   return node.kind === "task" || node.refId === "task" || node.metadata.rootKind === "task";
+}
+
+/** 记忆已经独立成资料库里的视图，不在文件树里再放一个入口。 */
+function isMemoryRoot(node: LibraryNode | LibraryTreeNode): boolean {
+  return node.ref === "hearth://root/memory" || node.metadata.rootKind === "memory";
 }
 
 function NodePreview({

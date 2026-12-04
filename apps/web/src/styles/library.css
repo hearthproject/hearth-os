@@ -8,6 +8,68 @@
   align-items: flex-start;
 }
 
+.workbench-page.library-page .page-head .page-meta {
+  display: block;
+  margin-top: 4px;
+}
+
+.library-view-tabs {
+  display: inline-flex;
+  gap: 4px;
+  align-self: flex-start;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.library-view-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink-tertiary);
+  font: inherit;
+  font-size: var(--fs-12);
+  cursor: pointer;
+}
+
+.library-view-tab:hover {
+  color: var(--ink);
+}
+
+.library-view-tab.active {
+  background: var(--surface-sunk);
+  color: var(--ink);
+}
+
+.library-view-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  overflow-y: auto;
+  padding-bottom: 32px;
+}
+
+.memory-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.memory-panel-head h2 {
+  margin: 0;
+  font-size: var(--fs-16);
+}
+
+.memory-panel-head .memory-inspector-lead {
+  margin-top: 4px;
+}
+
 .library-head-actions {
   display: flex;
   align-items: center;
@@ -507,6 +569,10 @@
   .library-page {
     height: auto;
     padding-bottom: 64px;
+  }
+
+  .library-view-body {
+    overflow: visible;
   }
 
   .library-layout {

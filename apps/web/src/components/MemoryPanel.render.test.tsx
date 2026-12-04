@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { api } from "../lib/api.ts";
-import { MemoryPage } from "./MemoryPage.tsx";
+import { MemoryPanel } from "./MemoryPanel.tsx";
 
 const memory = {
   id: "mem-1",
@@ -57,16 +57,16 @@ const snapshot = {
   consolidations: []
 };
 
-function renderPage() {
+function renderPanel() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <MemoryPage />
+      <MemoryPanel />
     </QueryClientProvider>
   );
 }
 
-describe("MemoryPage", () => {
+describe("MemoryPanel", () => {
   it("renders decayed memory provenance and open conflicts", async () => {
     vi.spyOn(api, "memory").mockResolvedValue(snapshot as never);
     vi.spyOn(api, "memoryStorage").mockResolvedValue({
@@ -76,7 +76,7 @@ describe("MemoryPage", () => {
       report: null,
       counts: { memories: 1, files: 1 }
     });
-    renderPage();
+    renderPanel();
     await waitFor(() => expect(screen.getAllByText(/十一月发布窗口/).length).toBeGreaterThan(0));
     expect(screen.getByText("origin=user")).toBeInTheDocument();
     expect(screen.getByText("trust=high")).toBeInTheDocument();

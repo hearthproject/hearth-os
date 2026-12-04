@@ -91,7 +91,6 @@ import type {
   TaskFollowUpRecord,
   TaskFollowUpStatus,
   TaskListItem,
-  TaskKind,
   TaskProgressDetail,
   TaskPauseResult,
   TaskProposalRecord,
@@ -221,7 +220,6 @@ export type {
   TaskFollowUpRecord,
   
   TaskListItem,
-  TaskKind,
   TaskProgressDetail,
   TaskPauseResult,
   
@@ -435,7 +433,6 @@ export interface DossierSectionsView {
   commands: string[];
   conventions: string[];
   decisions: string[];
-  openTasks: string[];
   pitfalls: string[];
   evidence: string[];
 }

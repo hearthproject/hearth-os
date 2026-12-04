@@ -1,4 +1,4 @@
-import { Brain, CalendarClock, FileCheck2, Library, Link2, ListChecks, MessageCircle, Settings2, type LucideIcon } from "lucide-react";
+import { CalendarClock, FileCheck2, Library, Link2, MessageCircle, Settings2, type LucideIcon } from "lucide-react";
 
 type NavPlacement = "main" | "footer";
 
@@ -23,14 +23,6 @@ export const NAV_ITEMS: NavItem[] = [
     keywords: ["聊天", "对话", "chat", "conversation"]
   },
   {
-    id: "tasks",
-    label: "任务",
-    path: "/tasks",
-    icon: ListChecks,
-    placement: "main",
-    keywords: ["任务", "执行", "运行", "历史", "task", "tasks", "run"]
-  },
-  {
     id: "library",
     label: "资料库",
     path: "/library",
@@ -47,16 +39,16 @@ export const NAV_ITEMS: NavItem[] = [
       "交接",
       "handoff",
       "context",
-      "上下文"
+      "上下文",
+      "记忆",
+      "偏好",
+      "档案",
+      "项目档案",
+      "工作方式",
+      "memory",
+      "preference",
+      "dossier"
     ]
-  },
-  {
-    id: "memory",
-    label: "记忆",
-    path: "/memory",
-    icon: Brain,
-    placement: "main",
-    keywords: ["记忆", "偏好", "常驻", "按需", "memory", "preference"]
   },
   {
     id: "schedules",
