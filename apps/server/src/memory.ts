@@ -1,5 +1,6 @@
 import { isEvaluationMemory } from "./draft-intent.ts";
 import { createHash, randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type {
@@ -34,6 +35,7 @@ import {
   reciprocalRankFusion,
   vectorCosine
 } from "./memory-recall.ts";
+import { cosineSimilarity, type EmbeddingProvider } from "./library/embedding.ts";
 
 const DEFAULT_MEMORY_SETTINGS: MemorySettings = {
   autoCapture: "experience",
@@ -108,6 +110,8 @@ export interface MemoryServiceOptions {
   memoryDir?: string;
   /** Keep the database as the only store (used only for explicit rollback mode). */
   storage?: "files" | "database";
+  /** Optional local embedding model used for the semantic recall lane. */
+  embeddingProvider?: EmbeddingProvider | null;
 }
 
 export interface ConsolidationInput {
@@ -134,6 +138,12 @@ export interface RecallConversationInput {
   scopes?: string[];
   maxItems?: number;
   maxChars?: number;
+}
+
+interface SemanticRecallContext {
+  modelId: string;
+  queryVector: Float32Array;
+  vectors: Map<string, Float32Array>;
 }
 
 /** Stable, project-id-based namespace for memories shared by project sessions. */
@@ -193,6 +203,10 @@ export class MemoryService {
   private readonly clock: () => Date;
   private readonly files: MemoryFileStore;
   private readonly storage: "files" | "database";
+  private readonly embeddingProvider: EmbeddingProvider | null;
+  private readonly embeddingCache = new Map<string, { hash: string; vector: Float32Array }>();
+  private embeddingCacheLoaded = false;
+  private embeddingWarmup: Promise<void> | null = null;
 
   constructor(service: HearthService, clock: () => Date = () => new Date(), options: MemoryServiceOptions = {}) {
     this.service = service;
@@ -203,7 +217,9 @@ export class MemoryService {
       : join(dirname(dbPath), "memory"));
     this.files = new MemoryFileStore(memoryDir, clock);
     this.storage = options.storage ?? "files";
+    this.embeddingProvider = options.embeddingProvider ?? null;
     if (this.storage === "files") this.ensureFileStorage();
+    if (this.embeddingProvider) void this.warmEmbeddings();
   }
 
   /** The canonical Markdown directory. */
@@ -783,6 +799,139 @@ export class MemoryService {
     });
   }
 
+  /**
+   * Semantic recall uses the same local bge model as the library. It stays
+   * async and falls back to the synchronous lexical lane when the model is
+   * still downloading, so chat and task starts never block on model I/O.
+   */
+  async recallSemantic(input: RecallInput): Promise<RecallResult> {
+    const task = this.service.store.getTask(input.taskId);
+    if (!task) throw new MemoryError("TASK_NOT_FOUND", "任务不存在", 404);
+    const settings = this.settings();
+    const queryText = [task.title, task.goal, input.text ?? ""].join("\n");
+    const semantic = await this.semanticContext(queryText);
+    return this.recallQuery({
+      auditTaskId: task.id,
+      queryText,
+      runId: input.runId ?? null,
+      scope: input.scope ?? task.taskKind ?? "task",
+      scopes: input.scopes ?? [],
+      maxItems: input.maxItems ?? Math.min(settings.taskMaxItems ?? settings.maxItems, settings.maxItems),
+      maxChars: input.maxChars ?? settings.maxChars,
+      recordAudit: true
+    }, semantic ?? undefined);
+  }
+
+  async recallForConversationSemantic(input: RecallConversationInput): Promise<RecallResult> {
+    const conversation = this.service.store.getConversation(input.conversationId);
+    if (!conversation) throw new MemoryError("CONVERSATION_NOT_FOUND", "对话不存在", 404);
+    const settings = this.settings();
+    const queryText = [conversation.title, input.text ?? ""].join("\n");
+    const semantic = await this.semanticContext(queryText);
+    return this.recallQuery({
+      auditTaskId: `chat:${conversation.id}`,
+      queryText,
+      runId: null,
+      scope: input.scope ?? "chat",
+      scopes: input.scopes ?? [],
+      maxItems: input.maxItems ?? Math.min(settings.chatMaxItems ?? settings.maxItems, settings.maxItems),
+      maxChars: input.maxChars ?? settings.maxChars,
+      recordAudit: true
+    }, semantic ?? undefined);
+  }
+
+  private async warmEmbeddings(): Promise<void> {
+    const provider = this.embeddingProvider;
+    if (!provider || provider.state === "ready" || provider.state === "downloading") return;
+    const hasMemories = this.service.store.listMemories({ status: "active", limit: 1 }).length > 0;
+    if (!hasMemories) return;
+    this.embeddingWarmup = provider.load().catch(() => undefined);
+    await this.embeddingWarmup;
+  }
+
+  private embeddingCachePath(): string {
+    return join(this.files.root, "embedding-cache.json");
+  }
+
+  private loadEmbeddingCache(): void {
+    if (this.embeddingCacheLoaded) return;
+    this.embeddingCacheLoaded = true;
+    try {
+      const path = this.embeddingCachePath();
+      if (!existsSync(path)) return;
+      const parsed = JSON.parse(readFileSync(path, "utf8")) as Record<string, { hash?: string; vector?: number[] }>;
+      for (const [id, entry] of Object.entries(parsed)) {
+        if (!entry.hash || !Array.isArray(entry.vector)) continue;
+        this.embeddingCache.set(id, { hash: entry.hash, vector: Float32Array.from(entry.vector) });
+      }
+    } catch {
+      // A corrupt sidecar cache is rebuilt from the canonical Markdown files.
+      this.embeddingCache.clear();
+    }
+  }
+
+  private saveEmbeddingCache(): void {
+    try {
+      const path = this.embeddingCachePath();
+      mkdirSync(dirname(path), { recursive: true });
+      const tmp = `${path}.${randomUUID()}.tmp`;
+      const plain: Record<string, { hash: string; vector: number[] }> = {};
+      for (const [id, entry] of this.embeddingCache) plain[id] = { hash: entry.hash, vector: [...entry.vector] };
+      writeFileSync(tmp, JSON.stringify(plain));
+      renameSync(tmp, path);
+    } catch {
+      // The cache is an optimisation; failing to persist it must not fail recall.
+    }
+  }
+
+  private async ensureEmbeddingVectors(
+    provider: EmbeddingProvider,
+    memories: MemoryRecord[]
+  ): Promise<Map<string, Float32Array>> {
+    this.loadEmbeddingCache();
+    const missing: MemoryRecord[] = [];
+    for (const memory of memories) {
+      const hash = memory.contentHash || memoryContentHash(memory.content);
+      const cached = this.embeddingCache.get(memory.id);
+      if (cached && cached.hash === hash) continue;
+      missing.push(memory);
+    }
+    for (let offset = 0; offset < missing.length; offset += 16) {
+      const batch = missing.slice(offset, offset + 16);
+      const vectors = await provider.embed(batch.map((memory) => memory.content));
+      for (const [index, memory] of batch.entries()) {
+        const vector = vectors[index];
+        if (!vector) continue;
+        this.embeddingCache.set(memory.id, {
+          hash: memory.contentHash || memoryContentHash(memory.content),
+          vector
+        });
+      }
+    }
+    if (missing.length > 0) this.saveEmbeddingCache();
+    const map = new Map<string, Float32Array>();
+    for (const memory of memories) {
+      const cached = this.embeddingCache.get(memory.id);
+      if (cached) map.set(memory.id, cached.vector);
+    }
+    return map;
+  }
+
+  private async semanticContext(queryText: string): Promise<SemanticRecallContext | null> {
+    const provider = this.embeddingProvider;
+    if (!provider || provider.state !== "ready") return null;
+    try {
+      const memories = this.service.store.listMemories({ status: "active", limit: 1000 });
+      if (memories.length === 0) return null;
+      const vectors = await this.ensureEmbeddingVectors(provider, memories);
+      const [queryVector] = await provider.embed([queryText]);
+      if (!queryVector) return null;
+      return { modelId: provider.modelId, queryVector, vectors };
+    } catch {
+      return null;
+    }
+  }
+
   /** Side-effect-free preview of what would be injected for a query. */  preview(input: { text: string; scope?: string; scopes?: string[]; maxItems?: number; maxChars?: number }): RecallResult {
     const settings = this.settings();
     const scope = input.scope ?? "chat";
@@ -825,7 +974,7 @@ export class MemoryService {
     maxItems?: number | undefined;
     maxChars?: number | undefined;
     recordAudit: boolean;
-  }): RecallResult {
+  }, semantic?: SemanticRecallContext): RecallResult {
     const settings = this.settings();
     const maxItems = clamp(input.maxItems ?? settings.maxItems, 1, 50);
     const maxChars = clamp(input.maxChars ?? settings.maxChars, 200, 100_000);
@@ -843,6 +992,7 @@ export class MemoryService {
       .filter((memory) => memory.tier !== "review")
       .filter((memory) => !isEphemeralMemory(memory, now))
       .filter((memory) => recallSensitivityAllowed(memory, settings));
+    const termWeights = termWeightsFor(terms, candidates);
 
     const queryEntities = this.service.store.listEntities({ status: "active", limit: 5000 })
       .filter((entity) => entity.canonicalName.trim().length >= 2 && normalize(queryText).includes(normalize(entity.canonicalName)))
@@ -884,7 +1034,7 @@ export class MemoryService {
     const scored = candidates
       .filter((memory) => !pickedIds.has(memory.id))
       .filter((memory) => memory.tier === "episodic" || memory.tier === "prospective")
-      .map((memory) => scoreMemory(memory, queryText, terms, {
+      .map((memory) => scoreMemory(memory, queryText, termWeights, {
         scopes,
         now,
         entityIds: entityIdSet,
@@ -893,18 +1043,23 @@ export class MemoryService {
       .filter((item) => item.score > 0)
       .sort((left, right) => right.score - left.score || right.memory.updatedAt.localeCompare(left.memory.updatedAt));
 
-    // Dense lane + RRF fusion. The lexical lane keeps exact subject/term
-    // matches on top; the dense lane catches paraphrases the tokenizer misses.
-    const queryVector = localTextVector(queryText);
+    // Fuzzy lane + RRF fusion. This lane is character n-gram similarity; it
+    // catches near-verbatim rewrites but is not a semantic embedding. When the
+    // local bge model is ready, semantic replaces it with real cosine distance.
+    const localQueryVector = localTextVector(queryText);
+    const queryVector = semantic?.queryVector ?? localQueryVector;
     const denseLane = candidates
       .filter((memory) => !pickedIds.has(memory.id))
       .filter((memory) => memory.tier === "episodic" || memory.tier === "prospective")
       .filter((memory) => memory.scope === "global" || memoryScopeAllowed(memory, scopes))
-      .map((memory) => ({
-        memory,
-        similarity: vectorCosine(queryVector, localTextVector(memory.content))
-      }))
-      .filter((item) => item.similarity >= 0.32)
+      .map((memory) => {
+        const semanticVector = semantic?.vectors.get(memory.id);
+        const similarity = semanticVector && semantic
+          ? cosineSimilarity(semantic.queryVector, semanticVector)
+          : vectorCosine(localQueryVector, localTextVector(memory.content));
+        return { memory, similarity, semantic: Boolean(semanticVector && semantic) };
+      })
+      .filter((item) => item.similarity >= (item.semantic ? 0.42 : 0.32))
       .sort((left, right) => right.similarity - left.similarity)
       .slice(0, Math.max(20, maxItems * 4));
     const fused = reciprocalRankFusion([
@@ -920,7 +1075,10 @@ export class MemoryService {
         const rrf = fused.get(id)?.score ?? 0;
         const score = (base + rrf * 60) * memoryDecayFactor(memory, now);
         const reason = lexical?.reason
-          ?? appendProvenance("向量邻近：local n-gram 相似度 " + dense!.similarity.toFixed(2), memory);
+          ?? appendProvenance(
+            `${dense!.semantic ? `语义邻近：${semantic?.modelId ?? "embedding"}` : "字面邻近：local n-gram"} 相似度 ${dense!.similarity.toFixed(2)}`,
+            memory
+          );
         return { memory, score, reason };
       })
       .sort((left, right) => right.score - left.score || right.memory.updatedAt.localeCompare(left.memory.updatedAt));
@@ -1567,20 +1725,56 @@ function memoryContentHash(content: string): string {
   return "sha256:" + createHash("sha256").update(content).digest("hex");
 }
 
+const RECALL_STOPWORDS = new Set([
+  "文件", "内容", "任务", "结果", "完成", "需要", "可以", "这个", "那个", "这些", "那些",
+  "以及", "然后", "进行", "使用", "一个", "我们", "你们", "他们", "什么", "怎么", "如何",
+  "哪些", "是否", "已经", "没有", "就是", "但是", "因为", "所以", "如果", "还是", "或者",
+  "而且", "目前", "现在", "今天", "明天", "昨天", "一下", "里面", "上面", "下面",
+  "the", "and", "for", "with", "that", "this", "from", "are", "was", "were", "have",
+  "has", "had", "not", "you", "your", "but", "what", "when", "where", "which", "how"
+]);
+
 function termsOf(text: string): string[] {
   const segments = normalize(text).split(/[^\p{L}\p{N}]+/u).filter((term) => term.length >= 2);
   const terms = new Set<string>();
   for (const segment of segments) {
-    terms.add(segment);
+    if (!RECALL_STOPWORDS.has(segment)) terms.add(segment);
     // Chinese sentences often have no spaces. Add bigrams so "发布窗口"
     // still matches a sentence like "发布窗口是什么时候".
     if (/\p{Script=Han}/u.test(segment)) {
       for (let index = 0; index + 2 <= segment.length; index += 1) {
-        terms.add(segment.slice(index, index + 2));
+        const bigram = segment.slice(index, index + 2);
+        if (!RECALL_STOPWORDS.has(bigram)) terms.add(bigram);
       }
     }
   }
   return [...terms].slice(0, 120);
+}
+
+/**
+ * Inverse document frequency over the current recall candidate set. A term
+ * that appears in half the memories ("文件") contributes almost nothing; a
+ * rare subject term contributes up to 3x. This keeps generic Chinese bigrams
+ * from flooding every recall reason.
+ */
+function termWeightsFor(terms: string[], memories: MemoryRecord[]): Map<string, number> {
+  const total = Math.max(1, memories.length);
+  const documentFrequency = new Map<string, number>();
+  for (const memory of memories) {
+    const haystack = normalize([memory.subjectKey, memory.content, ...memory.tags].join("\n"));
+    for (const term of terms) {
+      if (haystack.includes(term)) {
+        documentFrequency.set(term, (documentFrequency.get(term) ?? 0) + 1);
+      }
+    }
+  }
+  const weights = new Map<string, number>();
+  for (const term of terms) {
+    const df = documentFrequency.get(term) ?? 0;
+    const idf = 1 + Math.log((total + 1) / (df + 1));
+    weights.set(term, Math.min(3, Math.max(0.35, idf)));
+  }
+  return weights;
 }
 
 function recallSensitivityAllowed(memory: MemoryRecord, settings: MemorySettings): boolean {
@@ -1666,7 +1860,7 @@ function dedupeRecallItems<T extends { memory: MemoryRecord }>(items: T[]): T[] 
 function scoreMemory(
   memory: MemoryRecord,
   queryText: string,
-  terms: string[],
+  termWeights: Map<string, number>,
   context?: { scopes: string[]; now: number; entityIds: Set<string>; memoryEntityIds: string[] }
 ): { memory: MemoryRecord; score: number; reason: string } {
   let score = CONFIDENCE_BONUS[memory.confidence];
@@ -1685,19 +1879,19 @@ function scoreMemory(
     matched = true;
     reasons.push("主题匹配");
   }
-  for (const term of terms) {
+  for (const [term, weight] of termWeights) {
     if (subject.includes(term)) {
-      score += 4;
+      score += 4 * weight;
       matched = true;
       reasons.push("主题包含 " + term);
     }
     if (memory.tags.some((tag) => normalize(tag).includes(term))) {
-      score += 3;
+      score += 3 * weight;
       matched = true;
       reasons.push("标签包含 " + term);
     }
     if (content.includes(term)) {
-      score += 2;
+      score += 2 * weight;
       matched = true;
       reasons.push("内容包含 " + term);
     }

@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { createReadStream, mkdirSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, extname, join } from "node:path";
 import multipart from "@fastify/multipart";
@@ -586,6 +586,24 @@ export async function registerChatRoutes(app: FastifyInstance, options: ChatRout
       if (closed || reply.raw.writableEnded) return;
       reply.raw.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
     };
+    const explicitMemory = explicitMemoryContent(userContent);
+    if (explicitMemory && options.memory) {
+      try {
+        const projectScope = conversation.projectId ? projectMemoryScope(conversation.projectId) : null;
+        const proposed = options.memory.propose({
+          kind: "preference",
+          content: explicitMemory,
+          subjectKey: `chat-explicit:${createHash("sha256").update(explicitMemory).digest("hex").slice(0, 16)}`,
+          scope: projectScope ?? "global",
+          evidence: `用户在聊天中明确要求记住：${userContent.slice(0, 200)}`,
+          tags: ["chat-explicit"]
+        });
+        send("memory_proposal", { id: proposed.id, status: proposed.status, content: proposed.content });
+      } catch {
+        // Memory candidate capture is best effort; an explicit "记住" still
+        // reaches the review queue through the normal task experience path.
+      }
+    }
     reply.raw.on("close", () => {
       closed = true;
       controller.abort();
@@ -784,7 +802,7 @@ export async function registerChatRoutes(app: FastifyInstance, options: ChatRout
       if (options.memory) {
         try {
           const projectScope = conversation.projectId ? projectMemoryScope(conversation.projectId) : null;
-          const recalled = options.memory.recallForConversation({
+          const recalled = await options.memory.recallForConversationSemantic({
             conversationId: conversation.id,
             text: userContent,
             ...(projectScope ? { scope: projectScope, scopes: [projectScope] } : {})
@@ -1269,6 +1287,20 @@ function isHttpUrl(value: string): boolean {
   } catch {
     return false;
   }
+}
+
+/**
+ * Only explicit "记住…" requests become candidates automatically. Everything
+ * else still relies on the message-level "记住这条" button, so ordinary chat
+ * does not silently manufacture preferences.
+ */
+function explicitMemoryContent(text: string): string | null {
+  const match = text.trim().match(/^(?:请)?记住(?:一下)?[：:，,\s]*(.+)$/s);
+  if (!match) return null;
+  const content = match[1]?.trim() ?? "";
+  if (content.length < 2 || content.length > 500) return null;
+  if (/^(吗|么|什么|啥|这个|那个|一下|这条)$/.test(content)) return null;
+  return content;
 }
 
 function errorMessage(error: unknown): string {

@@ -6,6 +6,7 @@ import { defaultConversationSettings } from "@hearth/core";
 import { HearthStore } from "@hearth/eventlog";
 import { BackupService } from "./backups.ts";
 import { MemoryService, projectMemoryScope } from "./memory.ts";
+import type { EmbeddingProvider } from "./library/embedding.ts";
 import { HearthService } from "./service.ts";
 
 describe("MemoryService", () => {
@@ -613,5 +614,40 @@ describe("MemoryService", () => {
     expect(exported.versions).toHaveLength(1);
     expect(exported.recalls).toHaveLength(1);
     expect(exported.memories[0]?.source.label).toBe("用户说明");
+  });
+
+  it("recalls a semantic paraphrase through the embedding lane", async () => {
+    const provider: EmbeddingProvider = {
+      modelId: "fake-semantic",
+      modelVersion: "test",
+      dimensions: 2,
+      state: "ready",
+      progress: 1,
+      error: null,
+      load: async () => undefined,
+      embed: async (texts) => texts.map((text) => (
+        /上线|发布|launch|release/i.test(text)
+          ? Float32Array.from([1, 0])
+          : Float32Array.from([0, 1])
+      ))
+    };
+    const semanticMemory = new MemoryService(service, () => now, { embeddingProvider: provider });
+    const created = semanticMemory.create({
+      kind: "experience",
+      tier: "episodic",
+      content: "发布日期锁定在十二月。",
+      subjectKey: "release.window",
+      scope: "global",
+      tags: [],
+      source: { type: "user", id: null, label: "用户说明", excerpt: null },
+      confidence: "high",
+      sensitivity: "normal",
+      allowRecall: true
+    });
+    semanticMemory.confirm(created.id);
+    const task = createTask("上线时点确认", "确认上线时点");
+    const recalled = await semanticMemory.recallSemantic({ taskId: task.id, text: "上线时点确认" });
+    expect(recalled.memories.map((item) => item.id)).toContain(created.id);
+    expect(recalled.recalls.find((item) => item.memoryId === created.id)?.reason).toContain("语义邻近");
   });
 });

@@ -1,11 +1,13 @@
 /**
  * Hybrid memory recall primitives.
  *
- * Memory scoring used to be a single lexical pass. The functions here add a
- * dense lane (a deterministic hashed n-gram vector, so recall stays local and
- * synchronous), fuse the two lanes with reciprocal rank fusion (the same k=60
- * constant the library search uses), and apply a tier-aware exponential decay
- * so an old episodic note does not outrank a fresh correction.
+ * The lexical lane is exact term overlap. The second lane is a deterministic
+ * character n-gram vector used as a fuzzy/lexical fallback; it is not a neural
+ * embedding and must not be described as semantic. When a real embedding
+ * provider is ready, MemoryService replaces this fallback with bge cosine
+ * similarity, then fuses the lanes with reciprocal rank fusion (k=60).
+ * Tier-aware exponential decay keeps an old episodic note from outranking a
+ * fresh correction.
  */
 
 interface MemoryLike {
@@ -30,8 +32,8 @@ function codePointHash(text: string): number {
 }
 
 /**
- * Hashed character n-gram embedding. Deterministic across processes and cheap
- * enough to compute for a thousand candidates during one recall.
+ * Hashed character n-gram vector. Deterministic and cheap; this is a fuzzy
+ * lexical signal, not a semantic embedding.
  */
 export function localTextVector(text: string, dimensions = DIMENSIONS): number[] {
   const normalized = text.toLowerCase().replace(/\s+/g, " ").trim();

@@ -17,12 +17,16 @@ describe("memory hybrid recall", () => {
     expect(norm).toBeCloseTo(1, 5);
   });
 
-  it("scores paraphrases above unrelated text", () => {
+  it("scores word-order rewrites above unrelated text", () => {
     const query = localTextVector("十一月发布窗口");
     const related = vectorCosine(query, localTextVector("发布窗口定在十一月"));
     const unrelated = vectorCosine(query, localTextVector("数据库迁移脚本"));
     expect(related).toBeGreaterThan(unrelated);
     expect(related).toBeGreaterThan(0.2);
+  });
+
+  it("is a character fallback, not a semantic model: 截止日期 and 到期时间 stay far apart", () => {
+    expect(vectorCosine(localTextVector("截止日期"), localTextVector("到期时间"))).toBeLessThan(0.32);
   });
 
   it("fuses two lanes with reciprocal rank fusion", () => {
