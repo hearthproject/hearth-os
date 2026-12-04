@@ -269,7 +269,7 @@ function extractTimes(text: string): TimePoint[] {
   for (const match of text.matchAll(pattern)) {
     const index = match.index ?? 0;
     const after = text.slice(index + match[0].length, index + match[0].length + 3);
-    if (/^(?:前|之前)/.test(after)) continue;
+    if (/^(?:前|之前)/.test(after.trimStart())) continue;
 
     let hour: number | null = null;
     let minute = 0;
@@ -368,12 +368,17 @@ function formatDayField(days: number[]): string {
   let index = 0;
   while (index < sorted.length) {
     const start = sorted[index]!;
+    if (start === 0) {
+      parts.push("0");
+      index += 1;
+      continue;
+    }
     let end = start;
     while (index + 1 < sorted.length && sorted[index + 1] === end + 1 && end + 1 <= 6) {
       index += 1;
       end = sorted[index]!;
     }
-    if (end - start >= 2 && start >= 1) parts.push(`${start}-${end}`);
+    if (end - start >= 2) parts.push(`${start}-${end}`);
     else if (end > start) parts.push(`${start},${end}`);
     else parts.push(String(start));
     index += 1;
