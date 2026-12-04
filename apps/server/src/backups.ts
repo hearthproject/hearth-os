@@ -10,15 +10,19 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
+  readdirSync,
   renameSync,
   rmSync,
   writeFileSync
 } from "node:fs";
+import { tmpdir } from "node:os";
 import { hearthTempDir } from "@hearth/agent-runtime";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { BackupRecord } from "@hearth/core";
 import { CURRENT_SCHEMA_VERSION, HearthStore } from "@hearth/eventlog";
+import { MemoryFileStore } from "./memory-file-store.ts";
+import { exportDatabaseMemoryToFiles } from "./memory-migration.ts";
 import type { HearthService } from "./service.ts";
 
 const BACKUP_FORMAT = "hearth-backup";
@@ -52,6 +56,7 @@ const BACKUP_SCOPE = {
   includes: [
     "SQLite 数据库中的任务、执行、审批、动作、产物元数据、来源元数据、发件箱草稿、记忆、方法与同步记录",
     "设置、安全审计与事件日志",
+    "记忆目录下的 Markdown/JSON/JSONL 真源文件（文件与索引同时备份）",
     "由用户口令加密保护的本机 master key（仅在归档解密后可见）"
   ],
   excludes: [
@@ -96,6 +101,12 @@ interface BackupPayload {
     bytes: number;
     data: string;
   };
+  memoryFiles?: Array<{
+    path: string;
+    sha256: string;
+    bytes: number;
+    data: string;
+  }> | undefined;
   masterKey: string | null;
   counts: Record<string, number>;
 }
@@ -183,6 +194,7 @@ export class BackupService {
           bytes: database.byteLength,
           data: database.toString("base64")
         },
+        memoryFiles: this.readMemoryFiles(),
         masterKey: this.readMasterKey(),
         counts: this.databaseCounts(this.service.store)
       };
@@ -288,6 +300,7 @@ export class BackupService {
       const counts = this.databaseCounts(candidate);
       const preserved = this.preservedMeta();
       this.replaceDatabase(candidate, preserved);
+      this.restoreMemoryFiles(payload);
       let masterKeyRestored = false;
       try {
         masterKeyRestored = this.restoreMasterKey(payload.masterKey);
@@ -356,6 +369,67 @@ export class BackupService {
       throw new BackupError("BACKUP_UNSUPPORTED", "备份内容版本不受支持", 409);
     }
     return payload;
+  }
+
+  private memoryRoot(): string {
+    // Keep parity with MemoryService: an in-memory database owns its Markdown
+    // directory under the OS temp directory, not the process working directory.
+    return this.service.store.path === ":memory:"
+      ? join(tmpdir(), "hearth-memory-" + this.service.store.instanceId)
+      : join(dirname(this.service.store.path), "memory");
+  }
+
+  private readMemoryFiles(): BackupPayload["memoryFiles"] {
+    const root = this.memoryRoot();
+    if (!existsSync(root)) return undefined;
+    const files: NonNullable<BackupPayload["memoryFiles"]> = [];
+    for (const path of listFilesRecursive(root)) {
+      if (basename(path) === ".manifest.json") continue;
+      const data = readFileSync(path);
+      files.push({
+        path: relative(root, path).replaceAll("\\", "/"),
+        sha256: sha256(data),
+        bytes: data.byteLength,
+        data: data.toString("base64")
+      });
+    }
+    return files;
+  }
+
+  private restoreMemoryFiles(payload: BackupPayload): void {
+    const root = this.memoryRoot();
+    const incoming = payload.memoryFiles ?? [];
+    const prepared: Array<{ path: string; data: Buffer }> = [];
+    for (const file of incoming) {
+      const relativePath = file.path.replaceAll("\\", "/");
+      if (isAbsolute(relativePath) || /^[A-Za-z]:/.test(relativePath)
+        || relativePath.split("/").some((part) => part === "..")) {
+        throw new BackupError("BACKUP_UNSAFE_PATH", "备份中包含不安全的记忆文件路径", 409);
+      }
+      const data = Buffer.from(file.data, "base64");
+      if (data.byteLength !== file.bytes || sha256(data) !== file.sha256) {
+        throw new BackupError("BACKUP_CHECKSUM_MISMATCH", "备份中的记忆文件校验失败", 409);
+      }
+      prepared.push({ path: relativePath, data });
+    }
+    // Restore is atomic at the directory level: the archive is the complete
+    // snapshot, so files created after it must not survive the restore.
+    rmSync(root, { recursive: true, force: true });
+    mkdirSync(root, { recursive: true });
+    if (prepared.length > 0) {
+      for (const file of prepared) {
+        const target = join(root, file.path);
+        mkdirSync(dirname(target), { recursive: true });
+        writeFileAtomic(target, file.data);
+      }
+      rmSync(join(root, ".manifest.json"), { force: true });
+      return;
+    }
+    // Old backups contain only SQLite. Rebuild the canonical files from the
+    // freshly restored index so the two stores cannot diverge.
+    const files = new MemoryFileStore(root, this.clock);
+    files.ensureLayout();
+    exportDatabaseMemoryToFiles(this.service.store, files);
   }
 
   private replaceDatabase(candidate: HearthStore, preserved: Record<string, string>): void {
@@ -508,6 +582,20 @@ function writeFileAtomic(path: string, bytes: Buffer, mode?: number): void {
 function assertIntegrity(db: DatabaseSync): void {
   const row = db.prepare("PRAGMA integrity_check").get() as { integrity_check?: string };
   if (row.integrity_check !== "ok") throw new Error("SQLite 完整性检查失败");
+}
+
+function listFilesRecursive(root: string): string[] {
+  if (!existsSync(root)) return [];
+  const out: string[] = [];
+  for (const entry of readdirSync(root, { withFileTypes: true })) {
+    const path = join(root, entry.name);
+    if (entry.isDirectory()) {
+      out.push(...listFilesRecursive(path));
+    } else if (entry.isFile()) {
+      out.push(path);
+    }
+  }
+  return out;
 }
 
 function listTables(db: DatabaseSync): string[] {

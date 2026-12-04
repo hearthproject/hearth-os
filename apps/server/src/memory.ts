@@ -1,5 +1,7 @@
 import { isEvaluationMemory } from "./draft-intent.ts";
 import { createHash, randomUUID } from "node:crypto";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import type {
   MemoryConflict,
   MemoryConfidence,
@@ -24,6 +26,8 @@ import type {
 } from "@hearth/core";
 import type { HearthService } from "./service.ts";
 import { consolidationReport, planMemoryConsolidation } from "./memory-consolidation.ts";
+import { MemoryFileStore } from "./memory-file-store.ts";
+import { migrateMemoryToFiles, readMemoryMigration, readMigrationReport } from "./memory-migration.ts";
 import {
   localTextVector,
   memoryDecayFactor,
@@ -36,6 +40,13 @@ const DEFAULT_MEMORY_SETTINGS: MemorySettings = {
   maxItems: 6,
   maxChars: 3000,
   allowSensitive: false,
+  preferenceCapture: "review",
+  alwaysOnMaxItems: 3,
+  alwaysOnMaxChars: 1200,
+  chatMaxItems: 4,
+  taskMaxItems: 6,
+  feedbackEnabled: true,
+  methodAutoLearn: false,
   updatedAt: new Date().toISOString()
 };
 
@@ -83,6 +94,20 @@ export interface MemorySettingsPatch {
   maxItems?: number;
   maxChars?: number;
   allowSensitive?: boolean;
+  preferenceCapture?: MemorySettings["preferenceCapture"];
+  alwaysOnMaxItems?: number;
+  alwaysOnMaxChars?: number;
+  chatMaxItems?: number;
+  taskMaxItems?: number;
+  feedbackEnabled?: boolean;
+  methodAutoLearn?: boolean;
+}
+
+export interface MemoryServiceOptions {
+  /** Test override for the canonical Markdown directory. */
+  memoryDir?: string;
+  /** Keep the database as the only store (used only for explicit rollback mode). */
+  storage?: "files" | "database";
 }
 
 export interface ConsolidationInput {
@@ -166,19 +191,181 @@ export class MemoryError extends Error {
 export class MemoryService {
   private readonly service: HearthService;
   private readonly clock: () => Date;
+  private readonly files: MemoryFileStore;
+  private readonly storage: "files" | "database";
 
-  constructor(service: HearthService, clock: () => Date = () => new Date()) {
+  constructor(service: HearthService, clock: () => Date = () => new Date(), options: MemoryServiceOptions = {}) {
     this.service = service;
     this.clock = clock;
+    const dbPath = service.store.path;
+    const memoryDir = options.memoryDir ?? (dbPath === ":memory:"
+      ? join(tmpdir(), "hearth-memory-" + service.store.instanceId)
+      : join(dirname(dbPath), "memory"));
+    this.files = new MemoryFileStore(memoryDir, clock);
+    this.storage = options.storage ?? "files";
+    if (this.storage === "files") this.ensureFileStorage();
+  }
+
+  /** The canonical Markdown directory. */
+  storageRoot(): string {
+    return this.files.root;
+  }
+
+  private ensureFileStorage(): void {
+    this.files.ensureLayout();
+    const migration = migrateMemoryToFiles(this.service.store, this.files, { clock: this.clock });
+    if (migration.migrated) {
+      // The index rebuild below will attach file paths and make files authoritative.
+    }
+    this.reindex();
+  }
+
+  /** Rebuild the SQLite index from the Markdown files. Files win on every conflict. */
+  reindex(): { memories: number; versions: number; conflicts: number; recalls: number; quarantined: number } {
+    const snapshot = this.files.readSnapshot();
+    // A file the user deleted is a forget request. Keep a tombstone so a later
+    // automatic extraction cannot silently resurrect the same content.
+    const indexed = this.service.store.listMemories({ limit: 10_000 });
+    const present = new Set(snapshot.memories.map((memory) => memory.id));
+    const missing = indexed.filter((memory) => memory.status !== "forgotten" && !present.has(memory.id));
+    for (const memory of missing) {
+      const now = this.nowIso();
+      const tombstone: MemoryForgetTombstone = {
+        id: randomUUID(),
+        memoryId: memory.id,
+        kind: memory.kind,
+        contentHash: memory.contentHash,
+        subjectKey: memory.subjectKey,
+        sourceKind: memory.sourceKind,
+        sourceRef: memory.sourceRef,
+        reason: "用户删除记忆文件",
+        createdAt: now
+      };
+      const receipt: MemoryForgetReceipt = {
+        id: randomUUID(),
+        memoryId: memory.id,
+        affectedMemoryIds: [memory.id],
+        reason: "用户删除记忆文件",
+        redactedVersions: 0,
+        redactedEvents: 0,
+        targets: [],
+        tombstones: [tombstone],
+        createdAt: now
+      };
+      const forgotten: MemoryRecord = {
+        ...memory,
+        status: "forgotten",
+        content: "[已遗忘]",
+        subjectKey: "forgotten:" + memory.id,
+        scope: "forgotten",
+        tags: [],
+        source: { type: memory.source.type, id: null, label: "[已遗忘]", excerpt: null },
+        allowRecall: false,
+        contentHash: memoryContentHash("[已遗忘]"),
+        lastVerifiedAt: null,
+        expiresAt: null,
+        version: memory.version + 1,
+        updatedAt: now
+      };
+      this.files.writeTombstone(tombstone);
+      this.files.writeForget(receipt);
+      snapshot.tombstones.push(tombstone);
+      snapshot.forgets.push(receipt);
+      snapshot.memories.push(forgotten);
+    }
+    // Tombstones outlive deleted entry files. Rebuild a redacted forgotten
+    // record for each tombstone so a later reindex does not erase the audit.
+    for (const tombstone of snapshot.tombstones) {
+      if (snapshot.memories.some((memory) => memory.id === tombstone.memoryId)) continue;
+      const previous = indexed.find((memory) => memory.id === tombstone.memoryId);
+      const forgotten: MemoryRecord = {
+        ...(previous ?? {
+          id: tombstone.memoryId,
+          kind: tombstone.kind ?? "fact",
+          status: "forgotten",
+          content: "[已遗忘]",
+          subjectKey: tombstone.subjectKey,
+          scope: "forgotten",
+          tags: [],
+          source: { type: "system" as const, id: null, label: "[已遗忘]", excerpt: null },
+          confidence: "low" as const,
+          sensitivity: "normal" as const,
+          tier: "episodic" as const,
+          originClass: "verified_system" as const,
+          sourceKind: "forgotten",
+          sourceRef: tombstone.sourceRef,
+          sessionId: null,
+          trust: "none" as const,
+          taint: "clean" as const,
+          importance: 0.1,
+          retention: "permanent" as const,
+          contentHash: memoryContentHash("[已遗忘]"),
+          supersessionKey: null,
+          lastVerifiedAt: null,
+          expiresAt: null,
+          allowRecall: false,
+          version: 1,
+          supersedesId: null,
+          derivedFromId: null,
+          validUntil: null,
+          createdAt: tombstone.createdAt,
+          updatedAt: tombstone.createdAt,
+          lastRecalledAt: null,
+          recallCount: 0,
+          filePath: null,
+          feedbackScore: 0,
+          feedbackAt: null
+        }),
+        status: "forgotten",
+        content: "[已遗忘]",
+        subjectKey: tombstone.subjectKey,
+        scope: "forgotten",
+        tags: [],
+        source: { type: "system" as const, id: null, label: "[已遗忘]", excerpt: null },
+        allowRecall: false,
+        contentHash: memoryContentHash("[已遗忘]"),
+        version: previous?.version ?? 1,
+        filePath: null
+      };
+      snapshot.memories.push(forgotten);
+    }
+    this.service.store.rebuildMemoryIndex(snapshot);
+    return {
+      memories: snapshot.memories.length,
+      versions: snapshot.versions.length,
+      conflicts: snapshot.conflicts.length,
+      recalls: snapshot.recalls.length,
+      quarantined: snapshot.quarantined.length
+    };
+  }
+
+  storageInfo(): {
+    root: string;
+    storage: "files" | "database";
+    migration: ReturnType<typeof readMemoryMigration>;
+    report: Record<string, unknown> | null;
+    counts: { memories: number; files: number };
+  } {
+    const snapshot = this.files.readSnapshot();
+    return {
+      root: this.files.root,
+      storage: this.storage,
+      migration: readMemoryMigration(this.files),
+      report: readMigrationReport(this.files),
+      counts: {
+        memories: this.service.store.listMemories({ limit: 10_000 }).length,
+        files: snapshot.memories.length
+      }
+    };
   }
 
   settings(): MemorySettings {
     const stored = this.service.store.getMemorySettings();
-    if (!stored) return structuredClone(DEFAULT_MEMORY_SETTINGS);
-    if (stored.autoCapture === "experience" || stored.autoCapture === "off") return stored;
-    const next: MemorySettings = { ...stored, autoCapture: "experience", updatedAt: this.nowIso() };
-    this.emit("memory.settings.updated", next);
-    return next;
+    const base = stored ? { ...DEFAULT_MEMORY_SETTINGS, ...stored } : this.files.readSettings();
+    if (base.autoCapture !== "experience" && base.autoCapture !== "off") {
+      return { ...base, autoCapture: "experience", updatedAt: this.nowIso() };
+    }
+    return base;
   }
 
   updateSettings(patch: MemorySettingsPatch): MemorySettings {
@@ -202,6 +389,33 @@ export class MemoryService {
       next.maxChars = patch.maxChars;
     }
     if (patch.allowSensitive !== undefined) next.allowSensitive = patch.allowSensitive;
+    if (patch.preferenceCapture !== undefined) next.preferenceCapture = patch.preferenceCapture;
+    if (patch.alwaysOnMaxItems !== undefined) {
+      if (!Number.isInteger(patch.alwaysOnMaxItems) || patch.alwaysOnMaxItems < 1 || patch.alwaysOnMaxItems > 10) {
+        throw new MemoryError("INVALID_ALWAYS_ON_ITEMS", "常驻条数必须在 1 到 10 之间");
+      }
+      next.alwaysOnMaxItems = patch.alwaysOnMaxItems;
+    }
+    if (patch.alwaysOnMaxChars !== undefined) {
+      if (!Number.isInteger(patch.alwaysOnMaxChars) || patch.alwaysOnMaxChars < 200 || patch.alwaysOnMaxChars > 10_000) {
+        throw new MemoryError("INVALID_ALWAYS_ON_CHARS", "常驻字符预算必须在 200 到 10000 之间");
+      }
+      next.alwaysOnMaxChars = patch.alwaysOnMaxChars;
+    }
+    if (patch.chatMaxItems !== undefined) {
+      if (!Number.isInteger(patch.chatMaxItems) || patch.chatMaxItems < 1 || patch.chatMaxItems > 20) {
+        throw new MemoryError("INVALID_CHAT_ITEMS", "聊天召回条数必须在 1 到 20 之间");
+      }
+      next.chatMaxItems = patch.chatMaxItems;
+    }
+    if (patch.taskMaxItems !== undefined) {
+      if (!Number.isInteger(patch.taskMaxItems) || patch.taskMaxItems < 1 || patch.taskMaxItems > 20) {
+        throw new MemoryError("INVALID_TASK_ITEMS", "任务召回条数必须在 1 到 20 之间");
+      }
+      next.taskMaxItems = patch.taskMaxItems;
+    }
+    if (patch.feedbackEnabled !== undefined) next.feedbackEnabled = patch.feedbackEnabled;
+    if (patch.methodAutoLearn !== undefined) next.methodAutoLearn = patch.methodAutoLearn;
     next.updatedAt = this.nowIso();
     this.emit("memory.settings.updated", next);
     return next;
@@ -225,8 +439,8 @@ export class MemoryService {
     if (!content) throw new MemoryError("EMPTY_CONTENT", "记忆内容不能为空");
     if (!subjectKey) throw new MemoryError("EMPTY_SUBJECT", "记忆主题不能为空");
     const originClass = input.originClass ?? defaultOriginClass(input.source);
-    const tier = input.tier ?? "episodic";
-    const retention = input.retention ?? (tier === "instructions" ? "permanent" : "30d");
+    const tier = input.tier ?? (input.kind === "preference" && originClass === "user" ? "curated" : "episodic");
+    const retention = input.retention ?? (tier === "instructions" || tier === "curated" ? "permanent" : "30d");
     const contentHash = memoryContentHash(content);
     if (originClass !== "user" && this.service.store.getMemoryForgetTombstone(contentHash)) {
       throw new MemoryError("FORGOTTEN_CONTENT", "该内容已被遗忘，不能由自动流程重新引入", 409);
@@ -263,7 +477,10 @@ export class MemoryService {
       createdAt: now,
       updatedAt: now,
       lastRecalledAt: null,
-      recallCount: 0
+      recallCount: 0,
+      filePath: null,
+      feedbackScore: 0,
+      feedbackAt: null
     };
     this.assertGovernance(memory);
     this.emit("memory.created", memory);
@@ -284,7 +501,19 @@ export class MemoryService {
     if (different.length > 0) {
       return this.markConflict(memory, different);
     }
-    const next: MemoryRecord = { ...memory, status: "active", updatedAt: this.nowIso() };
+    const nextTier = memory.tier === "review"
+      ? (memory.kind === "preference" ? "curated" as const : "episodic" as const)
+      : memory.tier;
+    const next: MemoryRecord = {
+      ...memory,
+      status: "active",
+      tier: nextTier,
+      allowRecall: memory.tier === "review" ? memory.sensitivity !== "secret" : memory.allowRecall,
+      importance: memory.tier === "review" && nextTier === "curated" ? 0.85 : memory.importance,
+      retention: memory.tier === "review" && nextTier === "curated" ? "permanent" : memory.retention,
+      updatedAt: this.nowIso()
+    };
+    this.assertGovernance(next);
     this.emit("memory.updated", next);
     return next;
   }
@@ -326,6 +555,129 @@ export class MemoryService {
     this.emit("memory.updated", next);
     this.recordVersion(next, "调整敏感度");
     return next;
+  }
+
+  /**
+   * A model or background extractor may only propose. It never activates a
+   * memory; the user has to confirm it in the UI or via an explicit user
+   * message that is then handled as a user edit.
+   */
+  propose(input: {
+    kind: MemoryKind;
+    content: string;
+    subjectKey: string;
+    scope?: string;
+    evidence: string;
+    sensitivity?: MemorySensitivity;
+    tags?: string[];
+  }): MemoryRecord {
+    const content = input.content.trim();
+    if (!content) throw new MemoryError("EMPTY_CONTENT", "记忆内容不能为空");
+    if (input.kind === "preference" && this.settings().preferenceCapture === "off") {
+      throw new MemoryError("PREFERENCE_CAPTURE_OFF", "偏好候选捕获已关闭", 409);
+    }
+    if (input.sensitivity === "secret") throw new MemoryError("SECRET_NOT_STORED", "secret 内容不允许进入记忆候选", 403);
+    const existing = this.service.store.listMemories({ kind: input.kind, limit: 1000 })
+      .find((memory) => memory.subjectKey === input.subjectKey && memory.content.trim() === content
+        && (memory.status === "candidate" || memory.status === "active"));
+    if (existing) return existing;
+    return this.create({
+      kind: input.kind,
+      content,
+      subjectKey: input.subjectKey,
+      scope: input.scope ?? "global",
+      tags: input.tags ?? [],
+      source: {
+        type: "user",
+        id: null,
+        label: "对话提案（待确认）",
+        excerpt: input.evidence.slice(0, 400)
+      },
+      confidence: "medium",
+      sensitivity: input.sensitivity ?? "normal",
+      allowRecall: false,
+      tier: "review",
+      originClass: "agent",
+      sourceKind: "chat_proposal",
+      sourceRef: "propose_memory",
+      trust: "medium",
+      importance: 0.5,
+      retention: "permanent"
+    });
+  }
+  feedback(id: string, useful: boolean, note = ""): MemoryRecord {
+    const memory = this.requireMemory(id);
+    const settings = this.settings();
+    if (settings.feedbackEnabled === false) {
+      throw new MemoryError("FEEDBACK_DISABLED", "记忆反馈已关闭");
+    }
+    const delta = useful ? 1 : -1;
+    const score = clamp((memory.feedbackScore ?? 0) + delta, -2, 2);
+    const next: MemoryRecord = {
+      ...memory,
+      feedbackScore: score,
+      feedbackAt: this.nowIso(),
+      importance: clamp(memory.importance + (useful ? 0.08 : -0.12), 0, 1),
+      allowRecall: score <= -2 ? false : memory.allowRecall,
+      updatedAt: this.nowIso(),
+      version: memory.version + 1
+    };
+    this.emit("memory.updated", next);
+    this.recordVersion(next, (useful ? "用户标记有用" : "用户标记没用") + (note.trim() ? "：" + note.trim() : ""));
+    return next;
+  }
+
+  /** Turn a candidate into a permanently injected rule or preference. */
+  setTier(id: string, tier: MemoryTier, options: { importance?: number; retention?: MemoryRetention; allowRecall?: boolean } = {}): MemoryRecord {
+    const memory = this.requireMemory(id);
+    if (memory.status === "forgotten") throw new MemoryError("MEMORY_FORGOTTEN", "已遗忘的记忆不能修改", 409);
+    const next: MemoryRecord = {
+      ...memory,
+      status: memory.status === "conflict" ? "conflict" : "active",
+      tier,
+      importance: clamp(options.importance ?? (tier === "instructions" ? 0.95 : tier === "curated" ? 0.85 : memory.importance), 0, 1),
+      retention: options.retention ?? (tier === "instructions" || tier === "curated" ? "permanent" : memory.retention),
+      allowRecall: options.allowRecall ?? (tier === "review" ? false : true),
+      version: memory.version + 1,
+      updatedAt: this.nowIso()
+    };
+    this.assertGovernance(next);
+    this.emit("memory.updated", next);
+    this.recordVersion(next, tier === "instructions" ? "设为常驻规则" : tier === "curated" ? "设为常驻偏好" : "调整记忆层级");
+    return next;
+  }
+
+  /**
+   * Explicitly replace an active memory (e.g. "change my preference to ...").
+   * The old record is superseded, not turned into a conflict.
+   */
+  supersede(id: string, input: { content: string; reason: string; scope?: string; tags?: string[] }): MemoryRecord {
+    const old = this.requireMemory(id);
+    if (old.status === "forgotten") throw new MemoryError("MEMORY_FORGOTTEN", "已遗忘的记忆不能替换", 409);
+    const now = this.nowIso();
+    this.emit("memory.updated", { ...old, status: "superseded", allowRecall: false, version: old.version + 1, updatedAt: now });
+    const next = this.create({
+      kind: old.kind,
+      content: input.content,
+      subjectKey: old.subjectKey,
+      scope: input.scope ?? old.scope,
+      tags: input.tags ?? old.tags,
+      source: { type: "user", id: null, label: "用户更新", excerpt: input.reason },
+      confidence: "high",
+      sensitivity: old.sensitivity,
+      allowRecall: old.sensitivity !== "secret",
+      tier: old.tier,
+      originClass: "user",
+      sourceKind: "user_edit",
+      sourceRef: old.id,
+      trust: "high",
+      importance: old.importance,
+      retention: old.retention,
+      supersessionKey: old.supersessionKey,
+      derivedFromId: old.id
+    });
+    const active = this.confirm(next.id);
+    return active;
   }
 
   forget(id: string, reason = "用户要求遗忘"): MemoryRecord {
@@ -402,28 +754,47 @@ export class MemoryService {
   recall(input: RecallInput): RecallResult {
     const task = this.service.store.getTask(input.taskId);
     if (!task) throw new MemoryError("TASK_NOT_FOUND", "任务不存在", 404);
+    const settings = this.settings();
     return this.recallQuery({
       auditTaskId: task.id,
       queryText: [task.title, task.goal, input.text ?? ""].join("\n"),
       runId: input.runId ?? null,
       scope: input.scope ?? task.taskKind ?? "task",
       scopes: input.scopes ?? [],
-      ...(input.maxItems !== undefined ? { maxItems: input.maxItems } : {}),
-      ...(input.maxChars !== undefined ? { maxChars: input.maxChars } : {})
+      maxItems: input.maxItems ?? Math.min(settings.taskMaxItems ?? settings.maxItems, settings.maxItems),
+      maxChars: input.maxChars ?? settings.maxChars,
+      recordAudit: true
     });
   }
 
   recallForConversation(input: RecallConversationInput): RecallResult {
     const conversation = this.service.store.getConversation(input.conversationId);
     if (!conversation) throw new MemoryError("CONVERSATION_NOT_FOUND", "对话不存在", 404);
+    const settings = this.settings();
     return this.recallQuery({
       auditTaskId: `chat:${conversation.id}`,
       queryText: [conversation.title, input.text ?? ""].join("\n"),
       runId: null,
       scope: input.scope ?? "chat",
       scopes: input.scopes ?? [],
-      ...(input.maxItems !== undefined ? { maxItems: input.maxItems } : {}),
-      ...(input.maxChars !== undefined ? { maxChars: input.maxChars } : {})
+      maxItems: input.maxItems ?? Math.min(settings.chatMaxItems ?? settings.maxItems, settings.maxItems),
+      maxChars: input.maxChars ?? settings.maxChars,
+      recordAudit: true
+    });
+  }
+
+  /** Side-effect-free preview of what would be injected for a query. */  preview(input: { text: string; scope?: string; scopes?: string[]; maxItems?: number; maxChars?: number }): RecallResult {
+    const settings = this.settings();
+    const scope = input.scope ?? "chat";
+    return this.recallQuery({
+      auditTaskId: "preview",
+      queryText: input.text,
+      runId: null,
+      scope,
+      scopes: input.scopes ?? [],
+      maxItems: input.maxItems ?? Math.min(scope === "chat" ? settings.chatMaxItems ?? settings.maxItems : settings.taskMaxItems ?? settings.maxItems, settings.maxItems),
+      maxChars: input.maxChars ?? settings.maxChars,
+      recordAudit: false
     });
   }
 
@@ -453,6 +824,7 @@ export class MemoryService {
     scopes: string[];
     maxItems?: number | undefined;
     maxChars?: number | undefined;
+    recordAudit: boolean;
   }): RecallResult {
     const settings = this.settings();
     const maxItems = clamp(input.maxItems ?? settings.maxItems, 1, 50);
@@ -469,6 +841,7 @@ export class MemoryService {
       .filter((memory) => memory.taint === "clean")
       .filter((memory) => memory.originClass !== "untrusted")
       .filter((memory) => memory.tier !== "review")
+      .filter((memory) => !isEphemeralMemory(memory, now))
       .filter((memory) => recallSensitivityAllowed(memory, settings));
 
     const queryEntities = this.service.store.listEntities({ status: "active", limit: 5000 })
@@ -482,12 +855,12 @@ export class MemoryService {
       linksByMemory.set(link.memoryId, list);
     }
 
-    const alwaysOnBudgetItems = Math.min(3, maxItems);
-    const alwaysOnBudgetChars = Math.floor(maxChars * 0.4);
+    const alwaysOnBudgetItems = Math.min(settings.alwaysOnMaxItems ?? 3, maxItems);
+    const alwaysOnBudgetChars = Math.min(settings.alwaysOnMaxChars ?? 1200, Math.floor(maxChars * 0.4));
     const alwaysOn = candidates
       .filter((memory) => memory.tier === "instructions" || memory.tier === "curated")
       .filter((memory) => memory.trust === "high" || memory.trust === "medium")
-      .filter((memory) => memory.scope === "global" || memoryScopeAllowed(memory, scopes, queryText))
+      .filter((memory) => memory.scope === "global" || memoryScopeAllowed(memory, scopes))
       .sort((left, right) => tierRank(left.tier) - tierRank(right.tier)
         || right.importance - left.importance
         || right.updatedAt.localeCompare(left.updatedAt));
@@ -526,11 +899,12 @@ export class MemoryService {
     const denseLane = candidates
       .filter((memory) => !pickedIds.has(memory.id))
       .filter((memory) => memory.tier === "episodic" || memory.tier === "prospective")
+      .filter((memory) => memory.scope === "global" || memoryScopeAllowed(memory, scopes))
       .map((memory) => ({
         memory,
         similarity: vectorCosine(queryVector, localTextVector(memory.content))
       }))
-      .filter((item) => item.similarity >= 0.25)
+      .filter((item) => item.similarity >= 0.32)
       .sort((left, right) => right.similarity - left.similarity)
       .slice(0, Math.max(20, maxItems * 4));
     const fused = reciprocalRankFusion([
@@ -551,7 +925,8 @@ export class MemoryService {
       })
       .sort((left, right) => right.score - left.score || right.memory.updatedAt.localeCompare(left.memory.updatedAt));
 
-    for (const item of hybrid) {
+    const dedupedHybrid = dedupeRecallItems(hybrid);
+    for (const item of dedupedHybrid) {
       if (picked.length >= maxItems) break;
       const nextChars = usedChars + item.memory.content.length;
       if (nextChars > maxChars) continue;
@@ -572,15 +947,20 @@ export class MemoryService {
         score: item.score,
         createdAt: this.nowIso()
       };
-      this.emit("memory.recalled", recall);
-      const updated = {
-        ...item.memory,
-        lastRecalledAt: recall.createdAt,
-        recallCount: item.memory.recallCount + 1
-      };
-      this.emit("memory.updated", updated);
-      recalls.push(recall);
-      memories.push(updated);
+      if (input.recordAudit) {
+        this.emit("memory.recalled", recall);
+        const updated = {
+          ...item.memory,
+          lastRecalledAt: recall.createdAt,
+          recallCount: item.memory.recallCount + 1
+        };
+        this.emit("memory.updated", updated);
+        recalls.push(recall);
+        memories.push(updated);
+      } else {
+        recalls.push(recall);
+        memories.push(item.memory);
+      }
     }
 
     return {
@@ -600,27 +980,123 @@ export class MemoryService {
     const existing = this.service.store.listMemories({ kind: "experience", limit: 1000 })
       .find((memory) => memory.derivedFromId === taskId);
     if (existing) return existing.status === "active" ? existing : this.confirm(existing.id);
-    const outcome = task.status === "completed" ? "完成" : "未完成";
+    const runs = this.service.store.listRuns(taskId);
+    const retries = Math.max(0, runs.length - 1);
+    const summary = (task.resultSummary ?? "").trim();
+    // A single successful, tool-free answer is not a lesson. It is noise that
+    // makes later recall worse, so it is intentionally not captured.
+    const trivial = task.status === "completed"
+      && retries === 0
+      && !task.error
+      && summary.length < 20;
+    if (trivial) return null;
+    const lesson = structuredLesson(task, retries, runs.map((run) => run.id));
     const captured = this.create({
       kind: "experience",
-      content: summarizeTask(task, outcome),
+      content: lesson,
       subjectKey: "experience:" + task.id,
       scope: task.projectId
         ? projectMemoryScope(task.projectId)
         : task.taskKind ?? "task",
-      tags: [task.status, task.taskKind ?? "custom"],
+      tags: [
+        "experience",
+        task.status,
+        task.taskKind ?? "custom",
+        task.executorId ? "executor:" + task.executorId : "executor:unknown",
+        retries > 0 ? "retry" : "first_try",
+        ...(task.error ? ["tool_error"] : [])
+      ],
       source: {
         type: "task",
         id: task.id,
         label: task.title,
-        excerpt: task.resultSummary ?? task.error?.message ?? task.nextAction
+        excerpt: (task.error?.message ?? task.nextAction ?? summary).slice(0, 400) || null
       },
       confidence: task.status === "completed" ? "medium" : "low",
       sensitivity: "normal",
       allowRecall: true,
-      derivedFromId: task.id
+      tier: "episodic",
+      originClass: "verified_system",
+      trust: "medium",
+      importance: task.status === "completed" ? 0.55 : 0.7,
+      retention: "30d",
+      derivedFromId: taskId
     });
-    return this.confirm(captured.id);
+    const active = this.confirm(captured.id);
+    if (settings.methodAutoLearn) this.learnMethodFromExperience(active);
+    return active;
+  }
+
+  /** Cluster two similar, non-trivial experiences into a review-only method candidate. */
+  learnMethodFromExperience(experience: MemoryRecord): MemoryRecord | null {
+    if (experience.kind !== "experience" || experience.status !== "active") return null;
+    const taskKind = experience.tags[2] ?? "custom";
+    const similar = this.service.store.listMemories({ kind: "experience", limit: 1000 })
+      .filter((memory) => memory.status === "active" && memory.id !== experience.id)
+      .filter((memory) => memory.tags.includes(taskKind) && memory.content.length >= 160);
+    if (similar.length < 1) return null;
+    const key = "method:" + taskKind + ":" + experience.subjectKey.split(":").slice(1, 3).join(":");
+    const existing = this.service.store.listMemories({ kind: "method", limit: 1000 })
+      .find((memory) => memory.subjectKey === key && memory.status !== "forgotten");
+    if (existing) return existing;
+    const verification = experience.content.split("验证：")[1]?.split("\n")[0] || "完成后用真实结果核对。";
+    const method = this.create({
+      kind: "method",
+      content: [
+        "适用场景：" + taskKind + " 类任务",
+        "步骤：先复用已验证的执行顺序，再处理新增变量。",
+        "坑：" + (experience.tags.includes("retry") ? "首次尝试有失败或返工，先检查环境与输入。" : "避免重复探索已经验证的步骤。"),
+        "验证：" + verification,
+        "证据：" + [experience.id, ...similar.slice(0, 2).map((memory) => memory.id)].join(", ")
+      ].join("\n"),
+      subjectKey: key,
+      scope: experience.scope,
+      tags: ["method", "candidate", taskKind],
+      source: { type: "method", id: experience.id, label: "经验聚类", excerpt: experience.content.slice(0, 300) },
+      confidence: "low",
+      sensitivity: "normal",
+      allowRecall: false,
+      tier: "review",
+      originClass: "verified_system",
+      trust: "medium",
+      importance: 0.5,
+      retention: "permanent"
+    });
+    return method;
+  }
+
+  /** Review-only list of method candidates and adopted methods. */
+  listMethods(): MemoryRecord[] {
+    return this.service.store.listMemories({ kind: "method", limit: 1000 });
+  }
+
+  decideMethod(id: string, decision: "trial" | "adopt" | "revert"): MemoryRecord {
+    const method = this.requireMemory(id);
+    if (method.kind !== "method") throw new MemoryError("NOT_A_METHOD", "这条记录不是方法", 409);
+    const now = this.nowIso();
+    const tier: MemoryTier = decision === "trial" ? "prospective" : decision === "adopt" ? "curated" : "review";
+    const status = decision === "revert" ? "superseded" : "active";
+    const next: MemoryRecord = {
+      ...method,
+      status,
+      tier,
+      allowRecall: decision === "trial" || decision === "adopt",
+      importance: decision === "adopt" ? 0.8 : method.importance,
+      retention: decision === "adopt" ? "permanent" : method.retention,
+      updatedAt: now,
+      version: method.version + 1
+    };
+    this.assertGovernance(next);
+    this.emit("memory.updated", next);
+    this.recordVersion(next, decision === "trial" ? "方法进入试用" : decision === "adopt" ? "用户采纳方法" : "用户回滚方法");
+    this.files.appendMethodTrial({
+      memoryId: next.id,
+      decision,
+      fromTier: method.tier,
+      toTier: next.tier,
+      at: now
+    });
+    return next;
   }
 
   exportData() {
@@ -842,6 +1318,7 @@ export class MemoryService {
       tombstones.push({
         id: randomUUID(),
         memoryId: memory.id,
+        kind: memory.kind,
         contentHash,
         subjectKey: "forgotten:" + memory.id,
         sourceKind: memory.sourceKind,
@@ -1004,8 +1481,55 @@ export class MemoryService {
   }
 
   private emit(type: string, payload: unknown): void {
+    this.persistEvent(type, payload);
     const event = this.service.store.appendEvent({ type, payload });
     this.service.bus.publish(event);
+  }
+
+  /**
+   * Files are canonical. Every memory mutation writes its Markdown file before
+   * the index event is appended; a failed event can therefore be repaired by
+   * reindexing without losing content.
+   */
+  private persistEvent(type: string, payload: unknown): void {
+    if (this.storage !== "files") return;
+    if (type === "memory.created" || type === "memory.updated") {
+      const memory = payload as MemoryRecord;
+      this.files.writeMemory(memory, memory.filePath ?? null);
+      return;
+    }
+    if (type === "memory.version.recorded") {
+      this.files.writeVersion(payload as MemoryVersion);
+      return;
+    }
+    if (type === "memory.conflict.created" || type === "memory.conflict.updated") {
+      this.files.writeConflict(payload as MemoryConflict);
+      return;
+    }
+    if (type === "memory.recalled") {
+      this.files.appendRecall(payload as MemoryRecall);
+      return;
+    }
+    if (type === "memory.settings.updated") {
+      this.files.writeSettings(payload as MemorySettings);
+      return;
+    }
+    if (type === "memory.forgotten") {
+      const receipt = payload as MemoryForgetReceipt;
+      for (const memoryId of receipt.affectedMemoryIds) this.files.removeEntry(memoryId);
+      this.files.writeForget(receipt);
+      for (const tombstone of receipt.tombstones ?? []) this.files.writeTombstone(tombstone);
+      return;
+    }
+    if (type === "memory.consolidation.updated") {
+      this.files.writeConsolidation(payload as MemoryConsolidationRun);
+      return;
+    }
+    if (type === "method.candidate.updated" || type === "method.evaluation.recorded" || type === "method.trial.recorded") {
+      // Method files are added by the method service; the event index remains
+      // valid even when no file exists yet.
+      return;
+    }
   }
 
   private nowIso(): string {
@@ -1044,7 +1568,19 @@ function memoryContentHash(content: string): string {
 }
 
 function termsOf(text: string): string[] {
-  return [...new Set(normalize(text).split(/[^\p{L}\p{N}]+/u).filter((term) => term.length >= 2))];
+  const segments = normalize(text).split(/[^\p{L}\p{N}]+/u).filter((term) => term.length >= 2);
+  const terms = new Set<string>();
+  for (const segment of segments) {
+    terms.add(segment);
+    // Chinese sentences often have no spaces. Add bigrams so "发布窗口"
+    // still matches a sentence like "发布窗口是什么时候".
+    if (/\p{Script=Han}/u.test(segment)) {
+      for (let index = 0; index + 2 <= segment.length; index += 1) {
+        terms.add(segment.slice(index, index + 2));
+      }
+    }
+  }
+  return [...terms].slice(0, 120);
 }
 
 function recallSensitivityAllowed(memory: MemoryRecord, settings: MemorySettings): boolean {
@@ -1053,12 +1589,12 @@ function recallSensitivityAllowed(memory: MemoryRecord, settings: MemorySettings
   return true;
 }
 
-function memoryScopeAllowed(memory: MemoryRecord, scope: string | string[], queryText: string): boolean {
+function memoryScopeAllowed(memory: MemoryRecord, scope: string | string[]): boolean {
   if (memory.scope === "global") return true;
   const memoryScope = normalize(memory.scope);
-  const targets = Array.isArray(scope) ? scope : [scope];
-  return targets.some((target) => memoryScope === normalize(target))
-    || normalize(queryText).includes(memoryScope);
+  const targets = (Array.isArray(scope) ? scope : [scope]).map((target) => normalize(target));
+  return targets.some((target) => memoryScope === target)
+    || (memoryScope.startsWith("project:") && targets.some((target) => target.startsWith("project:") && target === memoryScope));
 }
 
 function isProjectMemoryScope(scope: string): boolean {
@@ -1104,6 +1640,29 @@ function explainEligibility(memory: MemoryRecord, settings: MemorySettings): {
   return { alwaysOn, onDemand, reasons };
 }
 
+function isEphemeralMemory(memory: MemoryRecord, now: number): boolean {
+  if (memory.kind !== "experience") return false;
+  if (memory.retention === "session") return true;
+  if (memory.expiresAt && Date.parse(memory.expiresAt) <= now) return true;
+  if (/评测运行|EVAL-|eval-artifacts|一次性任务/.test(memory.content)) return true;
+  return false;
+}
+
+function dedupeRecallItems<T extends { memory: MemoryRecord }>(items: T[]): T[] {
+  const seenSubjects = new Set<string>();
+  const seenContent = new Set<string>();
+  const out: T[] = [];
+  for (const item of items) {
+    const subject = normalize(item.memory.subjectKey);
+    const content = normalize(item.memory.content).slice(0, 120);
+    if (seenSubjects.has(subject) || seenContent.has(content)) continue;
+    seenSubjects.add(subject);
+    seenContent.add(content);
+    out.push(item);
+  }
+  return out;
+}
+
 function scoreMemory(
   memory: MemoryRecord,
   queryText: string,
@@ -1115,40 +1674,47 @@ function scoreMemory(
   const subject = normalize(memory.subjectKey);
   const content = normalize(memory.content);
   const query = normalize(queryText);
-  const scopeMatches = memory.scope === "global" || !context || memoryScopeAllowed(memory, context.scopes, queryText);
+  const scopeMatches = memory.scope === "global" || !context || memoryScopeAllowed(memory, context.scopes);
   const entityMatches = Boolean(context && context.memoryEntityIds.some((id) => context.entityIds.has(id)));
   if (!scopeMatches && (isProjectMemoryScope(memory.scope) || !entityMatches)) {
     return { memory, score: 0, reason: "范围不匹配且没有实体图关联" };
   }
+  let matched = false;
   if (query.includes(subject)) {
     score += 5;
+    matched = true;
     reasons.push("主题匹配");
   }
   for (const term of terms) {
     if (subject.includes(term)) {
       score += 4;
+      matched = true;
       reasons.push("主题包含 " + term);
     }
     if (memory.tags.some((tag) => normalize(tag).includes(term))) {
       score += 3;
+      matched = true;
       reasons.push("标签包含 " + term);
     }
     if (content.includes(term)) {
       score += 2;
+      matched = true;
       reasons.push("内容包含 " + term);
     }
   }
-  if (memory.scope !== "global" && query.includes(normalize(memory.scope))) {
-    score += 2;
-    reasons.push("范围匹配");
-  } else if (memory.scope !== "global" && context && context.scopes.some((scope) => normalize(scope) === normalize(memory.scope))) {
-    score += 2;
-    reasons.push("同一范围");
-  }
   if (context && context.memoryEntityIds.some((id) => context.entityIds.has(id))) {
     score += 4;
+    matched = true;
     reasons.push("实体图关联");
   }
+  if (memory.kind === "method" && scopeMatches) {
+    score += 3;
+    matched = true;
+    reasons.push("同类任务方法");
+  }
+  // Scope only filters; it never adds points and never lets an unrelated
+  // global note through just because it is global.
+  if (!matched) return { memory, score: 0, reason: "没有相关性信号" };
   const ageDays = Math.max(0, (context?.now ?? Date.now()) - Date.parse(memory.updatedAt)) / 86_400_000;
   if (ageDays <= 7) {
     score += 1.5;
@@ -1158,10 +1724,7 @@ function scoreMemory(
     reasons.push("较旧记忆");
   }
   score += Math.min(2, memory.recallCount * 0.2);
-  if (score === 0 && memory.scope === "global" && (memory.kind === "preference" || memory.kind === "project")) {
-    score = 0.5;
-    reasons.push("全局背景");
-  }
+  score += (memory.feedbackScore ?? 0) * 0.6;
   return {
     memory,
     score,
@@ -1190,7 +1753,18 @@ function buildContextPack(items: { memory: MemoryRecord; lane: MemoryRecall["lan
   return lines.join("\n");
 }
 
-function summarizeTask(task: TaskRecord, outcome: string): string {
-  const detail = task.resultSummary || task.error?.message || task.nextAction || "没有额外结果摘要";
-  return "任务「" + task.title + "」" + outcome + "。目标：" + task.goal + "。结果：" + detail;
+function structuredLesson(task: TaskRecord, retries: number, runIds: string[]): string {
+  const outcome = task.status === "completed" ? "成功" : task.status === "recoverable" ? "可恢复失败" : "失败";
+  const result = (task.resultSummary ?? "").trim();
+  const problem = task.error?.message ?? task.nextAction ?? "无";
+  const lines = [
+    "适用场景：" + task.title + "（" + (task.taskKind ?? "custom") + "）",
+    "关键步骤：先核对输入与环境，再执行已验证的最小流程；本轮结果：" + (result || "任务结束"),
+    "坑：重试 " + retries + " 次；" + problem,
+    "验证：" + (result || "以最终任务状态和真实输出为准"),
+    "适用条件：" + (task.projectId ? "项目 " + task.projectId : "任务类型 " + (task.taskKind ?? "custom")),
+    "证据：" + ["task:" + task.id, ...runIds.slice(0, 3).map((id) => "run:" + id)].join("，"),
+    "结果：" + outcome
+  ];
+  return lines.join("\n").slice(0, 900);
 }

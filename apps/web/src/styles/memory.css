@@ -1034,3 +1034,172 @@
   background: linear-gradient(90deg, var(--ember), var(--ok));
 }
 
+/* Actionable memory page: create, preview, storage and card actions. */
+.memory-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.memory-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 9px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--ink-secondary);
+  font-size: var(--fs-11);
+  cursor: pointer;
+}
+
+.memory-action:hover {
+  border-color: var(--line-strong);
+  color: var(--ink);
+}
+
+.memory-action.primary {
+  border-color: var(--ember);
+  background: var(--ember);
+  color: #fff;
+}
+
+.memory-action.danger {
+  color: var(--risk);
+}
+
+.memory-action:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.memory-new-form {
+  flex: 1 1 360px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.memory-new-form textarea {
+  width: 100%;
+  min-height: 56px;
+  resize: vertical;
+}
+
+.memory-new-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.memory-new-row input[type="text"],
+.memory-new-row input:not([type]) {
+  min-width: 160px;
+}
+
+.memory-preview {
+  flex: 1 1 320px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.memory-preview-row {
+  display: flex;
+  gap: 6px;
+}
+
+.memory-preview-row input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.memory-preview-result {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+  border: 1px dashed var(--line);
+  border-radius: 7px;
+  color: var(--ink-tertiary);
+  font-size: var(--fs-11);
+}
+
+.memory-preview-item {
+  display: flex;
+  gap: 6px;
+  color: var(--ink-secondary);
+}
+
+.memory-storage {
+  flex: 1 1 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line-subtle);
+  color: var(--ink-tertiary);
+  font-size: var(--fs-10);
+}
+
+.memory-storage code {
+  max-width: 420px;
+  overflow: hidden;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: var(--surface-sunk);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.memory-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 5px;
+  margin-top: 8px;
+  flex-basis: 100%;
+}
+
+.memory-inspector-card {
+  flex-wrap: wrap;
+}
+
+.memory-conflict-sides {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 8px;
+  flex: 1 1 auto;
+}
+
+.memory-conflict-side p {
+  color: var(--ink);
+}
+
+.memory-conflict-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+
+.muted {
+  color: var(--ink-tertiary);
+  font-size: var(--fs-11);
+}
+
+.memory-error {
+  margin: 0;
+  color: var(--risk);
+  font-size: var(--fs-11);
+}

@@ -71,6 +71,11 @@ export interface MemoryRecord extends MemoryMeta {
   updatedAt: string;
   lastRecalledAt: string | null;
   recallCount: number;
+  /** Canonical file path when the memory is stored as a Markdown file. */
+  filePath?: string | null;
+  /** User feedback accumulated from "useful / not useful" actions. */
+  feedbackScore?: number;
+  feedbackAt?: string | null;
 }
 
 export interface MemoryVersion extends MemoryMeta {
@@ -119,6 +124,14 @@ export interface MemorySettings {
   maxItems: number;
   maxChars: number;
   allowSensitive: boolean;
+  /** Candidate-only preference extraction from conversation turns. */
+  preferenceCapture?: "off" | "review";
+  alwaysOnMaxItems?: number;
+  alwaysOnMaxChars?: number;
+  chatMaxItems?: number;
+  taskMaxItems?: number;
+  feedbackEnabled?: boolean;
+  methodAutoLearn?: boolean;
   updatedAt: string;
 }
 
@@ -165,6 +178,7 @@ export interface MemoryForgetReceipt {
 export interface MemoryForgetTombstone {
   id: string;
   memoryId: string;
+  kind?: MemoryKind;
   contentHash: string;
   subjectKey: string;
   sourceKind: string;

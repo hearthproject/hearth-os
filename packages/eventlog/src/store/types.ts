@@ -2,6 +2,14 @@ import type {
   McpServerConfig,
   McpServerStatus,
   McpToolDescriptor,
+  MemoryConflict,
+  MemoryConsolidationRun,
+  MemoryForgetReceipt,
+  MemoryForgetTombstone,
+  MemoryRecall,
+  MemoryRecord,
+  MemorySettings,
+  MemoryVersion,
   RunUsage
 } from "@hearth/core";
 import type { SQLInputValue } from "node:sqlite";
@@ -15,6 +23,18 @@ export type NewEvent = {
   payload: unknown;
   createdAt?: string;
 };
+
+/** A full rebuildable index snapshot produced from the memory files. */
+export interface MemoryIndexSnapshot {
+  settings: MemorySettings;
+  memories: MemoryRecord[];
+  versions: MemoryVersion[];
+  conflicts: MemoryConflict[];
+  recalls: MemoryRecall[];
+  forgets: MemoryForgetReceipt[];
+  tombstones: MemoryForgetTombstone[];
+  consolidations: MemoryConsolidationRun[];
+}
 
 export interface McpServerRecord extends McpServerConfig {
   status: McpServerStatus;

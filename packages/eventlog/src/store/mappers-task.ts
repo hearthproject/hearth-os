@@ -950,14 +950,31 @@ export function rowToMemorySettings(row: DbRow): MemorySettings {
     maxItems: Number(row.max_items),
     maxChars: Number(row.max_chars),
     allowSensitive: Number(row.allow_sensitive) === 1,
+    preferenceCapture: (String(row.preference_capture ?? "review") === "off" ? "off" : "review") as "off" | "review",
+    alwaysOnMaxItems: Number(row.always_on_max_items ?? 3),
+    alwaysOnMaxChars: Number(row.always_on_max_chars ?? 1200),
+    chatMaxItems: Number(row.chat_max_items ?? 4),
+    taskMaxItems: Number(row.task_max_items ?? 6),
+    feedbackEnabled: Number(row.feedback_enabled ?? 1) === 1,
+    methodAutoLearn: Number(row.method_auto_learn ?? 0) === 1,
     updatedAt: String(row.updated_at)
   };
 }
 
 export function upsertMemorySettings(db: DatabaseSync, settings: MemorySettings): void {
   db.prepare(
-    "INSERT INTO memory_settings (id, auto_capture, max_items, max_chars, allow_sensitive, updated_at) VALUES (1, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET auto_capture=excluded.auto_capture, max_items=excluded.max_items, max_chars=excluded.max_chars, allow_sensitive=excluded.allow_sensitive, updated_at=excluded.updated_at"
-  ).run(settings.autoCapture, settings.maxItems, settings.maxChars, settings.allowSensitive ? 1 : 0, settings.updatedAt);
+    "INSERT INTO memory_settings (id, auto_capture, max_items, max_chars, allow_sensitive, preference_capture, always_on_max_items, always_on_max_chars, chat_max_items, task_max_items, feedback_enabled, method_auto_learn, updated_at) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET auto_capture=excluded.auto_capture, max_items=excluded.max_items, max_chars=excluded.max_chars, allow_sensitive=excluded.allow_sensitive, preference_capture=excluded.preference_capture, always_on_max_items=excluded.always_on_max_items, always_on_max_chars=excluded.always_on_max_chars, chat_max_items=excluded.chat_max_items, task_max_items=excluded.task_max_items, feedback_enabled=excluded.feedback_enabled, method_auto_learn=excluded.method_auto_learn, updated_at=excluded.updated_at"
+  ).run(
+    settings.autoCapture, settings.maxItems, settings.maxChars, settings.allowSensitive ? 1 : 0,
+    settings.preferenceCapture ?? "review",
+    settings.alwaysOnMaxItems ?? 3,
+    settings.alwaysOnMaxChars ?? 1200,
+    settings.chatMaxItems ?? 4,
+    settings.taskMaxItems ?? 6,
+    settings.feedbackEnabled === false ? 0 : 1,
+    settings.methodAutoLearn === true ? 1 : 0,
+    settings.updatedAt
+  );
 }
 
 export function rowToMemory(row: DbRow): MemoryRecord {
@@ -995,14 +1012,17 @@ export function rowToMemory(row: DbRow): MemoryRecord {
     createdAt: String(row.created_at),
     updatedAt: String(row.updated_at),
     lastRecalledAt: row.last_recalled_at == null ? null : String(row.last_recalled_at),
-    recallCount: Number(row.recall_count)
+    recallCount: Number(row.recall_count),
+    filePath: row.file_path == null ? null : String(row.file_path),
+    feedbackScore: Number(row.feedback_score ?? 0),
+    feedbackAt: row.feedback_at == null ? null : String(row.feedback_at)
   };
 }
 
 export function upsertMemory(db: DatabaseSync, memory: MemoryRecord): void {
   db.prepare(
-    `INSERT INTO memories (id, kind, status, content, subject_key, scope, tags_json, source_json, confidence, sensitivity, allow_recall, version, supersedes_id, derived_from_id, valid_until, created_at, updated_at, last_recalled_at, recall_count, tier, origin_class, source_kind, source_ref, session_id, trust, taint, importance, retention, supersession_key, content_hash, last_verified_at, expires_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO memories (id, kind, status, content, subject_key, scope, tags_json, source_json, confidence, sensitivity, allow_recall, version, supersedes_id, derived_from_id, valid_until, created_at, updated_at, last_recalled_at, recall_count, tier, origin_class, source_kind, source_ref, session_id, trust, taint, importance, retention, supersession_key, content_hash, last_verified_at, expires_at, file_path, feedback_score, feedback_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(id) DO UPDATE SET kind=excluded.kind, status=excluded.status, content=excluded.content,
        subject_key=excluded.subject_key, scope=excluded.scope, tags_json=excluded.tags_json, source_json=excluded.source_json,
        confidence=excluded.confidence, sensitivity=excluded.sensitivity, allow_recall=excluded.allow_recall,
@@ -1012,7 +1032,8 @@ export function upsertMemory(db: DatabaseSync, memory: MemoryRecord): void {
        source_kind=excluded.source_kind, source_ref=excluded.source_ref, session_id=excluded.session_id,
        trust=excluded.trust, taint=excluded.taint, importance=excluded.importance, retention=excluded.retention,
        supersession_key=excluded.supersession_key, content_hash=excluded.content_hash,
-       last_verified_at=excluded.last_verified_at, expires_at=excluded.expires_at`
+       last_verified_at=excluded.last_verified_at, expires_at=excluded.expires_at, file_path=excluded.file_path,
+       feedback_score=excluded.feedback_score, feedback_at=excluded.feedback_at`
   ).run(
     memory.id, memory.kind, memory.status, memory.content, memory.subjectKey, memory.scope,
     JSON.stringify(memory.tags), JSON.stringify(memory.source), memory.confidence, memory.sensitivity,
@@ -1020,7 +1041,8 @@ export function upsertMemory(db: DatabaseSync, memory: MemoryRecord): void {
     memory.validUntil, memory.createdAt, memory.updatedAt, memory.lastRecalledAt, memory.recallCount,
     memory.tier, memory.originClass, memory.sourceKind, memory.sourceRef, memory.sessionId,
     memory.trust, memory.taint, memory.importance, memory.retention, memory.supersessionKey,
-    memory.contentHash, memory.lastVerifiedAt, memory.expiresAt
+    memory.contentHash, memory.lastVerifiedAt, memory.expiresAt, memory.filePath ?? null,
+    memory.feedbackScore ?? 0, memory.feedbackAt ?? null
   );
 }
 

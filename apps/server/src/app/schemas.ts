@@ -366,8 +366,44 @@ export const memorySettingsSchema = z.object({
   autoCapture: z.enum(["off", "experience"]).optional(),
   maxItems: z.number().int().min(1).max(50).optional(),
   maxChars: z.number().int().min(200).max(100000).optional(),
-  allowSensitive: z.boolean().optional()
+  allowSensitive: z.boolean().optional(),
+  preferenceCapture: z.enum(["off", "review"]).optional(),
+  alwaysOnMaxItems: z.number().int().min(1).max(10).optional(),
+  alwaysOnMaxChars: z.number().int().min(200).max(10000).optional(),
+  chatMaxItems: z.number().int().min(1).max(20).optional(),
+  taskMaxItems: z.number().int().min(1).max(20).optional(),
+  feedbackEnabled: z.boolean().optional(),
+  methodAutoLearn: z.boolean().optional()
 }).strict().refine((value) => Object.keys(value).length > 0, { message: "至少需要修改一个设置" });
+
+export const memoryFeedbackSchema = z.object({
+  useful: z.boolean(),
+  note: z.string().trim().max(500).optional()
+}).strict();
+
+export const memoryTierSchema = z.object({
+  tier: z.enum(MEMORY_TIERS),
+  importance: z.number().min(0).max(1).optional(),
+  retention: z.enum(MEMORY_RETENTIONS).optional(),
+  allowRecall: z.boolean().optional()
+}).strict();
+
+export const memorySupersedeSchema = z.object({
+  content: z.string().trim().min(1).max(8000),
+  reason: z.string().trim().min(1).max(500),
+  scope: z.string().trim().min(1).max(120).optional(),
+  tags: z.array(z.string().trim().min(1).max(60)).max(30).optional()
+}).strict();
+
+export const memoryProposalSchema = z.object({
+  kind: z.enum(["preference", "fact", "project", "commitment"]),
+  content: z.string().trim().min(1).max(8000),
+  subjectKey: z.string().trim().min(1).max(200),
+  scope: z.string().trim().min(1).max(120).optional(),
+  evidence: z.string().trim().min(1).max(2000),
+  sensitivity: z.enum(MEMORY_SENSITIVITIES).optional(),
+  tags: z.array(z.string().trim().min(1).max(60)).max(30).optional()
+}).strict();
 
 export const memorySensitiveSchema = z.object({
   sensitivity: z.enum(MEMORY_SENSITIVITIES),
@@ -385,6 +421,18 @@ export const memoryRecallSchema = z.object({
 }).strict();
 
 export const memoryCaptureSchema = z.object({ taskId: z.string().trim().min(1).max(100) }).strict();
+
+export const memoryMethodDecisionSchema = z.object({
+  decision: z.enum(["trial", "adopt", "revert"])
+}).strict();
+
+export const memoryPreviewSchema = z.object({
+  text: z.string().trim().min(1).max(20000),
+  scope: z.string().trim().min(1).max(120).optional(),
+  scopes: z.array(z.string().trim().min(1).max(120)).max(10).optional(),
+  maxItems: z.number().int().min(1).max(50).optional(),
+  maxChars: z.number().int().min(200).max(100000).optional()
+}).strict();
 
 export const memoryConsolidationSchema = z.object({
   scope: z.string().trim().min(1).max(120).optional(),

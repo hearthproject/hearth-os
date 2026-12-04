@@ -341,6 +341,7 @@ export const ChatBubble = memo(function ChatBubble({
         <div className="message-bubble user-bubble">
           {message.content && <CopyButton text={message.content} className="message-copy" />}
           {message.content && <p className="plain-message">{message.content}</p>}
+          {message.content && <RememberThisButton content={message.content} />}
           {message.attachments.length > 0 && (
             <div className="message-attachments">
               {message.attachments.map((attachment) => (
@@ -372,8 +373,44 @@ export const ChatBubble = memo(function ChatBubble({
   );
 });
 
-export function ChatExecutionSummary({ execution }: { execution: ChatExecution }) {
-  const [open, setOpen] = useState(false);
+function RememberThisButton({ content }: { content: string }) {
+  const client = useQueryClient();
+  const [saved, setSaved] = useState(false);
+  const remember = useMutation({
+    mutationFn: async (text: string) => {
+      const created = await api.memoryCreate({
+        kind: "preference",
+        content: text,
+        subjectKey: "preference.user." + Date.now().toString(36),
+        scope: "global",
+        tier: "curated",
+        confidence: "high",
+        source: { type: "user", id: null, label: "聊天里记住", excerpt: content.slice(0, 300) }
+      });
+      return api.memoryConfirm(created.id);
+    },
+    onSuccess: async () => {
+      setSaved(true);
+      await client.invalidateQueries({ queryKey: ["memory"] });
+    }
+  });
+  if (saved) return <span className="message-remembered"><Check size={11} /> 已记住</span>;
+  return (
+    <button
+      type="button"
+      className="message-remember"
+      title="把这条消息提炼成一条常驻记忆"
+      onClick={() => {
+        const text = window.prompt("要记住什么？（建议改成一句稳定、可复用的话）", content.slice(0, 600));
+        if (text?.trim()) remember.mutate(text.trim());
+      }}
+    >
+      <Brain size={11} /> 记住这条
+    </button>
+  );
+}
+
+export function ChatExecutionSummary({ execution }: { execution: ChatExecution }) {  const [open, setOpen] = useState(false);
   return (
     <div className="chat-execution">
       <button type="button" className="chat-execution-head" onClick={() => setOpen((value) => !value)} aria-expanded={open}>

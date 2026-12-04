@@ -475,6 +475,43 @@ export const api = {
   runMaintenance: () => request<MaintenanceSnapshot["latest"]>("/api/maintenance/run", { method: "POST" }),
   diagnosticsUrl: "/api/diagnostics",
   memory: () => request<MemorySnapshot>("/api/memory"),
+  memoryStorage: () => request<{
+    root: string;
+    storage: "files" | "database";
+    migration: { version: number; migratedAt: string; source: string; counts: Record<string, number> } | null;
+    report: Record<string, unknown> | null;
+    counts: { memories: number; files: number };
+  }>("/api/memory/storage"),
+  memoryReindex: () => request<{ memories: number; versions: number; conflicts: number; recalls: number; quarantined: number }>("/api/memory/reindex", { method: "POST" }),
+  memoryPreview: (text: string, scope = "chat") =>
+    request<{ memories: MemorySnapshot["memories"]; recalls: MemorySnapshot["recalls"]; contextPack: string; usedChars: number; budget: { maxItems: number; maxChars: number } }>(
+      `/api/memory/preview${query({ text, scope })}`
+    ),
+  memoryCreate: (input: {
+    kind: string;
+    content: string;
+    subjectKey: string;
+    scope?: string;
+    tags?: string[];
+    tier?: string;
+    confidence?: string;
+    source?: { type: string; id: string | null; label: string; excerpt: string | null };
+  }) => request<MemorySnapshot["memories"][number]>("/api/memory", { method: "POST", body: JSON.stringify(input) }),
+  memoryConfirm: (id: string) => request<MemorySnapshot["memories"][number]>(`/api/memory/${encodeURIComponent(id)}/confirm`, { method: "POST" }),
+  memoryUpdate: (id: string, input: { content?: string; tags?: string[]; reason: string }) =>
+    request<MemorySnapshot["memories"][number]>(`/api/memory/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(input) }),
+  memoryForget: (id: string) => request<unknown>(`/api/memory/${encodeURIComponent(id)}/forget`, { method: "POST" }),
+  memoryFeedback: (id: string, useful: boolean) =>
+    request<MemorySnapshot["memories"][number]>(`/api/memory/${encodeURIComponent(id)}/feedback`, { method: "POST", body: JSON.stringify({ useful }) }),
+  memoryTier: (id: string, tier: string, allowRecall = true) =>
+    request<MemorySnapshot["memories"][number]>(`/api/memory/${encodeURIComponent(id)}/tier`, { method: "POST", body: JSON.stringify({ tier, allowRecall }) }),
+  memorySupersede: (id: string, content: string, reason: string) =>
+    request<MemorySnapshot["memories"][number]>(`/api/memory/${encodeURIComponent(id)}/supersede`, { method: "POST", body: JSON.stringify({ content, reason }) }),
+  memoryResolveConflict: (id: string, resolution: string, note: string) =>
+    request<unknown>(`/api/memory/conflicts/${encodeURIComponent(id)}/resolve`, { method: "POST", body: JSON.stringify({ resolution, note }) }),
+  memoryMethods: () => request<{ methods: MemorySnapshot["memories"] }>("/api/memory/methods"),
+  memoryMethodDecision: (id: string, decision: "trial" | "adopt" | "revert") =>
+    request<MemorySnapshot["memories"][number]>(`/api/memory/${encodeURIComponent(id)}/method-decision`, { method: "POST", body: JSON.stringify({ decision }) }),
   libraryStatus: () => request<LibraryStatus & { roots: LibraryRoot[]; trashCount: number }>("/api/library/status"),
   libraryTree: (depth = 2, parentId?: string) =>
     request<{ nodes: LibraryTreeNode[] }>(`/api/library/tree${query({ depth, parentId })}`),
