@@ -1,4 +1,3 @@
-import { isEvaluationMemory } from "./draft-intent.ts";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import type {
@@ -7,8 +6,7 @@ import type {
   ContextPackItem,
   ContextPackLane,
   DecisionRecord,
-  EntityRecord,
-  MemoryRecord
+  EntityRecord
 } from "@hearth/core";
 import { estimateTokens, type ContextService } from "./context.ts";
 import { normalizeEntityText, type OntologyService } from "./ontology.ts";
@@ -219,20 +217,6 @@ export class ContextBroker {
         });
       }
     }
-    const allowedSensitive = this.service.store.getMemorySettings()?.allowSensitive ?? false;
-    for (const memory of this.service.store.listMemories({ status: "active", limit: 500 })) {
-      if (!memoryRecallAllowed(memory, allowedSensitive)) continue;
-      if (!isEvaluationMemory(input.query) && isEvaluationMemory(memory.content)) continue;
-      const lexical = lexicalScore(input.query, `${memory.subjectKey}\n${memory.tags.join(" ")}\n${memory.content}`);
-      if (lexical === 0 && !entityIds.size) continue;
-      const linked = this.service.store.listMemoryEntityLinks({ memoryId: memory.id }).some((link) => entityIds.has(link.entityId));
-      candidates.push({
-        item: memoryItem(memory),
-        lexical,
-        recency: recencyScore(memory.updatedAt),
-        graph: linked ? 1 : 0
-      });
-    }
     if (input.taskId && input.includeRecentContext !== false) {
       for (const contextItem of this.context.listItems(input.taskId, { limit: 100 }).items) {
         if (["notice", "summary", "checkpoint", "method"].includes(contextItem.kind)) continue;
@@ -423,16 +407,6 @@ function commitmentItem(commitment: import("@hearth/core").CommitmentRecord): Co
   });
 }
 
-function memoryItem(memory: MemoryRecord): ContextPackItem {
-  return makeItem({
-    ref: `mem:${memory.id}`, sourceKind: "memory", sourceId: memory.id,
-    title: `${memory.kind} · ${memory.subjectKey}`, summary: clipText(memory.content, 600),
-    confidence: memory.confidence === "high" ? "confirmed" : memory.confidence === "medium" ? "observed" : "inferred",
-    source: memory.source.label, validUntil: memory.validUntil ?? memory.expiresAt,
-    reason: "通过词面、实体或时间信号召回", score: 0.7, expandable: true
-  });
-}
-
 function summarizeForExpansion(item: ContextPackItem): ContextPackItem {
   const summary = clipText(item.summary, 180);
   return { ...item, lane: "recallable", summary, reason: "预算不足，仅保留 ref 与摘要", tokens: estimateTokens(`${item.title}\n${summary}`) + 8, expandable: true };
@@ -498,14 +472,6 @@ function recencyScore(iso: string): number {
 
 function sumTokens(items: ContextPackItem[]): number {
   return items.reduce((sum, item) => sum + item.tokens, 0);
-}
-
-function memoryRecallAllowed(memory: MemoryRecord, allowSensitive: boolean): boolean {
-  if (!memory.allowRecall || memory.taint !== "clean" || memory.originClass === "untrusted" || memory.trust === "none") return false;
-  if (memory.sensitivity !== "normal" && !allowSensitive) return false;
-  if (memory.validUntil && Date.parse(memory.validUntil) <= Date.now()) return false;
-  if (memory.expiresAt && Date.parse(memory.expiresAt) <= Date.now()) return false;
-  return true;
 }
 
 function formatValue(value: unknown): string {

@@ -1,6 +1,7 @@
 import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Brain, Check, Clock3, FolderOpen, Plus, RefreshCw, ShieldCheck, ThumbsDown, ThumbsUp, Trash2 } from "lucide-react";
+import { memoryDecayFactor } from "@hearth/core";
 import { api } from "../lib/api.ts";
 import { formatDate } from "../lib/format.ts";
 
@@ -18,25 +19,6 @@ const TABS = [
 ] as const;
 
 type TabId = (typeof TABS)[number]["id"];
-
-const HALF_LIFE: Record<string, number> = {
-  instructions: 730,
-  curated: 365,
-  prospective: 45,
-  episodic: 30
-};
-
-/** Mirrors apps/server/src/memory-recall.ts so the inspector shows the same decay. */
-function decayFactor(memory: Memory, now = Date.now()): number {
-  const reference = memory.lastRecalledAt || memory.updatedAt;
-  if (!reference) return 1;
-  const ageDays = Math.max(0, now - Date.parse(reference)) / 86_400_000;
-  const halfLife = HALF_LIFE[memory.tier] ?? 30;
-  const floor = memory.tier === "instructions" ? 0.85 : memory.tier === "curated" ? 0.7 : 0.4;
-  const recallBoost = Math.min(30, memory.recallCount * 3);
-  const decayed = Math.pow(0.5, Math.max(0, ageDays - recallBoost) / halfLife);
-  return floor + (1 - floor) * decayed;
-}
 
 function laneOf(memory: Memory): "always_on" | "on_demand" | "review" {
   if (memory.tier === "review") return "review";
@@ -273,7 +255,7 @@ function ConflictCard({ conflict, memories }: { conflict: MemorySnapshot["confli
 
 function MemoryCard({ memory }: { memory: Memory }) {
   const client = useQueryClient();
-  const decay = decayFactor(memory);
+  const decay = memoryDecayFactor(memory);
   const [busy, setBusy] = useState(false);
   async function run(action: () => Promise<unknown>) {
     setBusy(true);

@@ -98,29 +98,9 @@ export function reciprocalRankFusion(lanes: RankedLane[], k = 60): Map<string, F
   return fused;
 }
 
-const HALF_LIFE_DAYS: Record<string, number> = {
-  instructions: 730,
-  curated: 365,
-  prospective: 45,
-  episodic: 30
-};
+import { memoryDecayFactor } from "@hearth/core";
 
-/**
- * Exponential decay toward a floor. Instructions and curated background
- * knowledge decay slowly; episodic task notes decay in weeks. Explicit recall
- * slows decay (a memory that keeps proving useful stays warm).
- */
-export function memoryDecayFactor(memory: MemoryLike, now = Date.now()): number {
-  const reference = memory.lastRecalledAt || memory.updatedAt;
-  if (!reference) return 1;
-  const ageDays = Math.max(0, now - Date.parse(reference)) / 86_400_000;
-  const halfLife = HALF_LIFE_DAYS[memory.tier ?? "episodic"] ?? 30;
-  const floor = memory.tier === "instructions" ? 0.85 : memory.tier === "curated" ? 0.7 : 0.4;
-  const recallBoost = Math.min(30, (memory.recallCount ?? 0) * 3);
-  const effectiveAge = Math.max(0, ageDays - recallBoost);
-  const decayed = Math.pow(0.5, effectiveAge / halfLife);
-  return Number((floor + (1 - floor) * decayed).toFixed(4));
-}
+export { memoryDecayFactor };
 
 /** Compact provenance tuple shown by the memory inspector. */
 export function memoryProvenanceView(memory: {
