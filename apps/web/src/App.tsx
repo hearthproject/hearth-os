@@ -16,7 +16,6 @@ const OnboardingPage = lazy(() => pageLoaders.onboarding().then((module) => ({ d
 const SettingsPage = lazy(() => pageLoaders.settings().then((module) => ({ default: module.SettingsPage })));
 const SchedulesPage = lazy(() => pageLoaders.schedules().then((module) => ({ default: module.SchedulesPage })));
 const EvidencePage = lazy(() => pageLoaders.evidence().then((module) => ({ default: module.EvidencePage })));
-const ObservabilityPage = lazy(() => pageLoaders.observability().then((module) => ({ default: module.ObservabilityPage })));
 
 export default function App() {
   return (
@@ -39,7 +38,7 @@ export default function App() {
             <Route path="dossier" element={<Navigate to="/settings?tab=dossier" replace />} />
             <Route path="schedules" element={<Suspended><SchedulesPage /></Suspended>} />
             <Route path="evidence" element={<Suspended><EvidencePage /></Suspended>} />
-            <Route path="observability" element={<Suspended><ObservabilityPage /></Suspended>} />
+            <Route path="observability" element={<Navigate to="/settings?tab=diagnostics" replace />} />
             <Route path="connections" element={<Suspended><ConnectionsPage /></Suspended>} />
             <Route path="settings" element={<Suspended><SettingsPage /></Suspended>} />
             <Route path="*" element={<Navigate to="/" replace />} />

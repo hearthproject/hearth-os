@@ -91,7 +91,7 @@ title: 'Hearth OS 能力证据矩阵'
 | Prometheus histograms | implemented | `apps/server/src/observability/metrics.ts` | `metrics.test.ts`；`/api/metrics/prometheus` | sandbox/cost 未从所有路径自动记账 |
 | 结构化日志 | implemented | `apps/server/src/observability/logger.ts` | `logger.test.ts`；merge/worker 路由已接入 | 旧 console 调用尚未全部替换 |
 | Trace query API | implemented | `apps/server/src/app.ts` `/api/observability/*` | `observability-routes.test.ts` | 内存 exporter，重启清空 |
-| Observability UI | implemented | `apps/web/src/pages/ObservabilityPage.tsx` | `ObservabilityPage.render.test.tsx` | 无持久化历史与跨进程 trace |
+| Observability UI | implemented | `apps/web/src/components/DiagnosticsPanel.tsx`（设置 → 诊断） | `DiagnosticsPanel.render.test.tsx` | 无持久化历史与跨进程 trace |
 | Worker registry / lease / dispatch | implemented | `apps/server/src/workers/registry.ts`、`client.ts`、HTTP 路由 | `registry.test.ts` 3 场景；`client.test.ts` 4 场景 | registry 为单进程内存；远程客户端已实现，未跑跨机部署 |
 | Tenant token / quota | implemented | `apps/server/src/tenants/quota.ts`、`scheduler.ts` | `quota.test.ts`、路由 token scope；scheduler 真实 run acquire/release/usage | local 默认并发 2；USD 配额需 provider pricing 才能精确记账 |
 | 100 并发 soak | fixture_verified | `scripts/soak-100.ts` | `npm run bench:soak`、`apps/server/src/soak.test.ts` | fake model/tools，非真实 provider |

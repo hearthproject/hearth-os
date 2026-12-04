@@ -1,6 +1,6 @@
 # 可观测性、Worker 与配额
 
-更新：2026-11-29。实现位置：`apps/server/src/observability/`、`apps/server/src/workers/`、`apps/server/src/tenants/`。
+更新：2026-12-04。实现位置：`apps/server/src/observability/`、`apps/server/src/workers/`、`apps/server/src/tenants/`。界面入口：设置 → 诊断（`/settings?tab=diagnostics`，`DiagnosticsPanel`）。
 
 ## Span 层级
 

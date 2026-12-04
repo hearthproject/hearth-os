@@ -3,7 +3,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { api } from "../lib/api.ts";
 import type { ObservabilitySummaryView } from "../lib/types.ts";
-import { ObservabilityPage } from "./ObservabilityPage.tsx";
+import { DiagnosticsPanel } from "./DiagnosticsPanel.tsx";
 
 const summary: ObservabilitySummaryView = {
   summary: {
@@ -29,29 +29,30 @@ const summary: ObservabilitySummaryView = {
   tenants: [{ id: "local", name: "Local owner", quota: { maxConcurrency: 2, maxTokensPerDay: 1000000, maxUsdPerDay: 10 } }]
 };
 
-function renderPage() {
+function renderPanel() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <ObservabilityPage />
+      <DiagnosticsPanel />
     </QueryClientProvider>
   );
 }
 
-describe("ObservabilityPage", () => {
-  it("shows latency, tokens, cost, workers and an empty trace state", async () => {
+describe("DiagnosticsPanel", () => {
+  it("summarizes errors, latency, tokens, cost and the empty run state", async () => {
     vi.spyOn(api, "observabilitySummary").mockResolvedValue(summary);
     vi.spyOn(api, "observabilityTraces").mockResolvedValue({ traces: [], total: 0 });
-    renderPage();
+    renderPanel();
     await waitFor(() => expect(screen.getByText("12.5%")).toBeInTheDocument());
-    expect(screen.getByText("1234")).toBeInTheDocument();
+    expect(screen.getByText("有 1 个错误")).toBeInTheDocument();
+    expect(screen.getByText("1,234")).toBeInTheDocument();
     expect(screen.getByText("$0.0123")).toBeInTheDocument();
     expect(screen.getByText("1/2")).toBeInTheDocument();
-    expect(screen.getByText(/还没有 trace/)).toBeInTheDocument();
+    expect(screen.getByText(/还没有运行记录/)).toBeInTheDocument();
     expect(screen.getByText(/调度失败累计 1 次/)).toBeInTheDocument();
   });
 
-  it("renders a trace tree with errors", async () => {
+  it("renders a readable trace tree with translated span names", async () => {
     vi.spyOn(api, "observabilitySummary").mockResolvedValue(summary);
     vi.spyOn(api, "observabilityTraces").mockResolvedValue({
       total: 1,
@@ -77,9 +78,11 @@ describe("ObservabilityPage", () => {
         }]
       }]
     });
-    renderPage();
-    await waitFor(() => expect(screen.getByText("task")).toBeInTheDocument());
-    expect(screen.getByText("tool")).toBeInTheDocument();
-    expect(screen.getAllByText(/hearth\.task_id=t1/).length).toBeGreaterThan(0);
+    renderPanel();
+    await waitFor(() => expect(screen.getAllByText("任务").length).toBeGreaterThan(0));
+    expect(screen.getAllByText("工具调用").length).toBeGreaterThan(0);
+    expect(screen.getByText("失败")).toBeInTheDocument();
+    expect(screen.getByText("任务=t1")).toBeInTheDocument();
+    expect(screen.getByText("工具=shell")).toBeInTheDocument();
   });
 });

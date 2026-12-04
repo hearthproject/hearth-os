@@ -27,8 +27,9 @@ import { ExecutorSettingsPanel } from "../components/ExecutorSettingsPanel.tsx";
 import { DataSettingsPanel } from "../components/DataSettingsPanel.tsx";
 import { DossierPanel } from "../components/DossierPanel.tsx";
 import { AppearanceSettingsPanel } from "../components/AppearanceSettingsPanel.tsx";
+import { DiagnosticsPanel } from "../components/DiagnosticsPanel.tsx";
 
-type SettingsTab = "appearance" | "executors" | "models" | "dossier" | "data";
+type SettingsTab = "appearance" | "executors" | "models" | "dossier" | "data" | "diagnostics";
 
 interface ProfileDraft {
   name: string;
@@ -47,7 +48,8 @@ const TABS: Array<{ id: SettingsTab; label: string }> = [
   { id: "executors", label: "执行器" },
   { id: "models", label: "模型" },
   { id: "dossier", label: "档案" },
-  { id: "data", label: "数据" }
+  { id: "data", label: "数据" },
+  { id: "diagnostics", label: "诊断" }
 ];
 
 function isSettingsTab(value: string | null): value is SettingsTab {
@@ -113,6 +115,7 @@ export function SettingsPage() {
           {tab === "models" && <ModelsTab />}
           {tab === "dossier" && <DossierPanel />}
           {tab === "data" && <DataSettingsPanel />}
+          {tab === "diagnostics" && <DiagnosticsPanel />}
         </div>
       </div>
     </div>
