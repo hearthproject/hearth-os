@@ -16,46 +16,28 @@ import {
 } from "lucide-react";
 import { api } from "../lib/api.ts";
 import { formatDate } from "../lib/format.ts";
-import { executorLabel, taskKindLabel } from "../lib/labels.ts";
+import { executorLabel } from "../lib/labels.ts";
 import type {
   ApprovalMode,
   ExecutorId,
   ScheduleRecord,
-  ScheduleRunStatus,
-  TaskKind
+  ScheduleRunStatus
 } from "../lib/types.ts";
-
-const PRESETS = [
-  { id: "hourly", label: "每小时", cron: "0 * * * *" },
-  { id: "daily", label: "每天 09:00", cron: "0 9 * * *" },
-  { id: "weekdays", label: "工作日 09:00", cron: "0 9 * * 1-5" },
-  { id: "weekly", label: "每周一 09:00", cron: "0 9 * * 1" },
-  { id: "monthly", label: "每月 1 日 09:00", cron: "0 9 1 * *" },
-  { id: "advanced", label: "高级 Cron", cron: "" }
-] as const;
-
-const TASK_KINDS: TaskKind[] = ["general", "workspace", "delivery"];
 
 interface ScheduleDraft {
   id?: string;
   name: string;
   prompt: string;
-  cron: string;
-  timezone: string;
   executorId: ExecutorId;
   approvalMode: ApprovalMode;
-  taskKind: TaskKind;
   enabled: boolean;
 }
 
 const EMPTY_DRAFT: ScheduleDraft = {
   name: "",
   prompt: "",
-  cron: "0 9 * * *",
-  timezone: "Asia/Shanghai",
   executorId: "native",
   approvalMode: "full",
-  taskKind: "general",
   enabled: true
 };
 
@@ -81,11 +63,8 @@ export function SchedulesPage() {
       id: schedule.id,
       name: schedule.name,
       prompt: schedule.prompt,
-      cron: schedule.cron,
-      timezone: schedule.timezone,
       executorId: schedule.executorId,
       approvalMode: schedule.approvalMode,
-      taskKind: schedule.taskKind,
       enabled: schedule.enabled
     });
     setNotice(null);
@@ -97,8 +76,8 @@ export function SchedulesPage() {
 
   async function save() {
     if (!draft) return;
-    if (!draft.name.trim() || !draft.prompt.trim() || !draft.cron.trim()) {
-      setNotice({ tone: "error", text: "请填写名称、提示词和运行时间。" });
+    if (!draft.name.trim() || !draft.prompt.trim()) {
+      setNotice({ tone: "error", text: "请填写名称和任务描述。" });
       return;
     }
     setBusy("save");
@@ -107,17 +86,14 @@ export function SchedulesPage() {
       const input = {
         name: draft.name.trim(),
         prompt: draft.prompt.trim(),
-        cron: draft.cron.trim(),
-        timezone: draft.timezone.trim() || "Asia/Shanghai",
         executorId: draft.executorId,
         approvalMode: draft.approvalMode,
-        taskKind: draft.taskKind,
         enabled: draft.enabled
       };
       if (draft.id) await api.updateSchedule(draft.id, input);
       else await api.createSchedule(input);
       setDraft(null);
-      setNotice({ tone: "ok", text: draft.id ? "定时任务已更新。" : "定时任务已创建，会按计划进入专属对话。" });
+      setNotice({ tone: "ok", text: draft.id ? "定时任务已更新。" : "定时任务已创建，会按描述里的时间触发。" });
       await refreshSchedules();
     } catch (error) {
       setNotice({ tone: "error", text: errorMessage(error) });
@@ -185,7 +161,7 @@ export function SchedulesPage() {
       <div className="page-head">
         <div>
           <h1>定时任务</h1>
-          <p className="page-meta">按固定时间自动创建任务。每次执行都会进入专属对话，进度、结果和失败原因都能回看。</p>
+          <p className="page-meta">写下要做什么、什么时候触发；到点会自动创建任务并进入专属对话，进度、结果和失败原因都能回看。</p>
         </div>
         <div className="page-actions">
           <button className="icon-button" aria-label="刷新定时任务" title="刷新定时任务" onClick={() => void schedulesQuery.refetch()} disabled={schedulesQuery.isFetching}>
@@ -223,47 +199,14 @@ export function SchedulesPage() {
               )}
             </label>
             <label className="span-2">
-              <span>固定提示词</span>
+              <span>任务描述</span>
               <textarea
-                rows={4}
+                rows={5}
                 value={draft.prompt}
                 onChange={(event) => updateDraft("prompt", event.target.value)}
-                placeholder="每次运行都会把这段内容作为任务目标。"
+                placeholder="描述要做什么、什么时候触发。例如：每天 09:00、12:30、18:00 汇总行业动态并输出简报。"
               />
-            </label>
-            <label>
-              <span>运行频率</span>
-              <select
-                value={presetForCron(draft.cron)}
-                onChange={(event) => {
-                  const preset = PRESETS.find((item) => item.id === event.target.value);
-                  if (preset && preset.id !== "advanced") updateDraft("cron", preset.cron);
-                  else updateDraft("cron", "");
-                }}
-              >
-                {PRESETS.map((preset) => <option key={preset.id} value={preset.id}>{preset.label}</option>)}
-              </select>
-            </label>
-            <label>
-              <span>时区</span>
-              <input value={draft.timezone} onChange={(event) => updateDraft("timezone", event.target.value)} spellCheck={false} />
-            </label>
-            <label className="span-2">
-              <span>Cron 表达式</span>
-              <input
-                value={draft.cron}
-                onChange={(event) => updateDraft("cron", event.target.value)}
-                placeholder="0 9 * * 1-5"
-                spellCheck={false}
-                className="mono"
-              />
-              <small className="field-hint">格式：分 时 日 月 周。预设之外的时间可以直接修改这里。</small>
-            </label>
-            <label>
-              <span>任务类型</span>
-              <select value={draft.taskKind} onChange={(event) => updateDraft("taskKind", event.target.value as TaskKind)}>
-                {TASK_KINDS.map((kind) => <option key={kind} value={kind}>{taskKindLabel(kind)}</option>)}
-              </select>
+              <small className="field-hint">把任务内容和触发时间写在一起；一天有多个固定时间点时依次列出即可。</small>
             </label>
             <label className="check-row span-2">
               <input type="checkbox" checked={draft.enabled} onChange={(event) => updateDraft("enabled", event.target.checked)} />
@@ -300,9 +243,6 @@ export function SchedulesPage() {
 
               <div className="schedule-tags">
                 <span>{executorLabel(schedule.executorId)}</span>
-                <span>{taskKindLabel(schedule.taskKind)}</span>
-                <span className="mono">{schedule.cron}</span>
-                <span>{schedule.timezone}</span>
               </div>
 
               <div className="schedule-meta">
@@ -383,10 +323,6 @@ function runStatusLabel(status: ScheduleRunStatus): string {
   if (status === "failed") return "失败";
   if (status === "skipped") return "已跳过";
   return "已取消";
-}
-
-function presetForCron(cron: string): string {
-  return PRESETS.find((preset) => preset.id !== "advanced" && preset.cron === cron)?.id ?? "advanced";
 }
 
 function errorMessage(error: unknown): string {

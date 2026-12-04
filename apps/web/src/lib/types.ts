@@ -708,7 +708,7 @@ export interface ScheduleRunSnapshot {
 export interface ScheduleInput {
   name: string;
   prompt: string;
-  cron: string;
+  cron?: string;
   timezone?: string;
   executorId?: ExecutorId;
   approvalMode?: ApprovalMode;
