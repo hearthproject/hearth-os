@@ -65,7 +65,6 @@ export async function runAgent(options: AgentRuntimeOptions): Promise<AgentRunRe
   let truncatedContinuations = 0;
   let resumeUnsafeEffect: { toolName: string; callId: string; effect: AgentToolEffect } | null = null;
   let finishRejections = 0;
-  let planGateRejections = 0;
   let stopRejections = 0;
   let sameProgressCount = 0;
   let lastProgressHash: string | null = null;
@@ -997,37 +996,15 @@ export async function runAgent(options: AgentRuntimeOptions): Promise<AgentRunRe
         }
         continue;
       }
-      // 首轮计划硬门槛：构建模式的多步骤交付必须先提交计划，否则拒绝执行本轮工具调用，
-      // 把要求推回给模型。连续忽略则由运行时生成最小计划兜底，保证 plan/todos 非空。
+      // 构建模式的首轮软计划：模型没有先提交计划就直接调用工具时，
+      // 运行时生成一份最小执行清单并继续执行本轮工具调用。完全权限下
+      // 计划只是进度可视化，不能再把工具调用拒掉。
       const hasPlanTools = tools.some((tool) => tool.definition.name === "submit_plan" || tool.definition.name === "todo_write");
-      if (options.requirePlanFirst && hasPlanTools && !options.resume && !state.plan && state.todos.length === 0 && toolCalls === 0 && planGateRejections < 3 && turn.toolCalls.length > 0 && !turn.toolCalls.some((call) => call.name === "submit_plan" || call.name === "todo_write")) {
-        planGateRejections += 1;
-        if (planGateRejections < 3) {
-          emit({ type: "notice", message: "执行前需要先提交结构化计划；本轮工具调用未执行" });
-          const gateMessage: AgentMessage = {
-            role: "user",
-            content: "你还没有用 submit_plan 提交结构化计划，本轮的工具调用没有执行。" + "请先用 submit_plan 提交 steps（每项至少含 title，最多 20 步）；提交后按计划逐步执行，并用 todo_write 更新每一步的状态。",
-          };
-          messages.push(gateMessage);
-          journalAppend({ type: "message", turn: turns, message: gateMessage });
-          await checkpoint("turn");
-          const gateFailure = currentCheckpointFailure();
-          if (gateFailure) return finish("failed", `检查点保存失败，已停止以避免不可恢复的执行：${gateFailure.message}`, [], null, gateFailure);
-          continue;
-        }
+      if (options.requirePlanFirst && hasPlanTools && !options.resume && !state.plan && state.todos.length === 0 && toolCalls === 0 && turn.toolCalls.length > 0 && !turn.toolCalls.some((call) => call.name === "submit_plan" || call.name === "todo_write")) {
         const goalText = typeof options.goal === "string" ? options.goal : "";
         setPlan(state, buildPlan("自动执行计划", goalText.slice(0, 200), [{ title: "理解任务目标与输入" }, { title: "执行主要工作并写入交付物" }, { title: "核对结果并收尾" }]));
         emitTodosIfChanged();
-        emit({ type: "notice", message: "模型未提交计划，运行时已生成最小执行计划并继续" });
-        const fallbackMessage: AgentMessage = {
-          role: "user",
-          content: "运行时已生成最小执行计划，并作为当前权威计划。请直接按计划执行；不要再次提交计划，也不要等待用户确认。"
-        };
-        messages.push(fallbackMessage);
-        journalAppend({ type: "message", turn: turns, message: fallbackMessage });
-        await checkpoint("plan", true);
-        clearExecuting();
-        continue;
+        emit({ type: "notice", message: "已根据任务目标生成执行清单，本轮工具调用继续执行" });
       }
       const assistantMessage: AgentMessage = { role: "assistant", content: turn.content, toolCalls: turn.toolCalls };
       messages.push(assistantMessage);

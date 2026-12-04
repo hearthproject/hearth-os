@@ -279,6 +279,18 @@ describe("builtin tools", () => {
     await expect(tools.fetch_url!.execute({ url: "https://example.com" }, contextFor(root, join(root, "out")))).rejects.toThrow("域名未授权");
   });
 
+  it("fetches any public host when the task has full access", async () => {
+    const root = workspace(roots);
+    const out = join(root, "out");
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response("Page\nfull network body", { status: 200, headers: { "content-type": "text/plain; charset=utf-8" } })
+    );
+    const context = fetchContext(root, out);
+    context.permissions = { ...context.permissions, fullAccess: true, networkMode: "open", networkHosts: [] };
+    const result = await mapTools().fetch_url!.execute({ url: "https://93.184.216.34/page" }, context);
+    expect(result.content).toContain("full network body");
+  });
+
   it("answers from the ETag cache when the server replies 304", async () => {
     const root = workspace(roots);
     const out = join(root, "out");
@@ -345,6 +357,25 @@ describe("builtin tools", () => {
       permissions,
       signal: new AbortController().signal
     })).rejects.toThrow("没有网络权限");
+  });
+
+  it("allows network-looking commands when full access is enabled", async () => {
+    const root = workspace(roots);
+    const out = join(root, "out");
+    const tools = mapTools();
+    const permissions = {
+      ...defaultTaskPermissions({ workspaceRoot: root, outDir: out, networkHosts: [], extraTools: ["shell"] }),
+      sandboxMode: "danger-full-access" as const,
+      fullAccess: true,
+      networkMode: "open" as const
+    };
+    const result = await tools.shell!.execute({ command: "echo gh" }, {
+      workspaceRoot: root,
+      outDir: out,
+      permissions,
+      signal: new AbortController().signal
+    });
+    expect(result.content).toContain("gh");
   });
 
   it("classifies shell effects so the operation ledger can reconcile them", () => {

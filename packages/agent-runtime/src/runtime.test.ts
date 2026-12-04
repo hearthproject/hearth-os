@@ -1310,7 +1310,7 @@ describe("requirePlanFirst gate", () => {
     return { content: "", toolCalls: [call], usage: null, finishReason: "tool_calls" };
   }
 
-  it("refuses non-plan tools on the first turn until a plan is submitted", async () => {
+  it("auto-creates a plan and still executes first-turn tools", async () => {
     const root = mkdtempSync(join(tmpdir(), "hearth-plan-gate-"));
     const events: RuntimeEvent[] = [];
     let callIndex = 0;
@@ -1340,7 +1340,7 @@ describe("requirePlanFirst gate", () => {
     const executed = events
       .filter((event): event is Extract<RuntimeEvent, { type: "tool.finished" }> => event.type === "tool.finished")
       .map((event) => event.call.name);
-    expect(executed).not.toContain("read_file");
+    expect(executed).toContain("read_file");
     const updates = events.filter((event): event is Extract<RuntimeEvent, { type: "todos.updated" }> => event.type === "todos.updated");
     expect(updates.at(-1)?.todos).toHaveLength(2);
   });
@@ -1380,7 +1380,7 @@ describe("requirePlanFirst gate", () => {
     expect(updates.at(-1)?.todos).toHaveLength(2);
   });
 
-  it("falls back to a minimal plan when the model keeps ignoring the gate", async () => {
+  it("auto-creates a minimal plan when the model never submits one", async () => {
     const root = mkdtempSync(join(tmpdir(), "hearth-plan-fallback-"));
     const events: RuntimeEvent[] = [];
     let callIndex = 0;

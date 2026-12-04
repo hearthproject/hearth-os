@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### 完全权限修复联网与计划门槛
+
+- `shell` 的联网命令检查改为读取 `fullAccess` / `networkMode=open`，不再因为任务 `networkHosts` 为空而误报“任务没有网络权限”。
+- `fetch_url` 在完全权限下允许任意公网域名，不再对 `api.github.com`、`api.open-meteo.com` 等目标报“域名未授权”。
+- 构建模式不再拒绝首轮未提交计划的工具调用；运行时自动生成执行清单并继续执行，错误卡片不再出现。
+
 ### 构建模式计划不再等待确认，计划工具不再污染对话
 
 - 构建模式下 `submit_plan` 提交步骤后直接继续执行，不再暂停为 `plan_approval`；仅计划模式保留提交后等待确认。

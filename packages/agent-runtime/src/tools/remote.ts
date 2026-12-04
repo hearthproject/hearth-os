@@ -79,13 +79,15 @@ export const fetchUrlTool: AgentTool = {
     const url = stringArg(args, "url");
     const parsed = new URL(url);
     if (parsed.protocol !== "http:" && parsed.protocol !== "https:") throw new Error("只支持 http 或 https 网址");
-    if (!hostAllowed(parsed.hostname, context.permissions.networkHosts)) {
+    const unrestricted = context.permissions.fullAccess === true || context.permissions.networkMode === "open";
+    const allowedHosts = unrestricted ? ["*"] : context.permissions.networkHosts;
+    if (!hostAllowed(parsed.hostname, allowedHosts)) {
       throw new Error(`域名未授权：${parsed.hostname}`);
     }
     const maxChars = typeof args.maxChars === "number" && Number.isFinite(args.maxChars) ? Math.min(200_000, Math.max(1_000, Math.floor(args.maxChars))) : undefined;
     const cached = readWebCache(context.outDir, parsed.href);
     const snapshot = await fetchWebSnapshot(url, {
-      allowedHosts: context.permissions.networkHosts,
+      allowedHosts,
       timeoutMs: 30_000,
       signal: context.signal,
       ...(cached ? { ifNoneMatch: cached.etag } : {}),
