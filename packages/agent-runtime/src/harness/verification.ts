@@ -127,9 +127,7 @@ async function runVerificationCommand(command: string, context: AgentToolContext
     command,
     cwd: context.workspaceRoot,
     outDir: context.outDir,
-    timeoutMs,
-    ...(context.sandbox ? { sandbox: context.sandbox } : {}),
-    ...(!context.sandbox && context.permissions.sandboxMode === "danger-full-access" ? { unsafeNoSandbox: true } : {})
+    timeoutMs
   });
   const output = run.output.trim();
   const failed = run.running || run.exitCode !== 0;

@@ -39,7 +39,7 @@ Harbor 测试只认 `HARBOR_PYTHON` 或本仓 `.hearth/harbor-venv`，不会自�
 ```bash
 npm run bench:suite -- --suite tasks.jsonl --report report.json \
   --model <模型> --base-url <地址> --api-key "$HEARTH_MODEL_API_KEY" \
-  --workers 2 --quota-minutes 180 --retries 1 --sandbox docker
+  --workers 2 --quota-minutes 180 --retries 1
 
 npm run bench:report -- --input report.json --markdown report.md --csv report.csv
 ```

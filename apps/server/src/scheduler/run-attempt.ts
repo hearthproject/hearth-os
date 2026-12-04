@@ -18,7 +18,6 @@ import { checkpointSnapshotFromEvent, RUNTIME_CHECKPOINT_EVENT, runtimeJournalEv
 import type { ApprovalMode, BudgetDimension, BudgetExhaustion, ContextItem, ContextSettings, ContextUsageSnapshot, DelegationJob, DelegationResult, ExecutorId, ExecutorSettings, FailureCause, FailureDiagnosis, HandoffPacket, HandoffRecord, RunBudget, RunCheckpointProof, RunCheckpointRecord, RunRecord, TaskError, TaskFollowUpRecord, TaskLease, TaskPauseResult, TaskProgressDetail, TaskRecord, TaskResumeReference, TeamOutcome } from "@hearth/core";
 import { runCodex } from "@hearth/codex-executor";
 import type { DshApprovalOutcome, DshApprovalRequest, DshContextEvent } from "@hearth/deepseek-executor";
-import type { ApprovalRequest, ApprovalManager, PendingToolApproval, ToolApprovalDecision } from "../approvals.ts";
 import type { HostKernel } from "../host-kernel.ts";
 import { actionDigest, decideActionPolicy, resolveAction, type ActionFileTarget, type ActionProposal, type PermissionMode, type ResolvedAction } from "../action-resolver.ts";
 import { createFileArtifact, missingExpectedOutputs, publishArtifacts } from "../artifacts.ts";
@@ -52,7 +51,6 @@ import { canBlindRetry, classifyFailureClass, decideDisposition } from "../failu
 import type { CommandRunner } from "../github.ts";
 import { MemoryService, projectMemoryScope } from "../memory.ts";
 import { DEFAULT_LEASE_HEARTBEAT_MS, LeaseError, TaskLeaseService } from "../leases.ts";
-import { SandboxService } from "../sandbox.ts";
 import { toolApprovalSummary } from "../tool-policy.ts";
 import { classifyTool } from "../action-policy.ts";
 import { createMcpTools, parseMcpToolName } from "../mcp-tools.ts";
@@ -81,7 +79,7 @@ import type { HearthService } from "../service.ts";
 import { createControlGoalTools } from "../goal-tools.ts";
 import type { GoalService } from "../goals.ts";
 import { buildPlanningPrompt, type PlanService } from "../plans.ts";
-import { buildDeliveryRepairPrompt, buildTaskPrompt, prepareWorkspace, UnsupportedInputError, type PreparedWorkspace, type TaskApprovalKind } from "../workspace.ts";
+import { buildDeliveryRepairPrompt, buildTaskPrompt, prepareWorkspace, UnsupportedInputError, type PreparedWorkspace } from "../workspace.ts";
 import { wantsDirectFileRead, wantsPublicWebResearch, wantsScreenshot } from "../task-intent.ts";
 import type { WebSearchService } from "../web-search.ts";
 import type { SkillService } from "../skills/service.ts";
@@ -108,12 +106,6 @@ interface AttemptResult {
   queuedFollowUp?: boolean;
 }
 
-function approvalKindForTask(task: TaskRecord): TaskApprovalKind | null {
-  const outputs = task.expectedOutputs ?? [];
-  if (outputs.includes("pr-preview.json")) return "github.publish-pr";
-  if (outputs.includes("pr-review.md")) return "github.comment";
-  return null;
-}
 
 function throwExecutionFailure(message: string, failure: AgentFailure | undefined): never {
   const error = new Error(message) as Error & { agentFailure?: AgentFailure };
@@ -731,19 +723,6 @@ export async function runAttempt(host: SchedulerHost, input: {
         threadId: result.threadId,
         usage: runUsage
       };
-      const approvalKind = host.service.permissionModeForTask(task) === "full" ? null : approvalKindForTask(task);
-      if (approvalKind) {
-        if (!host.approvals) throw new Error("审批管理器未启动，无法安全执行外部动作");
-        const request = await host.buildApproval(task, approvalKind, prepared);
-        host.assertLease(taskId, run.leaseEpoch ?? 0, controller.signal.aborted && host.stopping);
-        host.service.updateTask(taskId, {
-          status: "waiting_approval", currentRunId: runId, nextAction: "等待你确认外部动作",
-          error: null, resultSummary: finalText
-        }, runId);
-        host.goals?.onTaskGated(task, "approval");
-        await host.approvals.request({ ...request, taskId, runId, ...(task.goalId ? { goalId: task.goalId } : {}) });
-        return { status: "waiting_approval", run: completedRun, executorId, outDir, error: null, failure: null, aborted: controller.signal.aborted, leaseLost: false, cancelled: false };
-      }
       if (host.hasPendingFollowUp(taskId)) {
         host.service.updateTask(taskId, {
           status: "running", currentRunId: runId, nextAction: "收到补充信息，正在继续",
@@ -947,41 +926,9 @@ export async function authorizeNativeTool(host: SchedulerHost, input: {
     if (enforcement && !enforcement.allow) {
       return { allowed: false, reason: `策略拒绝（${enforcement.evaluation.ruleId ?? "默认规则"}）：${enforcement.reason}` };
     }
-    const requiresApproval = enforcement ? enforcement.requireApproval : actionPolicy.requiresApproval;
-    if (!requiresApproval) {
-      return { allowed: true };
-    }
-    const decision = await host.requestToolApproval({
-      task: input.task,
-      run: input.run,
-      toolName,
-      summary,
-      target: action.kind === "mcp" && action.mcp
-        ? {
-            tool: toolName,
-            serverId: action.mcp.serverId,
-            serverTool: action.mcp.toolName,
-            argumentsDigest: action.mcp.argumentsDigest,
-            arguments: visibleArgumentsValue
-          }
-        : { tool: toolName, arguments: visibleArgumentsValue },
-      preview: action.kind === "browser" && action.browser
-        ? {
-            arguments: visibleArgumentsValue,
-            browser: {
-              url: action.browser.url,
-              action: action.browser.action,
-              elementRef: action.browser.elementRef ?? null,
-              risk: action.risk
-            }
-          }
-        : { arguments: visibleArgumentsValue },
-      action,
-      signal: input.signal
-    });
-    return decision.allowed
-      ? { allowed: true }
-      : { allowed: false, reason: decision.reason };
+    // Foreground tool prompts are gone: the policy engine still denies, but
+    // there is no interactive approval gate on this path.
+    return { allowed: true };
 }
 
 export async function authorizeDshTool(host: SchedulerHost, input: {
@@ -1011,78 +958,9 @@ export async function authorizeDshTool(host: SchedulerHost, input: {
       );
       return "rejected";
     }
-    const requiresApproval = enforcement ? enforcement.requireApproval : classification.requiresApproval;
-    if (!requiresApproval) {
-      return "allowed-once";
-    }
-    const decision = await host.requestToolApproval({
-      task: input.task,
-      run: input.run,
-      toolName: input.request.toolName,
-      summary: dshToolApprovalSummary(input.request),
-      target: metadata,
-      preview: metadata,
-      signal: input.signal
-    });
-    if (decision.allowed) return "allowed-once";
-    if (input.signal.aborted || decision.reason === "任务已取消") return "cancelled";
-    return "rejected";
-}
-
-export async function requestToolApproval(host: SchedulerHost, input: {
-    task: TaskRecord;
-    run: RunRecord;
-    toolName: string;
-    summary: string;
-    target: Record<string, unknown>;
-    preview: Record<string, unknown>;
-    action?: ResolvedAction;
-    signal: AbortSignal;
-  }): Promise<ToolApprovalDecision> {
-    if (!host.approvals) {
-      return { allowed: false, reason: "审批管理器未启动，敏感工具没有执行" };
-    }
-    let pending: PendingToolApproval;
-    try {
-      pending = await host.approvals.requestTool({
-        taskId: input.task.id,
-        runId: input.run.id,
-        toolName: input.toolName,
-        summary: input.summary,
-        target: input.target,
-        preview: input.preview,
-        ...(input.action ? { action: input.action } : {})
-      });
-    } catch (error) {
-      return { allowed: false, reason: `无法创建工具审批：${errorMessage(error)}` };
-    }
-    return host.awaitToolApproval(pending, input.signal);
-}
-
-export function awaitToolApproval(host: SchedulerHost, pending: PendingToolApproval, signal: AbortSignal): Promise<ToolApprovalDecision> {
-    if (signal.aborted) {
-      host.approvals?.cancelToolApproval(pending.approval.id, "任务已取消");
-      return Promise.resolve({ allowed: false, reason: "任务已取消" });
-    }
-    return new Promise<ToolApprovalDecision>((resolve) => {
-      let settled = false;
-      const finish = (decision: ToolApprovalDecision): void => {
-        if (settled) return;
-        settled = true;
-        signal.removeEventListener("abort", onAbort);
-        resolve(decision);
-      };
-      const onAbort = (): void => {
-        host.approvals?.cancelToolApproval(pending.approval.id, "任务已取消");
-        finish({ allowed: false, reason: "任务已取消" });
-      };
-      signal.addEventListener("abort", onAbort, { once: true });
-      if (signal.aborted) {
-        onAbort();
-        return;
-      }
-      pending.decision.then(finish, (error) => finish({ allowed: false, reason: errorMessage(error) }));
-    });
+    // Foreground tool prompts are gone: the policy engine still denies, but
+    // there is no interactive approval gate on this path.
+    return "allowed-once";
 }
 
 

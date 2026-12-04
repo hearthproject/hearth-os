@@ -15,7 +15,6 @@ import { EXECUTOR_IDS } from "@hearth/core";
 import { redactSecrets } from "./context.ts";
 import { WORKSPACE_DIR } from "./config.ts";
 import type { HearthService } from "./service.ts";
-import type { SandboxService } from "./sandbox.ts";
 import { TaskGraphError, TaskGraphService } from "./task-graph.ts";
 
 const SAFE_DELEGATION_TOOLS = [
@@ -52,7 +51,6 @@ export interface DelegationServiceOptions {
   service: HearthService;
   workspaceRoot?: string;
   now?: () => Date;
-  sandbox?: SandboxService;
   taskGraph?: TaskGraphService;
 }
 
@@ -72,14 +70,12 @@ export class DelegationService {
   private readonly service: HearthService;
   private readonly workspaceRoot: string;
   private readonly now: () => Date;
-  private readonly sandbox: SandboxService | undefined;
   private readonly taskGraph: TaskGraphService;
 
   constructor(options: DelegationServiceOptions) {
     this.service = options.service;
     this.workspaceRoot = resolve(options.workspaceRoot ?? join(WORKSPACE_DIR, "delegations"));
     this.now = options.now ?? (() => new Date());
-    this.sandbox = options.sandbox;
     this.taskGraph = options.taskGraph ?? new TaskGraphService(options.service);
   }
 
@@ -122,16 +118,6 @@ export class DelegationService {
     const permissions = this.derivePermissions(parent, workspacePolicy, input.requestedPermissions);
     permissions.tools = toolPolicy;
     const networkPolicy = this.deriveNetwork(parent, input.networkPolicy);
-    this.sandbox?.evaluate({
-      workspaceRoot: permissions.readRoots[0] ?? parent.outputDir,
-      permissions,
-      allowedProcesses: toolPolicy.includes("shell") ? ["shell"] : []
-    }, {
-      readPaths: permissions.readRoots,
-      writePaths: permissions.writeRoots,
-      networkHosts: networkPolicy,
-      tools: toolPolicy
-    });
     const now = this.now().toISOString();
     let job: DelegationJob = {
       id,

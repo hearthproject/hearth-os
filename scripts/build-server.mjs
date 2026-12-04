@@ -1,6 +1,5 @@
 import { build } from "esbuild";
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { dirname, join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -101,70 +100,6 @@ for (const name of ["cmaps", "standard_fonts", "wasm"]) {
   const source = join(pdfjsRoot, name);
   if (!existsSync(source)) throw new Error(`missing pdfjs asset directory: ${source}`);
   cpSync(source, join(pdfjsAssets, name), { recursive: true });
-}
-
-const nativeRoot = join(resourcesRoot, "native");
-const nativeHelper = join(repoRoot, "apps", "native", "bin", "hearth-native.exe");
-if (existsSync(nativeHelper)) {
-  mkdirSync(nativeRoot, { recursive: true });
-  cpSync(nativeHelper, join(nativeRoot, "hearth-native.exe"));
-} else {
-  throw new Error(`missing Windows native helper: ${nativeHelper}; run npm run build:native first`);
-}
-
-const sandboxRoot = join(resourcesRoot, "sandbox", "windows-acl");
-const sandboxPackageRoot = join(repoRoot, "node_modules", "@deepseek-ai", "dsh-sandbox-windows-acl");
-const copiedPackages = new Set();
-if (existsSync(sandboxPackageRoot)) {
-  rmSync(sandboxRoot, { recursive: true, force: true });
-  copyPackageTree("@deepseek-ai/dsh-sandbox-windows-acl");
-} else {
-  console.warn(`windows ACL runner package is not installed; packaged shell tasks will fail closed (${sandboxPackageRoot})`);
-}
-
-// Copy the package and its dependency closure into one flat node_modules.
-// The previous implementation nested every dependency under its parent, which
-// produced 300+ character paths that makensis cannot open on Windows.
-
-function copyPackageTree(name, from = repoRoot, optional = false) {
-  if (copiedPackages.has(name)) return;
-  const source = resolvePackageRoot(name, from);
-  if (!source) {
-    if (!optional) console.warn(`sandbox dependency is not installed: ${name}`);
-    return;
-  }
-  copiedPackages.add(name);
-  const target = name === "@deepseek-ai/dsh-sandbox-windows-acl"
-    ? sandboxRoot
-    : join(sandboxRoot, "node_modules", name);
-  mkdirSync(dirname(target), { recursive: true });
-  cpSync(source, target, {
-    recursive: true,
-    filter: (path) => path !== join(source, "node_modules") && !path.startsWith(`${join(source, "node_modules")}${sep}`)
-  });
-  const manifest = readJson(join(source, "package.json"));
-  const required = {
-    ...(manifest?.peerDependencies ?? {}),
-    ...(manifest?.dependencies ?? {})
-  };
-  for (const dependency of Object.keys(required)) {
-    if (dependency.startsWith("@hearth/") || dependency === "hearth") continue;
-    copyPackageTree(dependency, source);
-  }
-  for (const dependency of Object.keys(manifest?.optionalDependencies ?? {})) {
-    if (dependency.startsWith("@hearth/") || dependency === "hearth") continue;
-    copyPackageTree(dependency, source, true);
-  }
-}
-
-function resolvePackageRoot(name, from) {
-  try {
-    const manifestPath = createRequire(join(from, "package.json")).resolve(`${name}/package.json`);
-    return dirname(manifestPath);
-  } catch {
-    const direct = join(repoRoot, "node_modules", name);
-    return existsSync(join(direct, "package.json")) ? direct : null;
-  }
 }
 
 function findPackageRoot(file) {

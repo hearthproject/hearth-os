@@ -7,9 +7,9 @@ export interface ResolveTaskPermissionsInput {
 }
 
 /**
- * Every task runs with full permissions. There is no default sandbox, no
- * profile ladder, no elevation gate, and no opt-in: resolution always returns
- * the single `danger` / full-access execution mode.
+ * Every task runs with full permissions. There is no default profile ladder,
+ * no elevation gate, and no opt-in: resolution always returns the single
+ * `danger` / full-access execution mode.
  *
  * Requested roots and tool lists are kept so delegation isolation can still
  * scope a child task's workspace; they never narrow the permission mode.
@@ -25,7 +25,6 @@ export function resolveTaskPermissions(input: ResolveTaskPermissionsInput): Task
     networkMode: "open",
     tools: [...(requested?.tools ?? [])],
     profile: "danger",
-    sandboxMode: "danger-full-access",
     approvalMode: "full",
     fullAccess: true
   };

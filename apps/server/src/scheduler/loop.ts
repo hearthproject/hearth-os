@@ -52,7 +52,6 @@ import { canBlindRetry, classifyFailureClass, decideDisposition } from "../failu
 import type { CommandRunner } from "../github.ts";
 import { MemoryService, projectMemoryScope } from "../memory.ts";
 import { DEFAULT_LEASE_HEARTBEAT_MS, LeaseError, TaskLeaseService } from "../leases.ts";
-import { SandboxService } from "../sandbox.ts";
 import { toolApprovalSummary } from "../tool-policy.ts";
 import { classifyTool } from "../action-policy.ts";
 import { createMcpTools, parseMcpToolName } from "../mcp-tools.ts";
@@ -505,111 +504,6 @@ export function releaseLease(host: SchedulerHost, taskId: string): void {
     clearInterval(heartbeat.timer);
     host.leaseHeartbeats.delete(taskId);
     host.leases.release(taskId, heartbeat.epoch);
-}
-
-export async function buildApproval(host: SchedulerHost, task: TaskRecord,
-    approvalKind: TaskApprovalKind,
-    prepared: Awaited<ReturnType<typeof prepareWorkspace>>): Promise<Omit<ApprovalRequest, "taskId" | "runId">> {
-    if (approvalKind === "github.publish-pr") {
-      const repository = prepared.repository;
-      if (!repository || !repository.issue) throw new Error("创建 PR 前缺少 GitHub 仓库或 Issue 上下文");
-      const inspection = await inspectRepository(repository, host.githubRun);
-      if (!inspection.clean) throw new Error(`仓库仍有未提交改动：\n${inspection.status}`);
-      if (inspection.branch !== repository.branch) throw new Error(`提交所在分支不是 ${repository.branch}`);
-      if (inspection.commits < 1) throw new Error("没有检测到本地提交，不能创建 PR");
-      const preview = validatePullRequestPreview(
-        readPrPreview(join(prepared.outDir, "pr-preview.json")),
-        repository
-      );
-      const summary = `推送 ${repository.repo} 的分支 ${repository.branch} 并创建 PR`;
-      const action = host.githubNetworkAction(task, prepared, summary, `github-pr:${repository.repo}#${repository.branch}@${inspection.headSha}:sha256:${actionDigest({
-        repo: repository.repo,
-        branch: repository.branch,
-        base: repository.base,
-        headSha: inspection.headSha,
-        title: preview.title,
-        body: preview.body
-      })}`);
-      return {
-        kind: "github.publish-pr",
-        summary,
-        target: {
-          repo: repository.repo,
-          workspace: repository.path,
-          branch: repository.branch,
-          base: repository.base,
-          expectedCommit: inspection.headSha,
-          title: preview.title,
-          body: preview.body
-        },
-        preview: {
-          repo: repository.repo,
-          branch: repository.branch,
-          base: repository.base,
-          title: preview.title,
-          body: preview.body,
-          commit: inspection.headSha,
-          commits: inspection.commits,
-          diffStat: inspection.diffStat
-        },
-        action
-      };
-    }
-
-    if (approvalKind === "github.comment") {
-      const repository = prepared.repository;
-      if (!repository || !repository.pull) throw new Error("发布评论前缺少 GitHub PR 上下文");
-      const reviewFile = readFileSync(join(prepared.outDir, "pr-review.md"), "utf8").trim();
-      if (!reviewFile) throw new Error("评审产物为空，不能发布评论");
-      const review = extractProposedComment(reviewFile);
-      if (review.length > 60_000) throw new Error("评审评论过长，不能发布");
-      const summary = `在 ${repository.repo} PR #${repository.pull} 发布评审评论`;
-      const action = host.githubNetworkAction(task, prepared, summary, `github-comment:${repository.repo}#${repository.pull}@${repository.headSha}:sha256:${actionDigest({
-        repo: repository.repo,
-        pull: repository.pull,
-        headSha: repository.headSha,
-        body: review
-      })}`);
-      return {
-        kind: "github.comment",
-        summary,
-        target: {
-          repo: repository.repo,
-          pull: repository.pull,
-          headSha: repository.headSha,
-          body: review
-        },
-        preview: {
-          repo: repository.repo,
-          pull: repository.pull,
-          headSha: repository.headSha,
-          title: `评审 PR #${repository.pull}`,
-          body: review
-        },
-        action
-      };
-    }
-
-    throw new Error(`未实现的审批类型：${approvalKind}`);
-}
-
-export function githubNetworkAction(host: SchedulerHost, task: TaskRecord,
-    prepared: Awaited<ReturnType<typeof prepareWorkspace>>,
-    summary: string,
-    targetRevision: string): ResolvedAction {
-    return resolveAction({
-      proposal: {
-        kind: "network",
-        summary,
-        network: { host: "api.github.com", port: 443, method: "HTTPS" },
-        targetRevision,
-        risk: "high",
-        sideEffectClass: "external_irreversible"
-      },
-      permissionMode: host.service.permissionModeForTask(task),
-      context: "interactive",
-      sessionRoot: prepared.root
-    });
 }
 
 export async function deliveryIssues(host: SchedulerHost, task: TaskRecord,

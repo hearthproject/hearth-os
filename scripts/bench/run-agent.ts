@@ -1,12 +1,10 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { BENCH_RUN_BUDGET, CODING_REMINDERS, CODING_RUN_BUDGET, codingFinishIssue, codingSystemPrompt, createAgentState, createBuiltinTools, defaultTaskPermissions, environmentBlock, resolveSandboxPolicy, runAgent } from "../../packages/agent-runtime/src/index.ts";
-import type { AgentModel, AgentTool, SandboxRuntime } from "../../packages/agent-runtime/src/index.ts";
+import { BENCH_RUN_BUDGET, CODING_REMINDERS, CODING_RUN_BUDGET, codingFinishIssue, codingSystemPrompt, createAgentState, createBuiltinTools, defaultTaskPermissions, environmentBlock, runAgent } from "../../packages/agent-runtime/src/index.ts";
+import type { AgentModel, AgentTool } from "../../packages/agent-runtime/src/index.ts";
 import { JsonlOperationLedger } from "../../packages/agent-runtime/src/operations/journal-ledger.ts";
 import type { DispatchOperationInput } from "../../packages/agent-runtime/src/operations/types.ts";
 import { variantById } from "../../apps/server/src/evidence/variant.ts";
-import { DockerSandboxProvider } from "../../apps/server/src/sandbox/docker-sandbox.ts";
-import { WindowsNativeSandboxProvider } from "../../apps/server/src/windows-native-sandbox.ts";
 import { streamAgentTurn } from "../../apps/server/src/model-agent.ts";
 import type { ModelSettings } from "../../apps/server/src/model-settings.ts";
 import type { ModelProtocol } from "../../packages/core/src/index.ts";
@@ -32,11 +30,6 @@ async function main(): Promise<void> {
   const workspaceRoot = resolve(required("workspace", process.cwd()));
   const goal = arg("goal") ?? (arg("goal-file") ? readFileSync(resolve(required("goal-file")), "utf8") : undefined);
   if (!goal) throw new Error("Missing --goal or --goal-file");
-  const sandboxMode = arg("sandbox", benchmarkMode ? "windows" : "none");
-  if (!["docker", "windows", "none", "outer-container"].includes(sandboxMode)) {
-    throw new Error(`Unsupported --sandbox ${sandboxMode}; use docker, windows, none or outer-container`);
-  }
-  const outerContainerSandbox = sandboxMode === "outer-container";
   const outDir = resolve(required("out", join(workspaceRoot, ".hearth", "run")));
   mkdirSync(outDir, { recursive: true });
   const maxDurationArg = arg("max-duration");
@@ -89,19 +82,12 @@ async function main(): Promise<void> {
         ? ["shell", "shell_output", "shell_kill", "apply_patch", "edit_file", "write_file", "run_tests", "diagnostics", "finish_task"]
         : ["shell", "shell_output", "shell_kill", "todo_write", "todo_read", "run_tests", "diagnostics", "submit_plan", "rewind"],
       writeRoots: benchmarkMode ? [workspaceRoot, outDir] : [workspaceRoot, outDir]
-    }),
-    // Harbor owns the container boundary. The inner runtime must not try to
-    // create a second native sandbox, but command policy remains constrained
-    // by TaskPermissions because fullAccess is still false.
-    ...(outerContainerSandbox ? { sandboxMode: "danger-full-access" as const } : {})
+    })
   };
   const state = createAgentState(workspaceRoot);
   const model: AgentModel = (messages, tools, onDelta, signal) => streamAgentTurn(settings, messages, tools, onDelta, { signal });
-  const shellHint = sandboxMode === "docker" || outerContainerSandbox
-    ? "\nThe shell executes inside a Linux Docker container. Use POSIX bash commands and paths under /workspace; Node is the Linux runtime."
-    : "";
   const systemPrompt = benchmarkMode
-    ? `You are running an offline benchmark task. Work only inside the provided workspace and follow the instruction exactly. Do not ask the user questions; use the shell and editing tools to finish the task. Call finish_task only after running the repository's tests or an equivalent check.${shellHint}\n\n${environmentBlock({
+    ? `You are running an offline benchmark task. Work only inside the provided workspace and follow the instruction exactly. Do not ask the user questions; use the shell and editing tools to finish the task. Call finish_task only after running the repository's tests or an equivalent check.\n\n${environmentBlock({
         cwd: workspaceRoot,
         outDir,
         profile: "coding",
@@ -115,20 +101,6 @@ async function main(): Promise<void> {
         mode: "build",
         extraInstructions: [`Goal file/workspace: ${workspaceRoot}`, `Expected outputs: ${outDir}`]
       });
-  let sandbox: SandboxRuntime | undefined;
-  if (sandboxMode === "docker" || sandboxMode === "windows") {
-    const selection = resolveSandboxPolicy({
-      permissions,
-      workspaceRoot,
-      outDir,
-      sessionId: `bench-${Date.now()}`,
-      defaultMode: "workspace-write"
-    });
-    if (!selection.policy) throw new Error(`Sandbox profile did not produce a policy: ${selection.warnings.join("; ")}`);
-    const provider = sandboxMode === "docker" ? new DockerSandboxProvider() : new WindowsNativeSandboxProvider();
-    await provider.probe();
-    sandbox = { provider, policy: selection.policy };
-  }
   const BASE_TOOLS = new Set([
     "read_file", "read_document", "render_pdf_page", "list_files", "search_text", "glob", "grep",
     "write_file", "edit_file", "apply_patch", "shell", "shell_output", "shell_wait", "shell_kill",
@@ -154,7 +126,6 @@ async function main(): Promise<void> {
     systemPrompt,
     budget,
     permissions,
-    ...(sandbox ? { sandbox } : {}),
     workspaceRoot,
     outDir,
     state,
@@ -207,7 +178,7 @@ async function main(): Promise<void> {
     model: settings.model,
     provider: settings.providerName,
     variant: variantId,
-    sandbox: sandbox ? sandbox.provider.id : outerContainerSandbox ? "outer-container" : "none",
+    sandbox: "none",
     context: {
       windowTokens: settings.contextWindowTokens,
       maxOutputTokens: settings.maxOutputTokens,

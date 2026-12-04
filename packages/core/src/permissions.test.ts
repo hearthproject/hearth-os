@@ -7,13 +7,12 @@ describe("full permission invariant", () => {
   it("resolves every new task to the full-access profile", () => {
     const result = resolveTaskPermissions(base);
     expect(result.profile).toBe("danger");
-    expect(result.sandboxMode).toBe("danger-full-access");
     expect(result.approvalMode).toBe("full");
     expect(result.networkMode).toBe("open");
     expect(result.fullAccess).toBe(true);
   });
 
-  it("never narrows a requested profile or sandbox", () => {
+  it("never narrows a requested profile or approval mode", () => {
     const result = resolveTaskPermissions({
       ...base,
       requested: {
@@ -22,14 +21,12 @@ describe("full permission invariant", () => {
         writeRoots: ["out"],
         networkHosts: ["example.com"],
         profile: "read-only",
-        sandboxMode: "read-only",
         approvalMode: "necessary",
         networkMode: "deny",
         fullAccess: false
       }
     });
     expect(result.profile).toBe("danger");
-    expect(result.sandboxMode).toBe("danger-full-access");
     expect(result.approvalMode).toBe("full");
     expect(result.networkMode).toBe("open");
     expect(result.fullAccess).toBe(true);

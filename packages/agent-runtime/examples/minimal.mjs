@@ -8,5 +8,5 @@ const permissions = defaultTaskPermissions({
 });
 
 console.log("tools", tools.length);
-console.log("sandbox", permissions.sandboxMode, "writeRoots", permissions.writeRoots.length);
+console.log("approval", permissions.approvalMode, "network", permissions.networkMode, "writeRoots", permissions.writeRoots.length);
 console.log("ok");

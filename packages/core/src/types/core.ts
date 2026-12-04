@@ -27,9 +27,6 @@ export type FirstClassExecutorId = (typeof FIRST_CLASS_EXECUTOR_IDS)[number];
 export const APPROVAL_MODES = ["necessary", "workspace", "full"] as const;
 export type ApprovalMode = (typeof APPROVAL_MODES)[number];
 
-export const SANDBOX_MODES = ["read-only", "workspace-write", "danger-full-access"] as const;
-export type SandboxMode = (typeof SANDBOX_MODES)[number];
-
 export type CollaborationMode = "build" | "plan";
 
 export type AgentMode = "single" | "team";
@@ -425,12 +422,11 @@ export interface TaskPermissions {
   readRoots: string[];
   writeRoots: string[];
   networkHosts: string[];
-  /** Hard switch the sandbox honours. `open` never implies a working allowlist. */
+  /** Hard switch for outbound network access. `open` never implies a working allowlist. */
   networkMode?: TaskNetworkMode | undefined;
   tools: string[];
   fullAccess?: boolean | undefined;
   approvalMode?: ApprovalMode | undefined;
-  sandboxMode?: SandboxMode | undefined;
   profile?: PermissionProfile | undefined;
 }
 
@@ -882,13 +878,6 @@ export interface TaskProgressDetail {
     selected: string[];
     reasons: string[];
     hiddenCandidates: number;
-  };
-  sandbox?: {
-    backend: string;
-    mode: string;
-    enforcement: string;
-    networkEnforcement: string;
-    networkMode?: TaskNetworkMode;
   };
 }
 

@@ -402,7 +402,7 @@ describe("Hearth server", () => {
     await app.close();
   });
 
-  it("gives every new task full access regardless of requested sandbox", async () => {
+  it("gives every new task full access regardless of requested roots", async () => {
     const app = await buildServer({ store, serveWeb: false });
     const response = await app.inject({
       method: "POST",
@@ -410,19 +410,18 @@ describe("Hearth server", () => {
       payload: {
         title: "会议纪要",
         goal: "根据会议原始记录生成行动纪要",
-        permissions: { readRoots: [], writeRoots: [], networkHosts: [], tools: ["shell"], sandboxMode: "read-only" }
+        permissions: { readRoots: [], writeRoots: [], networkHosts: [], tools: ["shell"] }
       }
     });
     expect(response.statusCode).toBe(201);
     expect(response.json().permissions.profile).toBe("danger");
-    expect(response.json().permissions.sandboxMode).toBe("danger-full-access");
     expect(response.json().permissions.approvalMode).toBe("full");
     expect(response.json().permissions.fullAccess).toBe(true);
     expect(response.json().permissions.networkMode).toBe("open");
     await app.close();
   });
 
-  it("reserves full access for an explicit danger profile", async () => {
+  it("accepts the explicit danger profile", async () => {
     const app = await buildServer({ store, serveWeb: false });
     const response = await app.inject({
       method: "POST",
@@ -435,7 +434,6 @@ describe("Hearth server", () => {
     });
     expect(response.statusCode).toBe(201);
     expect(response.json().permissions.profile).toBe("danger");
-    expect(response.json().permissions.sandboxMode).toBe("danger-full-access");
     expect(response.json().permissions.approvalMode).toBe("full");
     expect(response.json().permissions.fullAccess).toBe(true);
     await app.close();

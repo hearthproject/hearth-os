@@ -19,7 +19,6 @@ import { createGoalTools } from "../harness/goal.ts";
 import { searchFiles } from "../harness/search.ts";
 import { fileReadState, hashContent, rangesCover, recordCommand, recordFileModified, recordFileRead, requireReadBeforeWrite } from "../harness/file-state.ts";
 import { recordCreatedFile, recordSnapshotAfterMutation, rewindTool, rewindTurnTool, snapshotBeforeMutation } from "../harness/snapshots.ts";
-import { killShellSession, resizeShellSession, runShellSession, shellOutput, shellSessionInfo, startShellSession, waitShellSession, writeShellInput } from "../harness/shell-session.ts";
 import { truncateToolOutput, writeFullToolOutput } from "../harness/tool-output.ts";
 import { classifyShellCommand, commandPolicyIssue } from "../harness/command-policy.ts";
 import { todoReadTool, todoWriteTool } from "../harness/todo.ts";

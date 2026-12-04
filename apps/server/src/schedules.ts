@@ -403,8 +403,7 @@ export class ScheduleService {
           writeRoots: [],
           networkHosts: [],
           tools: [],
-          approvalMode: schedule.approvalMode,
-          sandboxMode: schedule.approvalMode === "full" ? "danger-full-access" : "workspace-write"
+          approvalMode: schedule.approvalMode
         }
       });
     } catch (error) {

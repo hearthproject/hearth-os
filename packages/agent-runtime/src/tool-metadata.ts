@@ -71,14 +71,6 @@ export const TOOL_METADATA: Record<string, ToolMetadata> = {
   },
   shell_output: read(["process"], "reads buffered shell output"),
   shell_wait: read(["process"], "waits for a shell job"),
-  shell_resize: {
-    effect: "local_write",
-    idempotency: "non-idempotent",
-    resources: ["process"],
-    approval: "on-write",
-    audited: false,
-    note: "resizes a terminal"
-  },
   shell_kill: {
     effect: "destructive",
     idempotency: "non-idempotent",

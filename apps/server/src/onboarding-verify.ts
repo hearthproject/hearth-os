@@ -62,8 +62,7 @@ export async function verifyFirstTask(
       writeRoots: [root, outDir],
       networkHosts: [],
       tools: ["read_file", "write_file", "edit_file", "shell", "run_tests", "todo_write", "finish_task"],
-      approvalMode: "full",
-      sandboxMode: "danger-full-access"
+      approvalMode: "full"
     }
   };
   const prepared: PreparedWorkspace = { root, outDir, inputs: [] };

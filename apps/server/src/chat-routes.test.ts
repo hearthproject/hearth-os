@@ -148,8 +148,7 @@ describe("unified harness API", () => {
       expect(projectTask.permissions).toMatchObject({
         profile: "danger",
         approvalMode: "full",
-        fullAccess: true,
-        sandboxMode: "danger-full-access"
+        fullAccess: true
       });
 
       const unrelatedChat = await app.inject({

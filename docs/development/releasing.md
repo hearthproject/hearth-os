@@ -4,7 +4,7 @@ title: '构建、签名与发布'
 
 # 构建、签名与发布
 
-桌面版是 Tauri 应用，服务端、Web 产物和原生沙箱 helper 随安装包一起分发。发布分三步：构建、签名、整理产物。当前 0.9.0 只完成构建与整理，自动更新签名仍未配置。
+桌面版是 Tauri 应用，服务端与 Web 产物随安装包一起分发。发布分三步：构建、签名、整理产物。当前 0.9.0 只完成构建与整理，自动更新签名仍未配置。
 
 ## 1. 构建
 
@@ -53,7 +53,7 @@ npm run release:prepare -- --skip-build
 ## 发布前检查
 
 - `npm run version:check && npm run typecheck && npm test && npm run test:longrun && npm run build && npm run docs:build`
-- `npm run test:sandbox`（Windows 真实 AppContainer 测试）
+- `npm run test:longrun`（崩溃/恢复长跑）
 - `npm run first:run -- --fake`（离线自检任务链路）
 - `cargo check --manifest-path apps/desktop-tauri/src-tauri/Cargo.toml --features updater`
 - 安装包在干净机器上安装、启动、卸载各一次；

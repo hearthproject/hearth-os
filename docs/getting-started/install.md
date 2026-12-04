@@ -11,7 +11,7 @@ Hearth OS 是单用户、自托管的本地服务。安装完成后，服务端�
 
 - Node.js 22.13 或更高版本。服务端使用 Node.js 内置的 `node:sqlite`，低版本无法启动。
 - npm 10 或更高版本。
-- Windows 桌面隔离能力需要本机 `hearth-native.exe`；Docker 沙箱需要可用的 Docker 引擎。
+- 无需额外原生 helper 或 Docker；桌面版只依赖内置 Node 与 WebView2。
 - 本地模型或云端模型二选一。模型密钥保存在 `.hearth/master.key` 加密的本机数据库中。
 
 ## 安装依赖

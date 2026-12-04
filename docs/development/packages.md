@@ -18,7 +18,6 @@ Hearth OS 是 npm workspace。服务端、Web、桌面端和可复用运行时�
 | `packages/deepseek-executor` | DeepSeek Harness 适配器 |
 | `apps/server` | Fastify 控制面：调度、审批、效果、上下文、记忆、渠道与运维 |
 | `apps/web` | 聊天、资料库、设置与连接 |
-| `apps/native` | Windows 沙箱、PTY 与租约 helper |
 | `apps/desktop-tauri` | Tauri 2 桌面壳、托盘与内置 Node |
 
 ## 打包 runtime
@@ -34,7 +33,6 @@ npm pack
 
 `apps/desktop-tauri` 打包时需要带上：
 
-- `hearth-native.exe` 与必要的原生 DLL；
 - 内置 Node 可执行文件和 `apps/server` 构建产物；
 - Web 静态资源；
 - 默认技能与品牌资源。

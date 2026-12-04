@@ -86,18 +86,7 @@ npx tsx packages/eval-cli/src/index.ts validate --repo . --json
 
 讲解点：71 题里有 18 道长程题（11 道领域 + 7 道机制）。2026-12-02 的 120/120 正式消融矩阵保持冻结，2026-12-03 的独立实验补齐两条 600–900 秒轨迹和受控压缩收益测量。
 
-## 6. Docker（可选，90 秒）
-
-```bash
-docker pull node:22-bookworm-slim
-cd D:/App/hearth-os
-$env:HEARTH_TEST_DOCKER='1'
-npx vitest run apps/server/src/sandbox/docker-integration.test.ts
-```
-
-预期：`2 passed`。一条验证只读 rootfs + workspace 写入，一条验证默认断网。没有 Docker 就跳过，不影响前四步。
-
-## 7. 收尾（30 秒）
+## 6. 收尾（30 秒）
 
 ```bash
 cd D:/App/hearth-os && git status --short
@@ -117,8 +106,7 @@ cd D:/App/hearth-eval && git status --short
 | 5:00 | 账本测试 | 8 个故障注入边界、unknown 不重放 |
 | 6:10 | cassette | 指纹漂移拒绝重放 |
 | 7:00 | eval validate | 71 题、18 长程 |
-| 7:30 | Docker（可选） | 2/2 真容器 |
-| 8:00 | 收尾 | 未执行项如实留白 |
+| 7:30 | 收尾 | 未执行项如实留白 |
 
 ## 不要做的事
 

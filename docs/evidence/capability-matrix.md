@@ -18,18 +18,14 @@ title: 'Hearth OS 能力证据矩阵'
 | 运行时常量生成 | implemented | `scripts/docs-constants.mjs` | `npm run docs:constants:check` | — |
 | main CI green | implemented after final push | `.github/workflows/ci.yml` | 本地门禁通过，最终提交推送后要求同一 SHA 连续三次 success | 具体 run 链接随最终交付记录核对 |
 
-## Wave 1 — 默认安全与跨平台沙箱
+## Wave 1 — 权限与审批现状
 
 | 能力 | 证据等级 | 代码位置 | 测试/证据 | 已知限制 |
 | --- | --- | --- | --- | --- |
-| 权限 Profile 默认 workspace | implemented | `packages/core/src/permissions.ts`、`apps/server/src/service.ts` | `packages/core/src/permissions.test.ts`、`apps/server/src/app.test.ts` | 旧字段 `fullAccess` 仅由显式 danger 产生 |
-| Scheduler 不隐式提权 | implemented | `apps/server/src/scheduler.ts`、`native-executor.ts` | `apps/server/src/scheduler.test.ts`、`native-executor.test.ts` | — |
-| 审批提权与审计 | implemented | `apps/server/src/app.ts`、`apps/server/src/approval-ticket.ts` | `approval-ticket.test.ts`、`app.test.ts`、`SecurityPanel.render.test.tsx` | — |
-| Docker 沙箱 | implemented | `apps/server/src/sandbox/docker-sandbox.ts` | `docker-integration.test.ts` 真实容器 2/2：Windows 2026-11-30、Linux CI run 46416106003；2026-12-02 本地已校验 Node 22 镜像复验 2/2 | 仅 Linux 容器语义；镜像需预拉取 |
-| Egress proxy allowlist | implemented | `apps/server/src/sandbox/egress-proxy.ts` | `egress-proxy.test.ts` | 协作式代理，不是内核级防火墙 |
-| 平台矩阵 fail-closed | implemented | `apps/server/src/native-executor.ts` | `sandbox/conformance.test.ts` | macOS 无后端时显式要求 break-glass |
+| 权限固定完全权限 | implemented | `packages/core/src/permissions.ts`、`apps/server/src/service.ts` | `packages/core/src/permissions.test.ts`、`apps/server/src/app.test.ts` | 旧字段仅为读取兼容，不再产生新窄档位 |
+| Scheduler 不写权限 | implemented | `apps/server/src/scheduler.ts`、`native-executor.ts` | `apps/server/src/scheduler.test.ts`、`native-executor.test.ts` | 无运行中权限变更入口 |
+| 后台审批与审计 | implemented | `apps/server/src/app.ts`、`apps/server/src/approvals.ts` | `approval-ticket.test.ts`、`background-tools.test.ts` | 前台工具提示已移除 |
 | 安全面板 | implemented | `apps/web/src/components/SecurityPanel.tsx`、`SecuritySettingsPanel.tsx` | `SecurityPanel.render.test.tsx` | — |
-| 威胁模型与 conformance | implemented | `docs/architecture/system/sandbox.md`、`docs/reference/security-policy.md`、`SECURITY.md` | `apps/server/src/sandbox/conformance.test.ts` | Linux Docker 已在 CI run 46416106003 复验 |
 
 ## Wave 2 — 多模态
 
@@ -88,7 +84,7 @@ title: 'Hearth OS 能力证据矩阵'
 | 能力 | 证据等级 | 代码位置 | 测试/证据 | 已知限制 |
 | --- | --- | --- | --- | --- |
 | OpenTelemetry span | implemented | `apps/server/src/observability/tracing.ts`、`app.ts` native 包装 | `tracing.test.ts`；task/run/turn/model/tool 树 | 无 OTLP collector；Codex/DSH 无同类 span |
-| Prometheus histograms | implemented | `apps/server/src/observability/metrics.ts` | `metrics.test.ts`；`/api/metrics/prometheus` | sandbox/cost 未从所有路径自动记账 |
+| Prometheus histograms | implemented | `apps/server/src/observability/metrics.ts` | `metrics.test.ts`；`/api/metrics/prometheus` | cost 未从所有路径自动记账 |
 | 结构化日志 | implemented | `apps/server/src/observability/logger.ts` | `logger.test.ts`；merge/worker 路由已接入 | 旧 console 调用尚未全部替换 |
 | Trace query API | implemented | `apps/server/src/app.ts` `/api/observability/*` | `observability-routes.test.ts` | 内存 exporter，重启清空 |
 | Observability UI | implemented | `apps/web/src/components/DiagnosticsPanel.tsx`（设置 → 诊断） | `DiagnosticsPanel.render.test.tsx` | 无持久化历史与跨进程 trace |
@@ -118,7 +114,7 @@ title: 'Hearth OS 能力证据矩阵'
 | 文件行数与包边界门禁 | implemented | `scripts/check-file-size.mjs`、CI `lint:filesize` | 新文件 >1500 行失败；存量基线棘轮；包不得 import apps | 债务清单已清空，最大核心文件 1486 行 |
 | eventlog store 拆分 | implemented | `packages/eventlog/src/database.ts`、`store/*` | `database.ts` 5994→15 行；`database.test.ts` 22 条 | HearthStore 继承链保留兼容 API |
 | Scheduler 拆分 | implemented | `apps/server/src/scheduler.ts`、`scheduler/loop.ts`、`run-task.ts`、`run-attempt.ts`、`runtime-events.ts`、`state-machine.ts` | scheduler 53 pass / 15 skip；状态机 7 条迁移矩阵 | 核心仍由 `SchedulerHost` 门面统一装配 |
-| Executor 沙箱与产物规范化拆分 | implemented | `apps/server/src/sandbox/native-sandbox.ts`、`evidence/deliverable-normalization.ts` | `native-executor.test.ts`；`native-executor.ts` 2043→1091 行 | 业务字段别名集中在 evidence 兼容层，执行器不直接修补 |
+| Executor 产物规范化拆分 | implemented | `apps/server/src/evidence/deliverable-normalization.ts` | `native-executor.test.ts`；`native-executor.ts` 2043→1091 行 | 业务字段别名集中在 evidence 兼容层，执行器不直接修补 |
 | repository 接口与迁移执行器 | implemented | `store/meta-repository.ts`、`store/repositories.ts`、`migrations/runner.ts` | 迁移 up/down 测试；meta repository 委托 | 公共 HearthStore 方法保持兼容 |
 | ChatPage / core types / tools / runtime 拆分 | implemented | `apps/web/src/pages/chat/*`、`packages/core/src/types/*`、`packages/agent-runtime/src/tools/*`、`runtime/helpers.ts` | web build；typecheck；tools 94 条；runtime 67 条 | 全部核心文件 <1500 |
 | 拆分顺序 ADR | implemented | `docs/archive/adr/0010-refactor-sequence.md` | 状态与债务清单已更新为完成 | Wave 8 债务清单为空 |

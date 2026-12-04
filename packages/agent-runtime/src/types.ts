@@ -1,7 +1,6 @@
 //消息、工具、模型、检查点和运行结果的数据结构
 
 import type { RunBudget, RunUsage, TaskPermissions } from "@hearth/core";
-import type { SandboxRuntime } from "./harness/sandbox.ts";
 import type { BackgroundTaskRegistry } from "./harness/background-tasks.ts";
 import type { AgentHookDefinition } from "./harness/hooks.ts";
 import type { AgentFailure, AgentToolError } from "./errors.ts";
@@ -28,7 +27,7 @@ export interface AgentToolDefinition {
   effectForArgs?: (args: unknown) => AgentToolEffect;
   /** Whether the operation is safe to replay after a crash. */
   idempotency?: AgentToolIdempotency;
-  /** Resources the tool touches; used by the sandbox and approval policy. */
+  /** Resources the tool touches; used by the approval policy. */
   resources?: AgentToolResource[];
   /** Approval requirement for the tool. */
   approval?: "never" | "on-write" | "always";
@@ -105,7 +104,6 @@ export interface AgentToolContext {
   mode?: HarnessMode;
   /** Task-scoped root for goal/plan files. Defaults to workspaceRoot. */
   goalRoot?: string;
-  sandbox?: SandboxRuntime;
   backgroundTasks?: BackgroundTaskRegistry;
   taskId?: string;
   runId?: string;
@@ -158,8 +156,6 @@ export interface AgentToolMetadata {
   aborted?: boolean;
   orphaned?: boolean;
   cooperative?: boolean;
-  sandbox?: { backend: string; enforcement: string; networkEnforcement: string; mode: string };
-  sandboxFailure?: "denied" | "runner_failure";
   insertions?: number;
   deletions?: number;
   failures?: Array<{ path: string; reason: string }>;
@@ -415,7 +411,6 @@ export interface AgentRuntimeOptions {
   permissions: TaskPermissions;
   workspaceRoot: string;
   outDir: string;
-  sandbox?: SandboxRuntime;
   backgroundTasks?: BackgroundTaskRegistry;
   signal?: AbortSignal;
   resume?: AgentResumeState;

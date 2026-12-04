@@ -52,7 +52,6 @@ import { canBlindRetry, classifyFailureClass, decideDisposition } from "../failu
 import type { CommandRunner } from "../github.ts";
 import { MemoryService, projectMemoryScope } from "../memory.ts";
 import { DEFAULT_LEASE_HEARTBEAT_MS, LeaseError, TaskLeaseService } from "../leases.ts";
-import { SandboxService } from "../sandbox.ts";
 import { toolApprovalSummary } from "../tool-policy.ts";
 import { classifyTool } from "../action-policy.ts";
 import { createMcpTools, parseMcpToolName } from "../mcp-tools.ts";
@@ -81,7 +80,7 @@ import type { HearthService } from "../service.ts";
 import { createControlGoalTools } from "../goal-tools.ts";
 import type { GoalService } from "../goals.ts";
 import { buildPlanningPrompt, type PlanService } from "../plans.ts";
-import { buildDeliveryRepairPrompt, buildTaskPrompt, prepareWorkspace, UnsupportedInputError, type PreparedWorkspace, type TaskApprovalKind } from "../workspace.ts";
+import { buildDeliveryRepairPrompt, buildTaskPrompt, prepareWorkspace, UnsupportedInputError, type PreparedWorkspace } from "../workspace.ts";
 import { wantsDirectFileRead, wantsPublicWebResearch, wantsScreenshot } from "../task-intent.ts";
 import type { WebSearchService } from "../web-search.ts";
 import type { SkillService } from "../skills/service.ts";
@@ -109,12 +108,6 @@ interface AttemptResult {
   queuedFollowUp?: boolean;
 }
 
-function approvalKindForTask(task: TaskRecord): TaskApprovalKind | null {
-  const outputs = task.expectedOutputs ?? [];
-  if (outputs.includes("pr-preview.json")) return "github.publish-pr";
-  if (outputs.includes("pr-review.md")) return "github.comment";
-  return null;
-}
 
 function throwExecutionFailure(message: string, failure: AgentFailure | undefined): never {
   const error = new Error(message) as Error & { agentFailure?: AgentFailure };

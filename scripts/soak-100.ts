@@ -68,7 +68,7 @@ const report = {
     toolCalls
   },
   limits: [
-    "Fake model and fake tools only; this does not measure provider latency or real sandbox cost.",
+    "Fake model and fake tools only; this does not measure provider latency or real tool cost.",
     "Single process; worker registry is in-memory and does not exercise HTTP transport."
   ]
 };

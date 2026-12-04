@@ -14,7 +14,6 @@ export const SCENARIO_MECHANISMS = [
   "sensitive_info",
   "delegation",
   "handoff",
-  "sandbox",
   "channel",
   "ontology",
   "mentions",

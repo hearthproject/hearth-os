@@ -20,7 +20,6 @@ import { createGoalTools } from "../harness/goal.ts";
 import { searchFiles } from "../harness/search.ts";
 import { fileReadState, hashContent, rangesCover, recordCommand, recordFileModified, recordFileRead, requireReadBeforeWrite } from "../harness/file-state.ts";
 import { recordCreatedFile, recordSnapshotAfterMutation, rewindTool, rewindTurnTool, snapshotBeforeMutation } from "../harness/snapshots.ts";
-import { killShellSession, resizeShellSession, runShellSession, shellOutput, shellSessionInfo, startShellSession, waitShellSession, writeShellInput } from "../harness/shell-session.ts";
 import { truncateToolOutput, writeFullToolOutput } from "../harness/tool-output.ts";
 import { classifyShellCommand, commandPolicyIssue } from "../harness/command-policy.ts";
 import { todoReadTool, todoWriteTool } from "../harness/todo.ts";
@@ -121,9 +120,9 @@ function insideHostRoot(root: string, target: string): boolean {
 }
 
 /**
- * Read a file that lives outside the task sandbox (for example on the user's
+ * Read a file that lives outside the task read roots (for example on the user's
  * Desktop). The tool is intentionally not bound to `permissions.readRoots`: the
- * server gates it through the approval flow instead.
+ * server gates it through action policy instead.
  */
 export const readDesktopFileTool: AgentTool = {
   definition: {

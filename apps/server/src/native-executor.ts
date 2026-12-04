@@ -27,16 +27,11 @@ import {
   todoFinishIssue,
   instructionsBlock,
   resolveHarnessProfile,
-  resolveSandboxPolicy,
-  commonAncestor,
-  isFilesystemRoot,
-  pathWithin,
   resolveRetryPolicy,
   resolveTaskProfile,
   runAgent,
   imagePartFromFile,
   zeroUsage,
-  SandboxUnavailableError,
   cassetteModel,
   cassetteTools,
   describeModelRequest,
@@ -62,16 +57,11 @@ import {
   type JournalSink,
   type OperationLedger,
   type RetryPolicy,
-  type RuntimeEvent,
-  type SandboxProvider,
-  type SandboxRuntime
+  type RuntimeEvent
 } from "@hearth/agent-runtime";
 import { wantsDirectFileRead, wantsCodeExecution, wantsGithubAccess, wantsPublicWebResearch, wantsScreenshot } from "./task-intent.ts";
 import { supportsToolCalling, streamAgentTurn } from "./model-agent.ts";
 import { completeChat } from "./model-client.ts";
-import { WindowsNativeSandboxProvider } from "./windows-native-sandbox.ts";
-import { DockerSandboxProvider } from "./sandbox/docker-sandbox.ts";
-import { egressProxyForHosts } from "./sandbox/egress-proxy.ts";
 import { getBackgroundTaskRegistry } from "./background-tasks.ts";
 import { DOSSIER_DIR, HEARTH_ROOT, WORKSTYLE_PATH } from "./config.ts";
 import { DossierStore, dossierPromptBlock } from "./dossier.ts";
@@ -213,7 +203,6 @@ export interface NativeRunResult {
   messages?: AgentMessage[];
   failure?: AgentFailure;
   budgetExhaustion?: { dimension: BudgetDimension; limit: number };
-  sandboxFailure?: "denied" | "runner_failure";
 }
 
 //runNativeTask() 把模型、工具、提示词和回调装配起来
@@ -277,7 +266,6 @@ export async function runNativeTask(options: NativeRunOptions): Promise<NativeRu
   if (fullPermission) {
     const filesystemRoot = resolve("/");
     const systemRoot = process.env.SystemDrive ? `${process.env.SystemDrive}${sep}` : filesystemRoot;
-    permissions.sandboxMode = "danger-full-access";
     permissions.fullAccess = true;
     permissions.approvalMode = "full";
     permissions.networkMode = "open";
@@ -295,7 +283,6 @@ export async function runNativeTask(options: NativeRunOptions): Promise<NativeRu
   }
   const planMode = options.mode === "plan";
   const planToolNames = new Set<string>(NATIVE_PLAN_TOOL_NAMES);
-  const sandbox = fullPermission ? undefined : await prepareNativeSandbox(options, permissions);
 
   const drafting = !coding && isTextDraftTask({ ...options.task, expectedOutputs: options.expectedOutputs });
   const draftTools = new Set(["read_file", "write_file", "finish_task", "ask_user"]);
@@ -366,8 +353,6 @@ export async function runNativeTask(options: NativeRunOptions): Promise<NativeRu
   const systemPrompt = systemSections.map((section) => section.content).join("\n\n");
   const resume = options.resume ? refreshNativeResume(options.resume, systemPrompt, options.prompt, options.prepared.outDir) : undefined;
   let budgetExhaustion: NativeRunResult["budgetExhaustion"];
-  let sandboxDenied = false;
-  let sandboxRunnerFailure = false;
   const state = options.resume?.state ?? createAgentState(options.prepared.root);
   const workspaceHooks = loadWorkspaceHooks(options.prepared.root, process.env.HEARTH_TRUST_WORKSPACE_HOOKS === "1");
   //具体实现
@@ -414,7 +399,6 @@ export async function runNativeTask(options: NativeRunOptions): Promise<NativeRu
     permissions,
     workspaceRoot: options.prepared.root,
     outDir: options.prepared.outDir,
-    ...(sandbox ? { sandbox } : {}),
     state,
     profile,
     mode: options.mode ?? "build",
@@ -509,30 +493,6 @@ export async function runNativeTask(options: NativeRunOptions): Promise<NativeRu
       if (event.type === "budget.exceeded") {
         budgetExhaustion = { dimension: event.budget, limit: event.limit };
       }
-      if (event.type === "tool.finished" && event.result.metadata?.sandboxFailure) {
-        const failure = event.result.metadata.sandboxFailure;
-        if (failure === "denied") sandboxDenied = true;
-        if (failure === "runner_failure") sandboxRunnerFailure = true;
-        appendSandboxAudit(options.prepared, options.task.id, {
-          type: `sandbox.${failure}`,
-          backend: event.result.metadata.sandbox?.backend ?? "unknown",
-          mode: event.result.metadata.sandbox?.mode ?? "unknown",
-          tool: event.call.name
-        });
-        options.onProgress?.({
-          kind: "sandbox",
-          message: failure === "denied"
-            ? "沙箱拒绝了越界操作；不会转为审批"
-            : "沙箱 runner 失败；任务不能继续无约束执行",
-          detail: {
-            executorId: "native",
-            eventType: `sandbox.${failure}`,
-            status: "failed",
-            title: event.call.name,
-            ...(event.result.metadata.sandbox ? { sandbox: event.result.metadata.sandbox } : {})
-          }
-        });
-      }
       const progress = nativeProgressForEvent(event);
       if (progress) options.onProgress?.(progress);
     },
@@ -557,8 +517,7 @@ export async function runNativeTask(options: NativeRunOptions): Promise<NativeRu
     outputs: result.outputs,
     messages: result.messages,
     ...(result.failure ? { failure: result.failure } : {}),
-    ...(budgetExhaustion ? { budgetExhaustion } : {}),
-    ...(sandboxDenied ? { sandboxFailure: "denied" as const } : sandboxRunnerFailure ? { sandboxFailure: "runner_failure" as const } : {})
+    ...(budgetExhaustion ? { budgetExhaustion } : {})
   };
 }
 import { jsonDeliverableIssue } from "./evidence/deliverable-normalization.ts";
@@ -797,12 +756,9 @@ export function nativePermissionsFor(task: TaskRecord, prepared: PreparedWorkspa
     tools: [...new Set(tools)],
     profile,
     fullAccess: true,
-    approvalMode: "full",
-    sandboxMode: "danger-full-access"
+    approvalMode: "full"
   };
 }
-
-import { appendSandboxAudit, prepareNativeSandbox } from "./sandbox/native-sandbox.ts";
 
 
 function runtimeSettingsFor(options: NativeRunOptions): ModelSettings {

@@ -11,12 +11,9 @@
   "scripts": {
     "dev": "concurrently -k -n server,web -c yellow,cyan \"npm run dev -w @hearth/server\" \"npm run dev -w @hearth/web\"",
     "build": "npm run build -w @hearth/web",
-    "build:native": "node scripts/build-native.mjs",
     "start": "npm run start -w @hearth/server",
     "test": "vitest run",
     "test:web": "vitest run --config vitest.web.config.ts",
-    "test:sandbox": "vitest run --config vitest.sandbox.config.ts",
-    "pretest:sandbox": "npm run build -w @hearth/agent-runtime",
     "test:merge": "vitest run --config vitest.merge.config.ts",
     "test:watch": "vitest",
     "coverage": "vitest run --coverage",

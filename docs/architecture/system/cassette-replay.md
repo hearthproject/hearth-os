@@ -35,7 +35,7 @@ title: 'Cassette 重放与分叉识别'
 ## 指纹与匹配
 
 - `requestFingerprint`：模型请求（messages + tools schema + 采样参数）的 sha256；
-- `environmentDigest`：工作区文件树、依赖锁、平台/沙箱模式的摘要；
+- `environmentDigest`：工作区文件树、依赖锁与平台/权限模式的摘要；
 - 匹配顺序：精确 fingerprint → 同 step 的近似（仅 `live_on_divergence`）→ 未命中；
 - 未命中在 `strict_replay` 产生 `CASSETTE_MISS`，附带最近候选与差异字段，不静默改走真实调用。
 

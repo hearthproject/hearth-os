@@ -62,11 +62,11 @@ Hearth 因此保留两层执行能力：
 | `read_file`、`read_document`、`list_files`、`search_text` | 读取文本、PDF、DOCX、XLSX、CSV、JSON 和 HTML | 只能访问任务工作区与授权目录；文档大小和返回字符数有上限 |
 | `glob`、`grep` | 按模式定位文件，用 RE2 兼容正则搜索 include/exclude 范围 | 有结果数、文件大小、扫描时长预算；拒绝路径逃逸 |
 | `write_file`、`edit_file`、`apply_patch` | 生成、预览修改、原子应用补丁、移动和删除文件 | `edit_file` 支持 dry-run 差异预览；补丁先全量预校验，再一次性写入，避免部分成功 |
-| `write_spreadsheet`、`write_document` | 生成 XLSX/CSV 和 DOCX 办公文件 | 只能写入授权目录，并经过文件动作审批 |
-| `shell` | 运行必要检查命令 | 只在工作区任务中授权；默认进入 AppContainer 沙箱（`read-only` / `workspace-write`），网络 `deny` / `open` 显式选择；完整输出写入任务日志、只回填尾部；超时杀死整个进程树；支持 `pty` 交互会话与 `shell_output` / `shell_input` / `shell_resize` / `shell_wait` / `shell_kill` |
+| `write_spreadsheet`、`write_document` | 生成 XLSX/CSV 和 DOCX 办公文件 | 只能写入授权目录；不再有前台文件动作审批 |
+| `shell` | 运行必要检查命令 | 直接在当前用户会话中执行，无 OS 沙箱；命令策略拒绝已知破坏性模式；完整输出写入任务日志、只回填尾部；超时杀死整个进程树；支持后台进程、`shell_output` / `shell_input` / `shell_wait` / `shell_kill`，无 PTY |
 | `fetch_url`、`web_search` | 读取网页或执行内置公开网页搜索，可同时读取前三条正文 | 搜索无需外部 Key；网络仍按任务授权；抓取检查重定向、DNS 和私网地址，并进入现有审批 |
-| `delegate_task` | 有界委派只读或隔离写子任务 | 新上下文、单层、串行、每任务最多两个；不自动合并 |
-| `mcp__<serverId>__<toolName>` | 调用本轮任务选择的 stdio 或 Streamable HTTP MCP 工具 | 只注入已启用、探测成功且被用户选择的服务器；Schema 校验、结果限长、密钥脱敏和逐次审批 |
+| `delegate_task` | 有界委派只读或隔离写子任务 | 新上下文、单层、串行、每任务最多两个；工作区策略只决定目录与产物归属，不提供 OS 围栏 |
+| `mcp__<serverId>__<toolName>` | 调用本轮任务选择的 stdio 或 Streamable HTTP MCP 工具 | 只注入已启用、探测成功且被用户选择的服务器；Schema 校验、结果限长、密钥脱敏 |
 | `ask_user` | 缺少关键信息时暂停 | 进入 `waiting_input`，不继续猜测 |
 | `finish_task` | 声明完成并给出中文总结 | 纯文本回复不算完成；仍需通过产物检查 |
 
@@ -165,8 +165,8 @@ Runtime 在每个模型回合、每个工具步骤、等待输入和最终完成
 - MCP 支持 stdio 与 Streamable HTTP；尚不自动完成供应商专属 OAuth、交互式登录、验证码、托管多租户或工具级 exactly-once。
 - 内置搜索默认可用且不需要 Tavily Key 或 SearXNG 实例；公共搜索被限流或要求验证码时会明确失败，抓取仍受私网拦截和审批约束。
 - 不支持图片/扫描件视觉理解、PPTX、LSP、格式化器或自动 cherry-pick。
-- PTY / 后台 shell 不跨宿主重启恢复终端状态，重启只做 `lost` 标记与孤儿清理。
-- Windows 沙箱只有 `deny | open` 两种网络模式；域级 allowlist 会 fail-closed。
+- 后台 shell 不跨宿主重启恢复终端状态；重启只做 `lost` 标记，不再核验 PID 或清理孤儿进程树。
+- 没有 OS 沙箱；top-level 网络为 `open`，任务进程拥有当前用户权限。
 - 执行使用当前聊天模型，不内置第二套“执行模型”；工作区任务优先在本地 Worktree 中执行。
 - 不把中间步骤、内部 JSON 或终端输出当作交付结果。
 - 没有共享基准，不声称已量化超过 Pi、DeerFlow 或 OpenCode；只按公开能力说明差距和已补齐范围。

@@ -28,7 +28,6 @@ const SPAN_LABELS: Record<string, string> = {
   turn: "回合",
   model: "模型调用",
   tool: "工具调用",
-  sandbox: "沙箱",
   queue: "排队",
   compaction: "上下文压缩",
   approval: "审批",

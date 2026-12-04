@@ -13,4 +13,4 @@ description: 贡献、工程结构、发布、白盒场景、包与基准工具�
 - [白盒场景回归](./scenarios.md)：25 个直接实例化运行时服务的场景、report emitter 与契约校验。
 - [包与运行时](./packages.md)：`@hearth/agent-runtime`、桌面资源、terminal-mini。
 - [基准工具与 Harbor](./benchmarks.md)：Harbor installed-agent、bench suite、SWE-bench 与 run-agent。
-- [验证与门禁](./verification.md)：单测、端到端、长跑、沙箱、合并与场景门禁。
+- [验证与门禁](./verification.md)：单测、端到端、长跑、合并与场景门禁。

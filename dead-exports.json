@@ -840,20 +840,6 @@
     "end": 17
   },
   {
-    "path": "packages/agent-runtime/src/harness/sandbox.ts",
-    "name": "SandboxDeniedError",
-    "lines": 12,
-    "start": 90,
-    "end": 101
-  },
-  {
-    "path": "packages/agent-runtime/src/harness/shell-session.ts",
-    "name": "ShellSandboxRun",
-    "lines": 12,
-    "start": 19,
-    "end": 30
-  },
-  {
     "path": "packages/core/src/types.ts",
     "name": "ExecutorProbeSummary",
     "lines": 12,
@@ -1113,13 +1099,6 @@
     "end": 15
   },
   {
-    "path": "apps/server/src/sandbox.ts",
-    "name": "SandboxDecision",
-    "lines": 11,
-    "start": 39,
-    "end": 49
-  },
-  {
     "path": "apps/server/src/service.ts",
     "name": "EventWindowQuery",
     "lines": 11,
@@ -1195,13 +1174,6 @@
     "lines": 11,
     "start": 2,
     "end": 12
-  },
-  {
-    "path": "packages/agent-runtime/src/harness/sandbox.ts",
-    "name": "SandboxResolveInput",
-    "lines": 11,
-    "start": 24,
-    "end": 34
   },
   {
     "path": "packages/agent-runtime/src/harness/snapshots.ts",
@@ -1708,27 +1680,6 @@
     "end": 59
   },
   {
-    "path": "apps/server/src/sandbox.ts",
-    "name": "SANDBOX_FAILURE_CLASSES",
-    "lines": 9,
-    "start": 5,
-    "end": 13
-  },
-  {
-    "path": "apps/server/src/sandbox.ts",
-    "name": "SandboxCheck",
-    "lines": 9,
-    "start": 33,
-    "end": 41
-  },
-  {
-    "path": "apps/server/src/sandbox.ts",
-    "name": "SandboxBackend",
-    "lines": 9,
-    "start": 61,
-    "end": 69
-  },
-  {
     "path": "apps/server/src/sources.ts",
     "name": "SourceIngestResult",
     "lines": 9,
@@ -1769,13 +1720,6 @@
     "lines": 9,
     "start": 13,
     "end": 21
-  },
-  {
-    "path": "packages/agent-runtime/src/harness/sandbox.ts",
-    "name": "SandboxUnsupportedPolicyError",
-    "lines": 9,
-    "start": 100,
-    "end": 108
   },
   {
     "path": "packages/agent-runtime/src/harness/search.ts",
@@ -1960,13 +1904,6 @@
     "end": 56
   },
   {
-    "path": "apps/server/src/native-sandbox.ts",
-    "name": "WindowsAclSandboxOptions",
-    "lines": 8,
-    "start": 17,
-    "end": 24
-  },
-  {
     "path": "apps/server/src/ontology.ts",
     "name": "RecordStateResult",
     "lines": 8,
@@ -2037,25 +1974,11 @@
     "end": 18
   },
   {
-    "path": "packages/agent-runtime/src/harness/sandbox.ts",
-    "name": "SandboxSelection",
-    "lines": 8,
-    "start": 33,
-    "end": 40
-  },
-  {
     "path": "packages/agent-runtime/src/harness/search.ts",
     "name": "rgAvailable",
     "lines": 8,
     "start": 33,
     "end": 40
-  },
-  {
-    "path": "packages/agent-runtime/src/harness/shell-session.ts",
-    "name": "ShellSandboxOptions",
-    "lines": 8,
-    "start": 28,
-    "end": 35
   },
   {
     "path": "packages/core/src/types.ts",
@@ -2338,13 +2261,6 @@
     "end": 153
   },
   {
-    "path": "packages/agent-runtime/src/harness/sandbox.ts",
-    "name": "isSandboxMode",
-    "lines": 6,
-    "start": 107,
-    "end": 112
-  },
-  {
     "path": "packages/core/src/dto.ts",
     "name": "SourceItemsResponse",
     "lines": 6,
@@ -2357,13 +2273,6 @@
     "lines": 5,
     "start": 56,
     "end": 60
-  },
-  {
-    "path": "apps/server/src/native-sandbox.ts",
-    "name": "windowsAclProviderAvailable",
-    "lines": 5,
-    "start": 172,
-    "end": 176
   },
   {
     "path": "apps/server/src/reconcile.ts",
@@ -2534,13 +2443,6 @@
     "end": 4
   },
   {
-    "path": "apps/server/src/sandbox.ts",
-    "name": "SANDBOX_BACKENDS",
-    "lines": 3,
-    "start": 2,
-    "end": 4
-  },
-  {
     "path": "apps/server/src/standing-intents.ts",
     "name": "DEFAULT_INTENT_COOLDOWN_SECONDS",
     "lines": 3,
@@ -2574,13 +2476,6 @@
     "lines": 3,
     "start": 649,
     "end": 651
-  },
-  {
-    "path": "packages/agent-runtime/src/harness/shell-session.ts",
-    "name": "ShellSandboxFailure",
-    "lines": 3,
-    "start": 17,
-    "end": 19
   },
   {
     "path": "packages/agent-runtime/src/harness/verification.ts",
@@ -3157,20 +3052,6 @@
     "end": 41
   },
   {
-    "path": "apps/server/src/sandbox.ts",
-    "name": "SandboxBackendId",
-    "lines": 2,
-    "start": 4,
-    "end": 5
-  },
-  {
-    "path": "apps/server/src/sandbox.ts",
-    "name": "SandboxFailureClass",
-    "lines": 2,
-    "start": 13,
-    "end": 14
-  },
-  {
     "path": "apps/server/src/standing-intents.ts",
     "name": "DEFAULT_INTENT_MAX_FIRES",
     "lines": 2,
@@ -3208,13 +3089,6 @@
   {
     "path": "packages/agent-runtime/src/harness/goal.ts",
     "name": "PersistedGoalStatus",
-    "lines": 2,
-    "start": 5,
-    "end": 6
-  },
-  {
-    "path": "packages/agent-runtime/src/harness/sandbox.ts",
-    "name": "ConfinedSandboxMode",
     "lines": 2,
     "start": 5,
     "end": 6

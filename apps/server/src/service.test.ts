@@ -17,7 +17,6 @@ describe("Hearth service agent metadata", () => {
     expect(task.permissions?.fullAccess).toBe(true);
     expect(task.permissions?.networkMode).toBe("open");
     expect(task.permissions?.profile).toBe("danger");
-    expect(task.permissions?.sandboxMode).toBe("danger-full-access");
     expect(service.approvalModeForTask(task)).toBe("full");
     store.close();
   });
@@ -31,7 +30,6 @@ describe("Hearth service agent metadata", () => {
       expect(task.taskKind).toBe("workspace");
       expect(task.permissions?.profile).toBe("danger");
       expect(task.permissions?.approvalMode).toBe("full");
-      expect(task.permissions?.sandboxMode).toBe("danger-full-access");
       expect(task.permissions?.fullAccess).toBe(true);
       expect(service.permissionModeForTask(task)).toBe("full");
     } finally {

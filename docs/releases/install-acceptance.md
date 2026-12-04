@@ -18,7 +18,7 @@ title: '0.9.0 安装验收'
 - 命令：`Hearth_0.9.0_x64-setup.exe /S`
 - 结果：exit code 0；安装到 `%LOCALAPPDATA%\Programs\Hearth`
 - 版本核对：`hearth_desktop.exe` 的 `FileVersion=0.9.0`、`ProductVersion=0.9.0`
-- 资源核对：`resources\server` 与 `resources\sandbox` 已随包落盘
+- 资源核对：`resources\server` 已随包落盘
 
 ## 未验收
 

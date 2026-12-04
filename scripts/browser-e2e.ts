@@ -67,8 +67,7 @@ const context: AgentToolContext = {
     writeRoots: [workspace],
     networkHosts: ["127.0.0.1"],
     tools: [],
-    approvalMode: "workspace",
-    sandboxMode: "workspace-write"
+    approvalMode: "workspace"
   },
   signal: new AbortController().signal
 };

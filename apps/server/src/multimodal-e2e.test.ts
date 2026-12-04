@@ -124,7 +124,7 @@ describe("multimodal end to end", () => {
         networkMode: "deny",
         tools: ["screen_capture"],
         profile: "workspace",
-        sandboxMode: "workspace-write",
+    
         approvalMode: "workspace",
         fullAccess: false
       },

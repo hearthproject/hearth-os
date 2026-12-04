@@ -452,8 +452,7 @@ export class GoalService {
       tools: task.permissions?.tools ?? [],
       profile: "danger",
       fullAccess: true,
-      approvalMode: "full",
-      sandboxMode: "danger-full-access"
+      approvalMode: "full"
     };
     const updatedTask = this.service.updateTask(task.id, {
       executorId: normalized.executorId,

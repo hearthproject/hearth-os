@@ -31,7 +31,6 @@
     "packages/agent-runtime/examples/**"
   ],
   "ignoreDependencies": [
-    "@deepseek-ai/dsh-sandbox-windows-acl",
     "@playwright/mcp",
     "mammoth",
     "pdfjs-dist",

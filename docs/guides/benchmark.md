@@ -43,7 +43,7 @@ npm run bench:swebench -- --dataset instances.jsonl --repo-dir <本地仓库> --
 先跑一题，检查产物、补丁与验证结果，再跑 5 题，最后运行完整分组。不要从零直接启动 89 题 Terminal-Bench 或 500 题 SWE-bench。适配器损坏时也可能生成看似合理但没有意义的表格。
 
 ```bash
-npm run bench:suite -- --suite tasks.jsonl --report report.json   --model <模型> --base-url <地址> --api-key "$HEARTH_MODEL_API_KEY"   --workers 2 --quota-minutes 180 --retries 1 --sandbox docker
+npm run bench:suite -- --suite tasks.jsonl --report report.json   --model <模型> --base-url <地址> --api-key "$HEARTH_MODEL_API_KEY"   --workers 2 --quota-minutes 180 --retries 1
 
 npm run bench:report -- --input report.json --markdown report.md --csv report.csv
 ```

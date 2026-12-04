@@ -287,7 +287,6 @@ function effectivePermissions(task: TaskRecord, executorId: ExecutorId, allowCod
     networkMode: open ? "open" : base.networkMode,
     fullAccess: base.fullAccess,
     approvalMode: base.approvalMode,
-    sandboxMode: base.sandboxMode,
     tools: [...base.tools]
   };
 }

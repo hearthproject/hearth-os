@@ -67,11 +67,6 @@ jobs:
       - name: Merge integration tests
         run: npm run test:merge 2>&1 | tee merge-test.log
 
-      - name: Docker sandbox conformance
-        run: |
-          docker pull node:22-bookworm-slim
-          HEARTH_TEST_DOCKER=1 npx vitest run apps/server/src/sandbox/docker-integration.test.ts 2>&1 | tee docker-test.log
-
       - name: Web component tests
         run: npm run test:web 2>&1 | tee test-web.log
 
@@ -174,14 +169,6 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Build native Windows helper
-        run: npm run build:native
-
-      - name: Native sandbox tests
-        run: |
-          npm run test:sandbox 2>&1 | Tee-Object -FilePath sandbox.log
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
       - name: Long-run acceptance matrix
         run: |
           npm run test:longrun 2>&1 | Tee-Object -FilePath longrun.log
@@ -194,7 +181,6 @@ jobs:
           name: longrun-report
           path: |
             longrun.log
-            sandbox.log
             .hearth/test-reports/harness-longrun-*.md
           if-no-files-found: ignore
           retention-days: 7

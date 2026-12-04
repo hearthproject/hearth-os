@@ -29,7 +29,6 @@ describe("runShellSession abort", () => {
       cwd: root,
       outDir: root,
       timeoutMs: 5_000,
-      unsafeNoSandbox: true,
       signal: controller.signal
     });
     expect(result.aborted).toBe(true);

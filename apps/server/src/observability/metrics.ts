@@ -14,7 +14,6 @@ export interface HistogramSeries {
 const DEFINITIONS: HistogramDefinition[] = [
   { name: "hearth_model_duration_ms", help: "Model request latency", buckets: [50, 100, 250, 500, 1000, 2500, 5000, 10000, 30000] },
   { name: "hearth_tool_duration_ms", help: "Tool execution latency", buckets: [10, 50, 100, 250, 500, 1000, 2500, 5000, 15000] },
-  { name: "hearth_sandbox_duration_ms", help: "Sandbox execution latency", buckets: [10, 50, 100, 250, 500, 1000, 5000, 15000] },
   { name: "hearth_queue_duration_ms", help: "Time waiting in the scheduler queue", buckets: [10, 50, 100, 500, 1000, 5000, 30000, 120000] },
   { name: "hearth_model_tokens", help: "Model token usage", buckets: [100, 500, 1000, 5000, 10000, 50000, 100000, 500000] },
   { name: "hearth_run_cost_usd", help: "Run cost in USD", buckets: [0.001, 0.01, 0.05, 0.1, 0.5, 1, 5, 20] }

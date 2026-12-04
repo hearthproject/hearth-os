@@ -36,7 +36,7 @@ npm ci && npm run dev
 | 主张 | 实现 | 证据 |
 |---|---|---|
 | **崩溃恢复** | `prepare → dispatch → settle` 操作账本；未结算操作在下一进程拒绝自动重放；HostKernel 阶段化恢复；检查点 + 事件回放 | `packages/agent-runtime/src/operations/`、`apps/server/src/scheduler/` |
-| **执行隔离** | Windows AppContainer（文件/进程/网络）、Docker 沙箱（只读 rootfs、cap-drop、pids/memory/cpu 限制）、ConPTY 后台进程 | `apps/native/`、`apps/server/src/sandbox/` |
+| **执行模型** | 每个任务固定完全权限，无 OS 沙箱；命令策略、动作策略与后台外部审批仍在链路中；后台 shell 进程持久化并在重启后标 `lost` | `packages/core/src/permissions.ts`、`apps/server/src/action-policy.ts`、`apps/server/src/background-tasks.ts` |
 | **评测可复核** | OS 提供运行时证据与 `/api/eval/*` 桥接；题库、评分、统计和人工复核由 `hearth-eval` 维护 | [hearth-eval 结果](https://hearthproject.github.io/hearth-eval/results/) |
 
 ## 文档与证据
@@ -94,8 +94,8 @@ node -e "import('@hearth/agent-runtime').then(m => console.log(m.createBuiltinTo
 ## 已知边界
 
 - 自动更新签名、Authenticode、干净机安装/卸载未验收；安装包首次运行可能触发 SmartScreen。
-- Windows 沙箱的 `open` 网络模式只表示允许出网，不支持域级白名单；声明 `networkHosts` 会 fail-closed。
-- 后台 shell/PTY 不跨宿主重启恢复终端状态：重启统一标 `lost` 并清理孤儿进程树。
+- 没有内核级沙箱：任务进程拥有当前用户权限，可读写、联网到任何用户可触达的位置。
+- 后台 shell 不跨宿主重启恢复终端状态：重启统一标 `lost`，不向未核验的 PID 发信号。
 - 微信入口只支持文字/语音转写入站，每轮最多 3 条出站；不是完整远程接管。
 - PWA 壳与移动底部导航已存在，真机安装、系统推送和远程接管未验收。
 - 邮件（SMTP/IMAP）已从产品移除；日历账户未接入。
@@ -115,7 +115,7 @@ npm run test:merge
 npm run test:web
 ```
 
-`npm test` 不跑需要真实 OS 资源的套件：Windows ConPTY 在 `npm run test:sandbox`，真实 git clone/merge 在 `npm run test:merge`，崩溃/恢复矩阵在 `npm run test:longrun`。CI 会全部执行；测试通过不等于真实验收完成，逐项证据见[能力矩阵](docs/evidence/capability-matrix.md)。
+`npm test` 不跑需要真实 OS 资源的套件：真实 git clone/merge 在 `npm run test:merge`，崩溃/恢复矩阵在 `npm run test:longrun`。CI 会全部执行；测试通过不等于真实验收完成，逐项证据见[能力矩阵](docs/evidence/capability-matrix.md)。
 
 运行时临时文件（备份快照、执行器探针、GitHub PR body/comment、onboarding 验证等）默认使用系统临时目录；可用 `HEARTH_TEMP_DIR` 覆盖到其他目录，目录不存在时自动创建。
 

@@ -34,14 +34,14 @@ task
 | --- | --- |
 | `hearth_model_duration_ms` | 50, 100, 250, 500, 1000, 2500, 5000, 10000, 30000 |
 | `hearth_tool_duration_ms` | 10, 50, 100, 250, 500, 1000, 2500, 5000, 15000 |
-| `hearth_sandbox_duration_ms` | 10, 50, 100, 250, 500, 1000, 5000, 15000 |
+| `hearth_tool_duration_ms` | 10, 50, 100, 250, 500, 1000, 2500, 5000, 15000 |
 | `hearth_queue_duration_ms` | 10, 50, 100, 500, 1000, 5000, 30000, 120000 |
 | `hearth_model_tokens` | 100 … 500000 |
 | `hearth_run_cost_usd` | 0.001 … 20 |
 
 计数器：`hearth_scheduler_failures_total`。`GET /api/metrics/prometheus` 把上下文指标与这些指标拼成一份文本；`GET /api/observability/summary` 返回 p50/p95、token、成本、worker 队列和租户配额快照。
 
-限制：sandbox 与 cost 目前只有注册表和测试，没有从所有执行路径自动记账；`queue_duration` 在 native 包装层记录为 0，真实排队时间需要 scheduler 接入。
+限制：cost 目前只有注册表和测试，没有从所有执行路径自动记账；`queue_duration` 在 native 包装层记录为 0，真实排队时间需要 scheduler 接入。
 
 ## 结构化日志
 

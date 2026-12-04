@@ -143,7 +143,6 @@ function buildReport(input: {
     suite: input.suitePath,
     provenance: arg("provenance", "model_run"),
     model: arg("model"),
-    sandbox: arg("sandbox", "docker"),
     workers: input.workers,
     startedAt: input.startedAt,
     finishedAt,
@@ -218,7 +217,6 @@ async function runTask(task: SuiteTask, outRoot: string, keep: boolean, retries:
       "--protocol", arg("protocol", "openai-chat")!,
       "--context-window", arg("context-window", "128000")!,
       "--benchmark",
-      "--sandbox", arg("sandbox", "docker")!,
       "--json-out", join(taskOut, "agent.json"),
       "--max-duration", arg("task-max-duration-seconds", "1800")!,
       "--max-tokens", arg("task-max-tokens", "240000")!

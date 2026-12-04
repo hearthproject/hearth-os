@@ -1,6 +1,6 @@
 import { globTool, grepTool, listFilesTool, readDesktopFileTool, readDocumentTool, readFileTool, readToolOutputTool, renderPdfPageTool, searchTextTool } from "./read.ts";
 import { applyPatchTool, editFileTool, writeDocumentTool, writeFileTool, writeSpreadsheetTool } from "./write.ts";
-import { shellInputTool, shellKillTool, shellOutputTool, shellResizeTool, shellTool, shellWaitTool } from "./shell.ts";
+import { shellInputTool, shellKillTool, shellOutputTool, shellTool, shellWaitTool } from "./shell.ts";
 import { askUserTool, captureScreenTool, fetchUrlTool, finishTaskTool } from "./remote.ts";
 import { search } from "./shared.ts";
 
@@ -23,7 +23,6 @@ import { createGoalTools } from "../harness/goal.ts";
 import { searchFiles } from "../harness/search.ts";
 import { fileReadState, hashContent, rangesCover, recordCommand, recordFileModified, recordFileRead, requireReadBeforeWrite } from "../harness/file-state.ts";
 import { recordCreatedFile, recordSnapshotAfterMutation, rewindTool, rewindTurnTool, snapshotBeforeMutation } from "../harness/snapshots.ts";
-import { killShellSession, resizeShellSession, runShellSession, shellOutput, shellSessionInfo, startShellSession, waitShellSession, writeShellInput } from "../harness/shell-session.ts";
 import { truncateToolOutput, writeFullToolOutput } from "../harness/tool-output.ts";
 import { classifyShellCommand, commandPolicyIssue } from "../harness/command-policy.ts";
 import { todoReadTool, todoWriteTool } from "../harness/todo.ts";
@@ -35,7 +34,7 @@ import { applyToolMetadata } from "../tool-metadata.ts";
 
 //模型能使用的工具和实现
 export function createBuiltinTools(): AgentTool[] {
-  const tools = [readFileTool, readDesktopFileTool, readToolOutputTool, readDocumentTool, renderPdfPageTool, listFilesTool, searchTextTool, globTool, grepTool, writeFileTool, writeSpreadsheetTool, writeDocumentTool, editFileTool, applyPatchTool, shellTool, shellInputTool, shellResizeTool, shellOutputTool, shellWaitTool, shellKillTool, todoWriteTool, todoReadTool, runTestsTool, diagnosticsTool, submitPlanTool, rewindTool, rewindTurnTool, captureScreenTool, fetchUrlTool, askUserTool, finishTaskTool, ...createMemoryTools(), ...createGoalTools()];
+  const tools = [readFileTool, readDesktopFileTool, readToolOutputTool, readDocumentTool, renderPdfPageTool, listFilesTool, searchTextTool, globTool, grepTool, writeFileTool, writeSpreadsheetTool, writeDocumentTool, editFileTool, applyPatchTool, shellTool, shellInputTool, shellOutputTool, shellWaitTool, shellKillTool, todoWriteTool, todoReadTool, runTestsTool, diagnosticsTool, submitPlanTool, rewindTool, rewindTurnTool, captureScreenTool, fetchUrlTool, askUserTool, finishTaskTool, ...createMemoryTools(), ...createGoalTools()];
   return applyToolMetadata([...tools, createWorkflowTool(tools)]);
 }
 
@@ -171,7 +170,7 @@ export function defaultTaskPermissions(options: {
     tools: [...new Set(tools)],
     profile: "workspace",
     approvalMode: "workspace",
-    sandboxMode: "workspace-write",
+
     fullAccess: false
   };
 }

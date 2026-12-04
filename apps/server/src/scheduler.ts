@@ -52,7 +52,7 @@ import { canBlindRetry, classifyFailureClass, decideDisposition } from "./failur
 import type { CommandRunner } from "./github.ts";
 import { MemoryService, projectMemoryScope } from "./memory.ts";
 import { DEFAULT_LEASE_HEARTBEAT_MS, LeaseError, TaskLeaseService } from "./leases.ts";
-import { SandboxService } from "./sandbox.ts";
+import { SecurityError } from "./security.ts";
 import { toolApprovalSummary } from "./tool-policy.ts";
 import { classifyTool } from "./action-policy.ts";
 import { createMcpTools, parseMcpToolName } from "./mcp-tools.ts";
@@ -81,7 +81,7 @@ import type { HearthService } from "./service.ts";
 import { createControlGoalTools } from "./goal-tools.ts";
 import type { GoalService } from "./goals.ts";
 import { buildPlanningPrompt, type PlanService } from "./plans.ts";
-import { buildDeliveryRepairPrompt, buildTaskPrompt, prepareWorkspace, UnsupportedInputError, type PreparedWorkspace, type TaskApprovalKind } from "./workspace.ts";
+import { buildDeliveryRepairPrompt, buildTaskPrompt, prepareWorkspace, UnsupportedInputError, type PreparedWorkspace } from "./workspace.ts";
 import { wantsDirectFileRead, wantsPublicWebResearch, wantsScreenshot } from "./task-intent.ts";
 import type { WebSearchService } from "./web-search.ts";
 import type { SkillService } from "./skills/service.ts";
@@ -169,7 +169,6 @@ export interface SchedulerOptions {
   context?: ContextService | undefined;
   conversationContext?: ConversationContextService | undefined;
   contextBlobRoot?: string | undefined;
-  sandbox?: SandboxService | undefined;
   contextBroker?: ContextBroker | undefined;
   library?: LibraryService | undefined;
   libraryMcp?: LibraryMcpLaunch | undefined;
@@ -182,12 +181,6 @@ export interface SchedulerOptions {
   deferStartup?: boolean | undefined;
 }
 
-function approvalKindForTask(task: TaskRecord): TaskApprovalKind | null {
-  const outputs = task.expectedOutputs ?? [];
-  if (outputs.includes("pr-preview.json")) return "github.publish-pr";
-  if (outputs.includes("pr-review.md")) return "github.comment";
-  return null;
-}
 
 function throwExecutionFailure(message: string, failure: AgentFailure | undefined): never {
   const error = new Error(message) as Error & { agentFailure?: AgentFailure };
@@ -210,9 +203,9 @@ function abortableSleep(ms: number, signal: AbortSignal): Promise<void> {
   });
 }
 import { hashStable, stableJson, pruneRunCheckpointFiles, digestWorkspace, policyPermissionMode, applyDegradationBudget, dshApprovalMetadata, effectForActionClass, policyActionForTool, policyActionFromResolved, dshToolApprovalSummary, approvalArguments, errorCode, resolveToolAction, patchFileTargets, errorMessage, expectedOutputsForTask, isTerminalStatus, clipText, safeStringify, budgetDimensionLabel, formatBudgetValue, inheritPreviousOutput } from "./scheduler/helpers.ts";
-import { loop as loop_loop, executorSettings as loop_executorSettings, scheduleAvailable as loop_scheduleAvailable, markExecutorUnavailable as loop_markExecutorUnavailable, waitForWake as loop_waitForWake, wake as loop_wake, assertCompleted as loop_assertCompleted, restoreResumeState as loop_restoreResumeState, readCheckpointBody as loop_readCheckpointBody, persistNativeCheckpoint as loop_persistNativeCheckpoint, workspaceDigestFor as loop_workspaceDigestFor, usageWithMetrics as loop_usageWithMetrics, startLeaseHeartbeat as loop_startLeaseHeartbeat, assertLease as loop_assertLease, releaseLease as loop_releaseLease, buildApproval as loop_buildApproval, githubNetworkAction as loop_githubNetworkAction, deliveryIssues as loop_deliveryIssues, failRun as loop_failRun, publishProgress as loop_publishProgress, settlePendingCleanups as loop_settlePendingCleanups, writeRunEvidence as loop_writeRunEvidence, agentModeEvidenceForRun as loop_agentModeEvidenceForRun, appendTeamOutcome as loop_appendTeamOutcome } from "./scheduler/loop.ts";
+import { loop as loop_loop, executorSettings as loop_executorSettings, scheduleAvailable as loop_scheduleAvailable, markExecutorUnavailable as loop_markExecutorUnavailable, waitForWake as loop_waitForWake, wake as loop_wake, assertCompleted as loop_assertCompleted, restoreResumeState as loop_restoreResumeState, readCheckpointBody as loop_readCheckpointBody, persistNativeCheckpoint as loop_persistNativeCheckpoint, workspaceDigestFor as loop_workspaceDigestFor, usageWithMetrics as loop_usageWithMetrics, startLeaseHeartbeat as loop_startLeaseHeartbeat, assertLease as loop_assertLease, releaseLease as loop_releaseLease, deliveryIssues as loop_deliveryIssues, failRun as loop_failRun, publishProgress as loop_publishProgress, settlePendingCleanups as loop_settlePendingCleanups, writeRunEvidence as loop_writeRunEvidence, agentModeEvidenceForRun as loop_agentModeEvidenceForRun, appendTeamOutcome as loop_appendTeamOutcome } from "./scheduler/loop.ts";
 import { runTask as runTask_runTask } from "./scheduler/run-task.ts";
-import { runAttempt as runAttempt_runAttempt, authorizeNativeTool as runAttempt_authorizeNativeTool, authorizeDshTool as runAttempt_authorizeDshTool, requestToolApproval as runAttempt_requestToolApproval, awaitToolApproval as runAttempt_awaitToolApproval } from "./scheduler/run-attempt.ts";
+import { runAttempt as runAttempt_runAttempt, authorizeNativeTool as runAttempt_authorizeNativeTool, authorizeDshTool as runAttempt_authorizeDshTool } from "./scheduler/run-attempt.ts";
 import { finishWaitingInput as runtimeEvents_finishWaitingInput, finishBudgetExhausted as runtimeEvents_finishBudgetExhausted, inferBudgetDimension as runtimeEvents_inferBudgetDimension, budgetLimitKey as runtimeEvents_budgetLimitKey, markRunFailed as runtimeEvents_markRunFailed, taskErrorFor as runtimeEvents_taskErrorFor, decideNextAction as runtimeEvents_decideNextAction, diagnoseFailure as runtimeEvents_diagnoseFailure, captureDshContextEvent as runtimeEvents_captureDshContextEvent, recordRunInput as runtimeEvents_recordRunInput, capture as runtimeEvents_capture, rememberTaskContextUsage as runtimeEvents_rememberTaskContextUsage, rememberBrowserSecrets as runtimeEvents_rememberBrowserSecrets, captureNativeEvent as runtimeEvents_captureNativeEvent, recordWatchdog as runtimeEvents_recordWatchdog, captureCodexItem as runtimeEvents_captureCodexItem, latestRun as runtimeEvents_latestRun, takeNextFollowUp as runtimeEvents_takeNextFollowUp, hasPendingFollowUp as runtimeEvents_hasPendingFollowUp, taskRoot as runtimeEvents_taskRoot, outDirForRun as runtimeEvents_outDirForRun, remainingBudget as runtimeEvents_remainingBudget, effectiveBudget as runtimeEvents_effectiveBudget, usageForRuns as runtimeEvents_usageForRuns, selectHandoffTarget as runtimeEvents_selectHandoffTarget, executorEnabledForTask as runtimeEvents_executorEnabledForTask, nextActionForCause as runtimeEvents_nextActionForCause, inheritedPackId as runtimeEvents_inheritedPackId, buildHandoffPrompt as runtimeEvents_buildHandoffPrompt, expandRefTool as runtimeEvents_expandRefTool, writeHandoffFile as runtimeEvents_writeHandoffFile, appendHandoffNotice as runtimeEvents_appendHandoffNotice, refreshProjectDossier as runtimeEvents_refreshProjectDossier, refreshTaskSummary as runtimeEvents_refreshTaskSummary } from "./scheduler/runtime-events.ts";
 import type { SchedulerHost } from "./scheduler/host.ts";
 
@@ -241,7 +234,6 @@ export class HearthScheduler {
   private readonly sourceContentRoot: string;
   private readonly runtimePreparer: typeof prepareTaskRuntime;
   private readonly memory: MemoryService;
-  private readonly sandbox: SandboxService;
   private readonly context: ContextService;
   private readonly conversationContext: ConversationContextService | undefined;
   private readonly contextBroker: ContextBroker | undefined;
@@ -340,7 +332,6 @@ export class HearthScheduler {
       if (this.context.settings().mode !== "off") this.context.recordChatMessage(message);
     });
     this.leases = options.leases ?? new TaskLeaseService(this.service);
-    this.sandbox = options.sandbox ?? new SandboxService();
     this.backgroundTools = options.backgroundTools;
     this.webSearch = options.webSearch;
     this.mcpServers = options.mcpServers;
@@ -395,8 +386,7 @@ export class HearthScheduler {
     this.browserEvidence = new BrowserEvidenceStore(BROWSER_EVIDENCE_DIR);
     this.worktrees = options.worktrees ?? new TaskWorktreeService(this.service.store, { workspaceRoot: this.workspaceRoot });
     this.delegations = options.delegations ?? new DelegationService({
-      service: this.service,
-      sandbox: this.sandbox
+      service: this.service
     });
     this.leaseHeartbeatMs = Math.max(50, options.leaseHeartbeatMs ?? DEFAULT_LEASE_HEARTBEAT_MS);
     this.deferStartup = options.deferStartup ?? false;
@@ -1146,14 +1136,6 @@ export class HearthScheduler {
     return (loop_releaseLease as any)(this, ...args);
   }
 
-  private async buildApproval(...args: any[]): Promise<any> {
-    return (loop_buildApproval as any)(this, ...args);
-  }
-
-  private githubNetworkAction(...args: any[]): any {
-    return (loop_githubNetworkAction as any)(this, ...args);
-  }
-
   private async deliveryIssues(...args: any[]): Promise<any> {
     return (loop_deliveryIssues as any)(this, ...args);
   }
@@ -1208,13 +1190,6 @@ export class HearthScheduler {
     return (runAttempt_authorizeDshTool as any)(this, ...args);
   }
 
-  private async requestToolApproval(...args: any[]): Promise<any> {
-    return (runAttempt_requestToolApproval as any)(this, ...args);
-  }
-
-  private awaitToolApproval(...args: any[]): any {
-    return (runAttempt_awaitToolApproval as any)(this, ...args);
-  }
   private finishWaitingInput(...args: any[]): any {
     return (runtimeEvents_finishWaitingInput as any)(this, ...args);
   }

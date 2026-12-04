@@ -50,10 +50,4 @@ run("3 ledger + cassette", repoRoot, "npx", ["vitest", "run", "packages/agent-ru
 run("4 real kill -9 recovery", repoRoot, "npm", ["run", "demo:crash"]);
 run("5 eval catalog", evalRoot, "npx", ["tsx", "packages/eval-cli/src/index.ts", "validate", "--repo", ".", "--json"]);
 
-if (process.env.HEARTH_DEMO_DOCKER === "1") {
-  run("6 docker sandbox", repoRoot, "npx", ["vitest", "run", "apps/server/src/sandbox/docker-integration.test.ts"]);
-} else {
-  console.log("\n[6 docker sandbox] skipped (set HEARTH_DEMO_DOCKER=1 to run)");
-}
-
 finish(true);

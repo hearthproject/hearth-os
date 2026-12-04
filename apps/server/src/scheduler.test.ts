@@ -17,7 +17,6 @@ import { PlanService } from "./plans.ts";
 import { DelegationService } from "./delegation.ts";
 import { MemoryService } from "./memory.ts";
 import { TaskLeaseService } from "./leases.ts";
-import { SandboxService } from "./sandbox.ts";
 import type { ModelSettings } from "./model-settings.ts";
 import { ContextService } from "./context.ts";
 import { ConversationContextService } from "./conversation-context.ts";
@@ -447,8 +446,7 @@ describe("Hearth scheduler", () => {
     const service = setup();
     const delegations = new DelegationService({
       service,
-      workspaceRoot: join(requireTemp(), "delegations"),
-      sandbox: new SandboxService()
+      workspaceRoot: join(requireTemp(), "delegations")
     });
     const runner: CodexRunner = async (options) => {
       writeFileSync(join(testOutDir(options), "result.md"), "# 委派结果\n\n已完成只读检索。\n");
@@ -497,8 +495,7 @@ describe("Hearth scheduler", () => {
     const service = setup();
     const delegations = new DelegationService({
       service,
-      workspaceRoot: join(requireTemp(), "delegations"),
-      sandbox: new SandboxService()
+      workspaceRoot: join(requireTemp(), "delegations")
     });
     scheduler = makeScheduler(service, async () => FAKE_RESULT, { delegations });
     const parent = service.createTask({
@@ -2629,7 +2626,7 @@ describe("Hearth scheduler", () => {
     const registry = installBackgroundTaskRegistry(store as HearthStore);
     registry.start({
       sessionId: "shell-cleanup", taskId: task.id, runId, pid: child.pid ?? null,
-      startTime: now, command: "node", outputPath: join(requireTemp(), "shell.log"), pty: false,
+      startTime: now, command: "node", outputPath: join(requireTemp(), "shell.log"),
       status: "running", exitCode: null, createdAt: now, updatedAt: now
     });
     const ledger = new SqliteOperationLedger(store as HearthStore);

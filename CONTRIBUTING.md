@@ -10,7 +10,7 @@ npm run typecheck
 npm test
 ```
 
-要求 Node 22.13+。Windows 额外需要 Rust toolchain 才能构建 Tauri 桌面端；没有 Docker 时沙箱集成测试会自动跳过，不要把它当成通过。
+要求 Node 22.13+。Windows 额外需要 Rust toolchain 才能构建 Tauri 桌面端。测试不需要 Docker。
 
 ## 提交规则
 

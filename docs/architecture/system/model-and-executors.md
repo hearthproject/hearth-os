@@ -134,7 +134,7 @@ Codex 的档案还会生成一份 TOML 配置并注入专用环境变量；解�
 1. Gemini 协议只有原生执行器可用；Codex 只认 OpenAI Responses。
 2. 「重试 3 次」是总尝试次数，且只对指定状态码生效，流式调用也走同一套重试。
 3. 健康探测的成功判据是一段约定的回显文本，不是 HTTP 200。
-4. 「完全权限」的执行路径不统一：native 跳过沙箱，Codex 用 CLI 开关，DeepSeek Harness 用 SDK 权限参数；没有统一抽象。
+4. 「完全权限」的路径不统一：native 直接执行，Codex 用 CLI 开关，DeepSeek Harness 用 SDK 权限参数；Hearth 侧没有统一抽象。
 5. 临时目录清理失败会被吞掉，Windows 上可能残留。
 6. DeepSeek Harness 的提问回调恒为取消，设计中就不支持运行中交互。
 

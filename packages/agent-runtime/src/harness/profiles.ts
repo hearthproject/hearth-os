@@ -9,7 +9,7 @@ export const GENERAL_RUN_BUDGET: RunBudget = {};
 
 /**
  * Benchmark runs get a hard wall-clock and token ceiling. The container image
- * and task quota are the outer sandbox; these limits stop a looping agent from
+ * and task quota are the outer boundary; these limits stop a looping agent from
  * burning an entire suite budget on one task.
  */
 export const BENCH_RUN_BUDGET: RunBudget = {

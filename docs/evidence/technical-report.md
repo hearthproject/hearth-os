@@ -1,6 +1,6 @@
 ---
 title: '可恢复 Agent 运行时技术报告'
-description: 'Hearth OS 的任务链路、操作账本、持久执行、沙箱与运行时证据。'
+description: 'Hearth OS 的任务链路、操作账本、持久执行与运行时证据。'
 ---
 
 # 可恢复 Agent 运行时技术报告
@@ -45,7 +45,7 @@ Agent Runtime（工具循环、上下文、压缩、checkpoint）
   ↓
 操作账本（prepare → dispatch → settle）
   ↓
-Sandbox Provider（Windows AppContainer / Docker）
+工具层（shell / browser / desktop）—— 策略检查，无 OS 隔离
 ```
 
 ![主机、Agent 与外部系统分层环境图](/evidence/host-agent-environment-map.png)
@@ -89,15 +89,13 @@ Sandbox Provider（Windows AppContainer / Docker）
 - 工具检索默认 lexical + rerank，向量 lane 由调用方注入；选择事件写入 trace。
 - 每个工具结果都进入统一 content parts，图片、PDF 与截图和文本共享同一条消息与压缩账本。
 
-### 2.5 沙箱与权限
+### 2.5 权限与策略边界
 
-| 环境 | 机制 | 边界 |
-|---|---|---|
-| Windows | AppContainer、ACL、Job Object、ConPTY、网络 deny/open | `hearth-native.exe` 限制文件、进程与网络；不是容器或虚拟机级强隔离 |
-| Docker | 只读 rootfs、cap-drop、pids/memory/cpu 限制、egress proxy allowlist | 仅 Linux 容器语义；镜像需预拉取；代理是协作式而非内核防火墙 |
-| macOS / 其他 | 无原生后端时 fail-closed | 需要显式 break-glass，不能静默降级 |
-
-执行器看不到长期原始凭据；凭据通过短期引用或代理注入。审批、提权、拒绝和过期都写审计事件，执行器不能自行扩大权限。
+- 每个任务固定完全权限：`danger`、`approvalMode=full`、`networkMode=open`；没有 OS 沙箱，也没有提权档位。
+- `command-policy.ts` 在 spawn 前拒绝已知破坏性命令模式；`action-policy.ts` 仍可拒绝具体工具动作，拒绝即终态。
+- 后台工具任务与外部副作用（GitHub 评论、PR、外部消息）仍进入 `ApprovalManager`；前台工具提示已移除。
+- child env 白名单与 secret 过滤降低凭据泄漏面，但不阻止进程显式读取宿主文件。
+- 执行器看不到长期原始凭据；凭据通过短期引用或代理注入。
 
 ### 2.6 评测桥接
 
@@ -123,7 +121,6 @@ OS 只暴露只读或受控的 eval bridge，不 import eval 源码：
 | 真实 `SIGKILL` 演示 | 留下 `dispatched`，恢复标 `unknown`，重跑不执行工具 | `npm run demo:crash` |
 | 白盒场景 | 25 个 × 默认 3 次重复 | `npm run scenario:report`，报告 `scenario-report/1` |
 | 场景证据 | 每次 run 写 `evidence.json` | 默认 `.hearth/scenario-runs/<timestamp>/` |
-| Docker 真实容器 | 2/2 | Windows Docker Desktop 与 Linux CI `ubuntu-latest` |
 | 跨仓契约 | `contract:check` 与 nightly 哈希比对 | 需 `HEARTH_EVAL_REPO` 或跨仓任务 |
 | 自动测试 | 单元、集成、契约、Web、场景与长跑分套通过 | 具体用例数随代码变化，以 CI 输出为准 |
 
@@ -149,9 +146,9 @@ OS 只暴露只读或受控的 eval bridge，不 import eval 源码：
 
 ## 5. 限制
 
-- 运行时证据主要来自一台 Windows 宿主和 Docker Desktop；Linux CI 覆盖容器路径，但不覆盖所有桌面交互。
+- 运行时证据主要来自一台 Windows 宿主；跨平台行为由 Node 单测覆盖，不覆盖所有桌面交互。
 - 8 个崩溃点仍是确定性 hook；真实 `SIGKILL` 只有一个样本，不能证明所有内核时序。
-- Windows AppContainer 不是容器或虚拟机级强隔离；非 Windows 平台无原生后端时 fail-closed。
+- 没有 OS 级隔离：任务进程拥有当前用户权限，威胁模型只承诺策略层检查与恢复，不承诺阻止越权访问。
 - 白盒场景使用假用户、假偏好、假秘密和可控时钟，证明运行时内部不变量，不等同端到端真实任务能力。
 - 跨仓契约比对依赖 `HEARTH_EVAL_REPO` 或 nightly 任务；本地未设置时会跳过。
 - 具体测试用例数随代码变化，不在文档中冻结；发布前以 CI 输出为准。
@@ -167,20 +164,15 @@ npm run typecheck
 npm run typecheck:scenarios
 npm test
 npm run test:merge       # 真实 git clone/commit/merge 集成套件
-npm run test:sandbox     # Windows ConPTY 单独跑
 npm run test:longrun     # 18 项长跑矩阵
 npm run scenario:report  # 25 个白盒场景
 npm run contract:check   # 需 HEARTH_EVAL_REPO
-
-# Docker 真容器
-docker pull node:22-bookworm-slim
-HEARTH_TEST_DOCKER=1 npx vitest run apps/server/src/sandbox/docker-integration.test.ts
 
 # 真实 SIGKILL 演示
 npm run demo:crash
 ```
 
-`npm test` 的主套不包含 ConPTY 与 vendored Tauri 依赖；`test:sandbox` 单独串行跑。测试通过不等于真实验收完成。
+`npm test` 的主套不包含 vendored Tauri 依赖；测试通过不等于真实验收完成。
 
 ## 7. 效度边界
 
@@ -192,6 +184,5 @@ npm run demo:crash
 ## 8. 下一步
 
 1. 扩大真实 `SIGKILL` 窗口覆盖，补 settle 后、checkpoint 与 cleanup 阶段的真实杀进程样本。
-2. 在更多 Windows 版本与 Linux 发行版上复验 AppContainer、ConPTY 与 Docker 组合。
-3. 继续补工具元数据、审批拒绝路径与长程任务的回归用例；新增能力必须同时带失败路径和恢复路径。
-4. 让场景报告与 eval 导入保持 schema 兼容，新增场景先更新 manifest 与 `scenario-report/1`，再跑跨仓契约。
+2. 继续补工具元数据、审批拒绝路径与长程任务的回归用例；新增能力必须同时带失败路径和恢复路径。
+3. 让场景报告与 eval 导入保持 schema 兼容，新增场景先更新 manifest 与 `scenario-report/1`，再跑跨仓契约。

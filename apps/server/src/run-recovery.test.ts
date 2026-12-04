@@ -14,8 +14,7 @@ const PERMISSIONS = {
   writeRoots: ["."],
   networkHosts: [],
   tools: ["read_file", "shell"],
-  approvalMode: "workspace" as const,
-  sandboxMode: "workspace-write" as const
+  approvalMode: "workspace" as const
 };
 
 function permissionDigest(): string {

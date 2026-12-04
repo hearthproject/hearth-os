@@ -634,14 +634,12 @@ export function normalizeTaskPermissions(raw: unknown): TaskRecord["permissions"
   const parsed = JSON.parse(String(raw)) as NonNullable<TaskRecord["permissions"]>;
   const hasRoots = parsed.readRoots.length > 0 || parsed.writeRoots.length > 0;
   const hasFullAccessSnapshot = parsed.fullAccess === true
-    || parsed.approvalMode === "full"
-    || parsed.sandboxMode === "danger-full-access";
-  // A profile or an explicit network/sandbox/approval choice is a real
-  // permission snapshot even when every root list is empty. Dropping it would
-  // silently downgrade a danger task to the workspace default on reload.
+    || parsed.approvalMode === "full";
+  // A profile or an explicit network/approval choice is a real permission
+  // snapshot even when every root list is empty. Dropping it would silently
+  // downgrade a danger task to the workspace default on reload.
   const hasPolicySnapshot = parsed.profile !== undefined
     || parsed.networkMode !== undefined
-    || parsed.sandboxMode !== undefined
     || parsed.approvalMode !== undefined;
   if (!hasRoots && parsed.tools.length === 0 && !hasFullAccessSnapshot && !hasPolicySnapshot) return undefined;
   return parsed;

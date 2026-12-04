@@ -2,12 +2,12 @@
 
 `hearth_agent.py` implements Harbor 0.27's `BaseInstalledAgent` contract. Harbor
 owns the outer task container. The adapter uploads a self-contained Node bundle
-and runs Hearth with its nested sandbox disabled.
+and runs Hearth directly in that container.
 
 ## Runtime contract
 
 - Input: Harbor's task instruction and the task environment workdir.
-- Agent: `node /installed-agent/hearth-run-agent.mjs --benchmark --sandbox outer-container`.
+- Agent: `node /installed-agent/hearth-run-agent.mjs --benchmark`.
 - Credentials: passed only in Harbor's scoped exec environment.
 - Output: `/logs/agent/hearth-result.json` with schema
   `hearth-bench-agent-result/1`, plus operation and process logs.

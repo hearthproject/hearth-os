@@ -11,12 +11,6 @@ export interface ActionPolicyClassification {
   canAlwaysAllow: boolean;
 }
 
-interface ClassifyActionInput {
-  kind?: string;
-  toolName?: string;
-  action?: ResolvedAction | null;
-}
-
 const RUNTIME_CONTROL_TOOLS = new Set([
   "submit_plan",
   "todo_write",
@@ -77,8 +71,8 @@ const EXTERNAL_WRITE_TOOLS = new Set([
   "comment"
 ]);
 const DESKTOP_TOOLS = new Set(["capture_screen", "desktop_click", "desktop_type", "desktop_press", "desktop_focus"]);
-// Reading a file outside the task sandbox (for example the user's Desktop) always
-// needs an explicit decision: the path is not covered by the task's read roots.
+// Reading a file outside the task read roots (for example the user's Desktop)
+// always needs an explicit decision.
 const HOST_READ_TOOLS = new Set(["read_desktop_file"]);
 
 const READ_MCP_TOOLS = new Set([
@@ -91,14 +85,6 @@ const READ_NAME_PATTERN = /^(get|list|read|search|find|query|fetch|describe|insp
 const WRITE_NAME_PATTERN = /^(create|update|delete|remove|send|publish|post|comment|write|edit|upload|submit|add|insert|patch|set|move|rename)_/i;
 const SENSITIVE_BROWSER_ELEMENT = /(?:支付|付款|转账|汇款|购买|下单|提交订单|确认支付|删除|移除|注销|清空|发送|发布|提交|确认|授权|同意|结账|购买|pay|purchase|buy|checkout|transfer|delete|remove|send|publish|submit|confirm|authorize|accept)/i;
 const AMBIGUOUS_BROWSER_INTERACTIONS = new Set(["click_at", "drag", "type_at"]);
-
-function classifyAction(input: ClassifyActionInput): ActionPolicyClassification {
-  const toolName = input.toolName?.trim() || toolNameFromKind(input.kind);
-  if (toolName) return classifyTool(toolName, input.action ?? null);
-  if (input.kind) return classifyApprovalKind(input.kind, input.action ?? null);
-  if (input.action) return classifyResolvedAction(input.action);
-  return classification("unknown", "无法识别的动作需要你先确认。", true, false);
-}
 
 export function classifyTool(toolName: string, action: ResolvedAction | null = null): ActionPolicyClassification {
   if (toolName.startsWith("mcp__")) {
@@ -227,11 +213,6 @@ function classification(
     requiresApproval,
     canAlwaysAllow
   };
-}
-
-function toolNameFromKind(kind: string | undefined): string | null {
-  if (!kind) return null;
-  return kind.startsWith("tool.") ? kind.slice("tool.".length) : null;
 }
 
 function parseMcpName(toolName: string): { serverId: string; toolName: string } | null {

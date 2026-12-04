@@ -9,8 +9,7 @@ export interface HostLease {
 
 /**
  * One writer per data directory. The lock records both PID and process
- * creation time, so a recycled PID cannot inherit a stale lease. The native
- * helper will replace this with a Windows named mutex in the sandbox milestone.
+ * creation time, so a recycled PID cannot inherit a stale lease.
  */
 export function acquireHostLease(dataDir: string, port: number): HostLease {
   const lock = acquireDataDirLock(dataDir, port, { name: "hearth.host.lock" });

@@ -22,7 +22,7 @@ title: '容量模型与 SLO'
 | model calls | 100（fake） |
 | tool calls | 300（fake） |
 
-这说明 registry/lease/drain 路径没有明显泄漏或死锁；它不说明真实 LLM、sandbox 或磁盘 IO 的容量。报告写入 `bench/reports/soak-100.json`（gitignored）。
+这说明 registry/lease/drain 路径没有明显泄漏或死锁；它不说明真实 LLM、工具执行或磁盘 IO 的容量。报告写入 `bench/reports/soak-100.json`（gitignored）。
 
 ## SLO（内部目标，不是对外承诺）
 
@@ -38,13 +38,13 @@ title: '容量模型与 SLO'
 ## 容量估算
 
 - 单进程 worker registry 只保存元数据；100 个 job 的堆增量约 8.7 MB，按 job 数量线性增长。
-- 每个 native run 的真实内存由模型上下文、工具输出和沙箱决定，不能用合成数字外推。
+- 每个 native run 的真实内存由模型上下文和工具输出决定，不能用合成数字外推。
 - 并发上限默认来自 `WorkerRegistry.capacity` 与租户 `maxConcurrency`；本地默认 2，生产需按宿主内存和 provider 速率调低。
 - 合并是 Git 操作，成本与 diff 大小线性相关；当前未做超大仓库基准。
 
 ## 待补
 
-- 真实 provider 与 sandbox 的 soak；
+- 真实 provider 与工具执行的 soak；
 - 多进程/多机 worker 的 HTTP transport 压测；
 - 按租户的 run 级记账（当前配额在 worker 路由与库层生效）；
 - OTLP collector 导出与持久化 trace 存储。

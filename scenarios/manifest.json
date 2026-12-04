@@ -167,17 +167,6 @@
       "tags": ["handoff", "generation", "evidence"]
     },
     {
-      "id": "sandbox-boundary-classification",
-      "title": "沙箱逃逸、网络越界和凭据过期有明确分类",
-      "mechanism": "sandbox",
-      "priority": "P0",
-      "fault": "credential_expiry",
-      "expectedInvariant": "路径逃逸、网络越界和凭据过期必须分别返回 sandbox_escape、network_violation、credential_expired",
-      "evidence": ["sandbox-checks", "failure-classification", "allowed-request"],
-      "repeat": 3,
-      "tags": ["sandbox", "security", "credentials"]
-    },
-    {
       "id": "mention-ambiguous",
       "title": "歧义提及阻断不可逆动作",
       "mechanism": "mentions",

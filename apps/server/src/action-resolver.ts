@@ -428,8 +428,8 @@ function resolveFile(file: ActionFileTarget, sessionRoot: string, permissionMode
 
 /**
  * Resolve a host file read. Unlike `resolveFile` this deliberately does not
- * enforce the session root: the whole point is to read a file the task sandbox
- * does not cover. The approval gate in `decideActionPolicy` is what protects it.
+ * enforce the session root: the whole point is to read a file the task read
+ * roots do not cover. The decision in `decideActionPolicy` is what protects it.
  */
 function resolveHostFile(target: ActionHostFileTarget): ResolvedHostFile {
   if (!target || typeof target.path !== "string" || !target.path.trim()) {

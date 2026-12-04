@@ -4,34 +4,8 @@ import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { detectShell, type ShellSpec } from "./environment.ts";
 import { type BackgroundTaskRecord, type BackgroundTaskRegistry, type BackgroundTaskStatus } from "./background-tasks.ts";
-import {
-  buildChildEnv,
-  ensureSandboxTemp,
-  runnerFailed,
-  SandboxUnavailableError,
-  type RunnerFailureRule,
-  type SandboxEnforcement,
-  type SandboxPolicy,
-  type SandboxProvider,
-  type NetworkEnforcement
-} from "./sandbox.ts";
+import { buildChildEnv } from "./child-env.ts";
 import { redactSecrets } from "./tool-output.ts";
-
-export type ShellSandboxFailure = "denied" | "runner_failure";
-
-export interface ShellSandboxRun {
-  backend: string;
-  enforcement: SandboxEnforcement;
-  networkEnforcement: NetworkEnforcement;
-  mode: string;
-  denialSignatures: readonly string[];
-  runnerFailureRules: readonly RunnerFailureRule[];
-}
-
-export interface ShellSandboxOptions {
-  provider: SandboxProvider;
-  policy: SandboxPolicy;
-}
 
 export interface ShellSession {
   id: string;
@@ -44,8 +18,6 @@ export interface ShellSession {
   outputPath: string;
   exitCode: number | null;
   running: boolean;
-  pty: boolean;
-  sandbox: ShellSandboxRun | null;
   backgroundTasks?: BackgroundTaskRegistry;
   onExit?: ((info: { sessionId: string; exitCode: number | null }) => void) | undefined;
   exitNotified?: boolean;
@@ -55,7 +27,6 @@ export interface ShellStartResult {
   sessionId: string;
   pid: number | null;
   outputPath: string;
-  sandbox: ShellSandboxRun | null;
 }
 
 export interface ShellRunResult {
@@ -65,8 +36,6 @@ export interface ShellRunResult {
   running: boolean;
   durationMs: number;
   outputPath: string;
-  sandbox: ShellSandboxRun | null;
-  sandboxFailure: ShellSandboxFailure | null;
   aborted: boolean;
 }
 
@@ -80,12 +49,9 @@ export async function startShellSession(options: {
   env?: Record<string, string>;
   shell?: ShellSpec;
   stdin?: string;
-  pty?: { cols?: number; rows?: number };
   backgroundTasks?: BackgroundTaskRegistry;
   taskId?: string;
   runId?: string;
-  sandbox?: ShellSandboxOptions;
-  unsafeNoSandbox?: boolean;
   signal?: AbortSignal;
   onExit?: ((info: { sessionId: string; exitCode: number | null }) => void) | undefined;
   onStarted?: ((info: { sessionId: string; command: string }) => void) | undefined;
@@ -97,65 +63,17 @@ export async function startShellSession(options: {
   const outputPath = join(logs, `${id}.log`);
   const argv = [shell.executable, ...shell.args, options.command];
 
-  let spawnArgv: readonly string[] = argv;
-  let spawnCwd = options.cwd;
-  let spawnEnv: Record<string, string>;
-  let sandbox: ShellSandboxRun | null = null;
-  const pty = options.pty
-    ? {
-        cols: Math.min(400, Math.max(20, Math.trunc(options.pty.cols ?? 120))),
-        rows: Math.min(200, Math.max(5, Math.trunc(options.pty.rows ?? 30)))
-      }
-    : null;
-  if (pty && !options.sandbox) {
-    throw new SandboxUnavailableError("PTY shell 必须通过 Windows AppContainer helper 启动；不能直接 spawn");
-  }
+  const spawnCwd = options.cwd;
+  const tempRoot = join(options.outDir, ".hearth", "shell-tmp");
+  mkdirSync(tempRoot, { recursive: true });
+  const spawnEnv = buildChildEnv({
+    base: process.env,
+    extra: options.env,
+    tempRoot,
+    workspaceRoot: options.cwd
+  });
 
-  if (options.sandbox) {
-    ensureSandboxTemp(options.sandbox.policy);
-    const policy = options.env
-      ? {
-          ...options.sandbox.policy,
-          env: buildChildEnv({
-            base: options.sandbox.policy.env,
-            extra: options.env,
-            tempRoot: options.sandbox.policy.tempRoot,
-            workspaceRoot: options.sandbox.policy.workspaceRoot
-          })
-        }
-      : options.sandbox.policy;
-    const confined = await options.sandbox.provider.confine({
-      argv,
-      cwd: options.cwd,
-      policy,
-      ...(pty ? { pty } : {}),
-      ...(options.signal ? { signal: options.signal } : {})
-    });
-    spawnArgv = confined.argv;
-    spawnCwd = confined.cwd;
-    spawnEnv = { ...confined.env };
-    sandbox = {
-      backend: confined.backend,
-      enforcement: confined.enforcement,
-      networkEnforcement: confined.networkEnforcement,
-      mode: policy.mode,
-      denialSignatures: confined.denialSignatures,
-      runnerFailureRules: confined.runnerFailureRules
-    };
-  } else if (options.unsafeNoSandbox) {
-    const tempRoot = join(options.outDir, ".hearth", "shell-tmp");
-    mkdirSync(tempRoot, { recursive: true });
-    spawnEnv = buildChildEnv({
-      base: process.env,
-      extra: options.env,
-      tempRoot,
-      workspaceRoot: options.cwd
-    });
-  } else {
-    throw new SandboxUnavailableError("native shell 需要沙箱；不能在没有 SandboxProvider 的情况下 spawn");
-  }
-
-  const child = spawn(spawnArgv[0]!, spawnArgv.slice(1), {
+  const child = spawn(argv[0]!, argv.slice(1), {
     cwd: spawnCwd,
     env: spawnEnv,
     windowsHide: true,
@@ -173,8 +91,6 @@ export async function startShellSession(options: {
     outputPath,
     exitCode: null,
     running: true,
-    pty: pty !== null,
-    sandbox,
     ...(options.backgroundTasks ? { backgroundTasks: options.backgroundTasks } : {}),
     ...(options.onExit ? { onExit: options.onExit } : {})
   };
@@ -195,7 +111,6 @@ export async function startShellSession(options: {
       startTime: now,
       command: options.command,
       outputPath,
-      pty: pty !== null,
       status: "running",
       exitCode: null,
       createdAt: now,
@@ -238,9 +153,9 @@ export async function startShellSession(options: {
   });
   if (options.stdin !== undefined) {
     child.stdin.write(options.stdin);
-    if (!pty) child.stdin.end();
+    child.stdin.end();
   }
-  return { sessionId: id, pid: child.pid ?? null, outputPath, sandbox };
+  return { sessionId: id, pid: child.pid ?? null, outputPath };
 }
 
 export async function runShellSession(options: {
@@ -251,12 +166,9 @@ export async function runShellSession(options: {
   env?: Record<string, string>;
   shell?: ShellSpec;
   stdin?: string;
-  pty?: { cols?: number; rows?: number };
   backgroundTasks?: BackgroundTaskRegistry;
   taskId?: string;
   runId?: string;
-  sandbox?: ShellSandboxOptions;
-  unsafeNoSandbox?: boolean;
   signal?: AbortSignal;
 }): Promise<ShellRunResult> {
   const started = await startShellSession(options);
@@ -285,8 +197,6 @@ export async function runShellSession(options: {
     running: session.running,
     durationMs: Date.now() - session.startedAt,
     outputPath: session.outputPath,
-    sandbox: session.sandbox,
-    sandboxFailure: classifySandboxFailure(session),
     aborted
   };
 }
@@ -303,13 +213,6 @@ function finishBackgroundTask(session: ShellSession, status: Exclude<BackgroundT
   } catch {
     // The shell lifecycle continues even if the durable record cannot update.
   }
-}
-
-function classifySandboxFailure(session: ShellSession): ShellSandboxFailure | null {
-  if (!session.sandbox || session.exitCode === null) return null;
-  if (runnerFailed(session.output, session.exitCode, session.sandbox.runnerFailureRules)) return "runner_failure";
-  if (session.sandbox.denialSignatures.some((signature) => session.output.includes(signature))) return "denied";
-  return null;
 }
 
 export function shellOutput(sessionId: string, offset = 0, backgroundTasks?: BackgroundTaskRegistry): { output: string; running: boolean; exitCode: number | null; outputPath: string | null; status?: BackgroundTaskStatus } | null {
@@ -331,7 +234,7 @@ export function shellOutput(sessionId: string, offset = 0, backgroundTasks?: Bac
   return { output: session.output.slice(safeOffset), running: session.running, exitCode: session.exitCode, outputPath: session.outputPath };
 }
 
-export function shellSessionInfo(sessionId: string, backgroundTasks?: BackgroundTaskRegistry): { running: boolean; exitCode: number | null; command: string; outputPath: string; pty: boolean; sandbox: ShellSandboxRun | null; status?: BackgroundTaskStatus } | null {
+export function shellSessionInfo(sessionId: string, backgroundTasks?: BackgroundTaskRegistry): { running: boolean; exitCode: number | null; command: string; outputPath: string; status?: BackgroundTaskStatus } | null {
   const session = sessions.get(sessionId);
   if (!session) {
     const record = backgroundTasks?.get(sessionId);
@@ -341,41 +244,23 @@ export function shellSessionInfo(sessionId: string, backgroundTasks?: Background
       exitCode: record.exitCode,
       command: record.command,
       outputPath: record.outputPath,
-      pty: record.pty,
-      sandbox: null,
       status: record.status
     };
   }
-  return { running: session.running, exitCode: session.exitCode, command: session.command, outputPath: session.outputPath, pty: session.pty, sandbox: session.sandbox };
+  return { running: session.running, exitCode: session.exitCode, command: session.command, outputPath: session.outputPath };
 }
 
-/** Write raw bytes to the session's stdin. For PTY sessions this types into the console. */
-export function writeShellInput(sessionId: string, data: string): { sessionId: string; written: number; running: boolean; pty: boolean } | null {
+/** Write raw bytes to the session's stdin. */
+export function writeShellInput(sessionId: string, data: string): { sessionId: string; written: number; running: boolean } | null {
   const session = sessions.get(sessionId);
   if (!session) return null;
-  if (!session.running) return { sessionId, written: 0, running: false, pty: session.pty };
+  if (!session.running) return { sessionId, written: 0, running: false };
   try {
     session.child.stdin.write(data);
-    return { sessionId, written: data.length, running: session.running, pty: session.pty };
+    return { sessionId, written: data.length, running: session.running };
   } catch {
-    return { sessionId, written: 0, running: session.running, pty: session.pty };
+    return { sessionId, written: 0, running: session.running };
   }
-}
-
-/** Resize a PTY session; plain-pipe sessions ignore this. */
-export function resizeShellSession(sessionId: string, cols: number, rows: number): { sessionId: string; cols: number; rows: number; pty: boolean } | null {
-  const session = sessions.get(sessionId);
-  if (!session) return null;
-  const safeCols = Math.min(400, Math.max(20, Math.trunc(cols)));
-  const safeRows = Math.min(200, Math.max(5, Math.trunc(rows)));
-  if (session.pty && session.running) {
-    try {
-      session.child.stdin.write(`\u001bHEARTH_RESIZE:${safeCols},${safeRows}\n`);
-    } catch {
-      // The session is already gone; callers can observe running=false.
-    }
-  }
-  return { sessionId, cols: safeCols, rows: safeRows, pty: session.pty };
 }
 
 export async function waitShellSession(sessionId: string, options: { timeoutMs?: number; match?: string } = {}, backgroundTasks?: BackgroundTaskRegistry): Promise<{
@@ -386,8 +271,6 @@ export async function waitShellSession(sessionId: string, options: { timeoutMs?:
   matched: boolean;
   timedOut: boolean;
   outputPath: string;
-  sandbox: ShellSandboxRun | null;
-  sandboxFailure: ShellSandboxFailure | null;
   status?: BackgroundTaskStatus;
 } | null> {
   const session = sessions.get(sessionId);
@@ -404,8 +287,6 @@ export async function waitShellSession(sessionId: string, options: { timeoutMs?:
       matched: matcher ? matcher.test(output) : false,
       timedOut: false,
       outputPath: record.outputPath,
-      sandbox: null,
-      sandboxFailure: null,
       status: record.status
     };
   }
@@ -424,9 +305,7 @@ export async function waitShellSession(sessionId: string, options: { timeoutMs?:
     exitCode: session.exitCode,
     matched: matcher ? matcher.test(session.output) : false,
     timedOut: session.running && !(matcher?.test(session.output) ?? false),
-    outputPath: session.outputPath,
-    sandbox: session.sandbox,
-    sandboxFailure: classifySandboxFailure(session)
+    outputPath: session.outputPath
   };
 }
 

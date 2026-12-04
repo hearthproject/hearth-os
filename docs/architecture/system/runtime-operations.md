@@ -1,6 +1,6 @@
 ---
 title: '运行时操作与恢复闸门'
-description: 'T1/T2 操作合同、单一事件日志、HostKernel 阶段化恢复、Windows AppContainer、ConPTY 与持久后台进程。'
+description: 'T1/T2 操作合同、单一事件日志、HostKernel 阶段化恢复与持久后台进程。'
 outline: [2, 3]
 ---
 
@@ -59,7 +59,7 @@ Windows 下 `taskkill /T` 在“父进程刚创建子进程”的窗口里可能
 
 `HostKernel` 持有数据目录的唯一宿主租约，并在调度器恢复完成前保持 `/api/ready` 为 503。启动阶段按 `lease → store → operations → runs → tasks → background → ready` 推进；`recovering` 和 `draining` 期间，创建任务和继续对话的写路由返回 `HOST_NOT_READY`。
 
-- 租约文件为 `hearth.host.lock`，同时记录 PID 和进程创建时间。PID 被系统复用时，创建时间不匹配会被判为陈旧锁；进程正常退出会删除锁文件。原生 named mutex 辅助程序将在 Windows 沙箱里程碑接入，当前使用等价的文件租约。
+- 租约文件为 `hearth.host.lock`，同时记录 PID 和进程创建时间。PID 被系统复用时，创建时间不匹配会被判为陈旧锁；进程正常退出会删除锁文件。
 - `HostKernel.stop()` 先把状态切到 `draining`，由调度器停止接收新任务、取消在跑 run、释放任务租约，最后释放宿主租约。
 - `/api/health` 返回 `host` 快照：`phase`、`step`、`readyAt`、`error` 和租约信息，桌面 supervisor 与诊断页可直接观察卡在哪个阶段。
 
@@ -73,38 +73,20 @@ Windows 下 `taskkill /T` 在“父进程刚创建子进程”的窗口里可能
 
 用户不点击时任务保持 `recoverable`，重启应用后依旧可见，不会丢成一条没有下文的失败消息。
 
-## Windows 原生沙箱
+## 宿主机执行
 
-Windows 单机执行器不再依赖 Node ACL runner。`apps/native/hearth-native.cs` 由系统自带 `csc.exe` 编译成 `hearth-native.exe`，提供四个子命令：
+shell、浏览器与桌面工具直接在当前用户会话中启动子进程。没有 AppContainer、容器或代理层；命令策略在 spawn 前拒绝已知破坏性模式，动作策略决定工具是否放行，但都不构成内核级隔离。
 
-- `lease --name`：`Global\Hearth.Host.<name>` named mutex，stdin 收到 `release` 或 EOF 后退出。
-- `process-info --pid`：返回 PID 与进程创建时间，供宿主租约判断 PID 复用。
-- `sandbox`：创建或复用 AppContainer package SID；只给 workspace、私有 temp、显式 `--read` / `--write` 根授权；用 `PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES` 在 AppContainer 中启动子进程；子进程加入 `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` 的 Job Object；父进程 watchdog 每 500ms 检查 `--parent-pid`，父死即 `TerminateJobObject`。
-- `pty`：与 `sandbox` 相同的 AppContainer、ACL 和 Job 约束，但通过 `CreatePseudoConsole` 分配交互式控制台；stdin/stdout 是 ConPTY 原始字节流，`--cols` / `--rows` 指定初始尺寸。resize 通过 stdin 注入 `\x1bHEARTH_RESIZE:cols,rows\n` 触发 `ResizePseudoConsole`。
-
-`WindowsNativeSandboxProvider` 只构造 argv 契约，不复制 Win32 代码。`workspace-write` 给 workspace `(OI)(CI)M`，`read-only` 给 `(OI)(CI)RX`；temp 始终可写；额外写根通过 `--write`，读根通过 `--read`。网络默认拒绝：AppContainer 不申请 `internetClient` capability，因此子进程没有网络身份。`net-allowlist` 还没有无管理员权限的可靠实现：任务声明 `networkHosts` 时 provider 直接 fail-closed，不会悄悄给一个“没有网络”的沙箱。helper 缺失、AppContainer 创建失败或 ACL 授权失败同样 fail-closed，不会静默退回完全权限。
-
-沙箱边界是“文件系统 + 进程 + 网络”三层，而不是只限制 shell 命令字符串。junction/symlink 指向工作区外时，目标没有 AppContainer ACE，读写仍会被拒绝。
-
-## ConPTY 交互式会话
-
-`shell` 工具增加 `pty: true` 与 `cols` / `rows`。PTY 会话仍由 `WindowsNativeSandboxProvider` 构造 argv，helper 走 `pty` 子命令：AppContainer、Job Object、父进程 watchdog 与普通 sandbox 完全相同，只把管道换成 `CreatePseudoConsole`。
-
-- `shell_input` 向运行中的会话写入按键；PTY 会话默认追加 `\r` 作为回车。
-- `shell_resize` 发送 `\x1bHEARTH_RESIZE:cols,rows\n`，由 helper 输入线程识别并调用 `ResizePseudoConsole`；普通 pipe 会话忽略该操作。
-- PTY 输出是 ConPTY 原始字节流，含 ANSI 序列；`shell_output` 仍按文本增量返回。
-- ConPTY 子进程使用 `STARTF_USESTDHANDLES` + `INVALID_HANDLE_VALUE`，并禁止句柄继承。否则 helper 的输入线程与子进程会抢同一个 stdin，表现为整行命令不执行或随机丢字符。
-- PTY 会话不跨宿主重启恢复；重启时由后台任务注册表标记 `lost`，不会假装进程仍在运行。
+`shell` 使用管道 stdin/stdout，支持 `background`、`yieldMs`、超时与 `shell_input` 写入标准输入。没有 PTY，也不再提供 `shell_resize`。超时会终止整个进程树；Windows 侧通过后台任务注册表记录 PID 与启动时间，供恢复时判断。
 
 ## 持久后台任务
 
 每个 shell 会话在启动时写入 SQLite `background_processes`（`session_id`、`pid`、`start_time`、`command`、`output_path`、`task_id`、`run_id`、`status`、`exit_code`）。表由 `SqliteBackgroundTaskRegistry` 在同一个 `HearthStore` 连接上创建，保持单 SQLite 写者。
 
-- `pid` 是 helper 进程；`start_time` 通过 helper 的 `process-info` 读取真实进程创建时间，不用 Node 的启动时间近似。
+- `pid` 是 shell 子进程；`start_time` 使用启动时记录的进程创建时间。
 - 正常退出写 `exited`，主动停止写 `killed`。
-- 宿主启动时 `recoverLost()` 扫描 `running` 记录：PID + 创建时间都匹配才认定是同一进程，先杀进程树再标记 `lost`；创建时间不匹配视为 PID 复用，只标记 `lost`，不误杀。
+- 宿主启动时 `recoverLost()` 扫描 `running` 记录，只标记 `lost`。 Hearth 不再核验 PID 创建时间，也不向无法确认身份的 PID 发送信号，避免误杀复用 PID 的进程。
 - 内存 Map 仍是运行中会话的输出来源；`shell_output` / `shell_wait` / `shell_kill` 在 Map 找不到时回退到注册表与日志文件，并向模型明确返回 `lost`。
-- PTY 会话同样写入注册表，但重启后不尝试恢复终端状态，只做 `lost` 标记和孤儿清理。
 
 ## 物理清理与终态证据
 

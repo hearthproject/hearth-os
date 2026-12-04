@@ -699,15 +699,13 @@ describe("HearthStore", () => {
         networkMode: "open" as const,
         tools: [],
         fullAccess: true,
-        approvalMode: "full" as const,
-        sandboxMode: "danger-full-access" as const
+        approvalMode: "full" as const
       }
     };
     store.appendEvent({ type: "task.created", taskId: "task-full", payload: fullSnapshot });
     expect(store.getTask("task-full")?.permissions).toMatchObject({
       fullAccess: true,
-      approvalMode: "full",
-      sandboxMode: "danger-full-access"
+      approvalMode: "full"
     });
 
     const legacyEmpty = {

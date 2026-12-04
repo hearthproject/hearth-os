@@ -12,7 +12,7 @@ outline: [2, 3]
 
 - **任务与恢复：** 任务、运行、轮次、工具调用、审批、检查点与操作账本进入同一条持久链路；未结算操作在下一进程拒绝自动重放。
 - **多执行器：** Native、Codex、DeepSeek Harness 共用任务与证据协议；团队模式按执行器能力启用或显式降级。
-- **运行隔离：** Windows AppContainer、Docker 沙箱、ConPTY、后台进程与进程树清理形成可测试边界。
+- **执行模型：** 任务固定完全权限，无 OS 沙箱；命令/动作策略、后台外部审批与进程树清理仍在链路中。
 - **上下文与知识：** 资料库、记忆混合召回、工具检索、多模态内容、上下文压缩与对话摘要进入统一运行时。
 - **安全与外部动作：** 权限 Profile、审批、参数指纹、操作账本、回执、对账与敏感信息脱敏共同约束真实世界副作用。
 - **证据与发布：** 每次终态运行生成独立证据，支持轨迹导出、发布审计、安装验收和崩溃恢复报告。
@@ -30,7 +30,6 @@ npm run knip
 npm run typecheck
 npm test
 npm run test:web
-npm run test:sandbox
 npm run test:merge
 npm run test:longrun
 npm run build

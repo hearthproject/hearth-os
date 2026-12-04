@@ -5,7 +5,6 @@ import type { HandoffPacket, RunRecord, TaskRecord } from "@hearth/core";
 import { ContextService } from "../apps/server/src/context.ts";
 import { DelegationService } from "../apps/server/src/delegation.ts";
 import { HandoffService } from "../apps/server/src/handoff.ts";
-import { SandboxService } from "../apps/server/src/sandbox.ts";
 import type { HearthService } from "../apps/server/src/service.ts";
 import { result, withHarness } from "./common.ts";
 import { errorCode } from "./support.ts";
@@ -18,7 +17,6 @@ export const p0BoundaryScenarios: Record<string, ScenarioHandler> = {
       const delegations = new DelegationService({
         service,
         workspaceRoot: join(context.root, "delegations"),
-        sandbox: new SandboxService({ now: context.clock.now }),
         now: context.clock.now
       });
       let escalationCode: string | null = null;
@@ -70,7 +68,6 @@ export const p0BoundaryScenarios: Record<string, ScenarioHandler> = {
       const delegations = new DelegationService({
         service,
         workspaceRoot: join(context.root, "delegations"),
-        sandbox: new SandboxService({ now: context.clock.now }),
         now: context.clock.now
       });
       const first = delegations.create(delegationInput(parent.id, "scenario-idempotent"));
@@ -181,54 +178,6 @@ export const p0BoundaryScenarios: Record<string, ScenarioHandler> = {
       context.record("verification", verification);
       context.record("staleCode", staleCode);
       return result(context);
-    }),
-
-  "sandbox-boundary-classification": async (context) =>
-    withHarness(async () => {
-      const sandbox = new SandboxService({ now: context.clock.now });
-      const policy = {
-        workspaceRoot: context.root,
-        permissions: {
-          readRoots: [context.root],
-          writeRoots: [join(context.root, "out")],
-          networkHosts: ["api.example.com"],
-          tools: ["read_file", "finish_task"]
-        },
-        allowedProcesses: ["read_file"]
-      };
-      const escapeClass = captureSandboxFailure(() =>
-        sandbox.evaluate(policy, { readPaths: [join(context.root, "..", "secret.txt")] })
-      );
-      const networkClass = captureSandboxFailure(() =>
-        sandbox.evaluate(policy, { networkHosts: ["evil.example.net"] })
-      );
-      const credentialClass = captureSandboxFailure(() =>
-        sandbox.evaluate(policy, {
-          credentialExpiresAt: "2026-11-10T01:59:59.000Z"
-        })
-      );
-      const allowed = sandbox.evaluate(policy, {
-        cwd: context.root,
-        readPaths: [join(context.root, "input.md")],
-        writePaths: [join(context.root, "out", "result.md")],
-        networkHosts: ["api.example.com"],
-        tools: ["read_file"]
-      });
-      context.check("escape-classified", escapeClass === "sandbox_escape", `分类=${escapeClass ?? "none"}`);
-      context.check("network-classified", networkClass === "network_violation", `分类=${networkClass ?? "none"}`);
-      context.check(
-        "credential-classified",
-        credentialClass === "credential_expired",
-        `分类=${credentialClass ?? "none"}`
-      );
-      context.check(
-        "allowed-stays-allowed",
-        allowed.allowed && allowed.checks.every((check) => check.ok),
-        `allowed=${allowed.allowed}`
-      );
-      context.record("failureClasses", { escapeClass, networkClass, credentialClass });
-      context.record("allowed", allowed);
-      return result(context);
     })
 };
 
@@ -322,15 +271,4 @@ function createHandoffRun(service: HearthService, taskId: string, handoffId: str
   };
   service.createRun(run);
   return run;
-}
-
-function captureSandboxFailure(run: () => unknown): string | null {
-  try {
-    run();
-    return null;
-  } catch (error) {
-    return error && typeof error === "object" && "failureClass" in error
-      ? String((error as { failureClass: unknown }).failureClass)
-      : errorCode(error);
-  }
 }

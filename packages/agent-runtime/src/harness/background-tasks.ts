@@ -10,7 +10,6 @@ export interface BackgroundTaskRecord {
   startTime: string | null;
   command: string;
   outputPath: string;
-  pty: boolean;
   status: BackgroundTaskStatus;
   exitCode: number | null;
   createdAt: string;

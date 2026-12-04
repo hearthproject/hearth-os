@@ -51,7 +51,7 @@ describe("BackgroundToolService", () => {
         networkHosts: task.permissions?.networkHosts ?? [],
         fullAccess: false,
         approvalMode: "necessary" as const,
-        sandboxMode: "workspace-write" as const,
+
         profile: "workspace" as const,
         tools
       }

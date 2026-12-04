@@ -49,7 +49,7 @@ Hearth 把一次工作拆成同一条链路：入口接收请求，控制层判�
 | Web 界面 | React、Vite | 适合任务卡、审批、产物和实时状态；PWA 壳与移动导航已存在，手机配对、系统推送和远程接管仍未验收 |
 | 实时更新 | Server-Sent Events | 比双向长连接更简单，适合服务端把状态变化推送到界面 |
 | 文档与数据 | 服务端 TypeScript | `cheerio`、`pdfjs-dist`、`mammoth`、`exceljs`、`docx` 在本进程完成 HTML、PDF、DOCX、XLSX、CSV 提取与生成，不引入第二套业务协议 |
-| 原生边界 | C# helper + PowerShell 桥接 | `hearth-native.exe` 负责 AppContainer、ACL、Job Object 与 ConPTY；Windows 助手负责窗口观察、UIA 与输入；只有确实需要单二进制或更强隔离时才扩大 Rust 范围 |
+| 执行边界 | 宿主进程 + 完全权限 | 每个任务固定 `danger`，无 OS 沙箱；命令/动作策略与后台审批仍在链路中，但不能当恶意代码边界 |
 
 TypeScript 是语言，Node.js 是运行时，两者不是同一层，也不是二选一。TypeScript 提供开发期的类型约束，Node.js 提供文件、网络、进程和定时能力；外部输入和持久化数据仍然需要运行时校验。
 
@@ -78,7 +78,7 @@ TypeScript 是语言，Node.js 是运行时，两者不是同一层，也不是�
 | [团队合并契约](../architecture/product/team-merge.md) | 多写者分支如何验收、合并、回退并留下回执 |
 | [编码任务执行框架](../architecture/product/coding-harness.md) | 让编码任务有命令策略、逐轮快照、hooks 和可核对的完成断言 |
 | [项目与对话](../architecture/product/projects.md) | 把任意本地文件夹变成项目：Git 用隔离 Worktree，非 Git 原地执行并给出改动清单 |
-| [委派、交接与沙箱](../architecture/product/delegation-and-handoff.md) | 把有界工作交给子任务，用交接包继续，并守住路径、网络和凭据边界 |
+| [委派与交接](../architecture/product/delegation-and-handoff.md) | 把有界工作交给子任务，用交接包继续，并保留策略边界 |
 | [审批、接管与外部副作用](../architecture/system/approvals-and-effects.md) | 让发送、写入、删除、发布等动作可预览、可授权、可对账 |
 | [运行环境与安全](../architecture/product/safety.md) | 用隔离、最小权限和凭据代理限制真实世界的影响 |
 | [存储与数据生命周期](../architecture/system/storage.md) | 用 SQLite 事件日志、内容 blob 和任务级上下文统一保存事实、模型绑定和交接水位 |

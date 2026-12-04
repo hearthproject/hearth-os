@@ -1,12 +1,9 @@
-import { spawnSync } from "node:child_process";
 import type { HearthStore } from "@hearth/eventlog";
 import {
-  killWindowsProcessTree,
   type BackgroundTaskRecord,
   type BackgroundTaskRegistry,
   type BackgroundTaskStatus
 } from "@hearth/agent-runtime";
-import { resolveNativeHelperPath } from "./windows-native-sandbox.ts";
 
 /**
  * SQLite-backed registry for shell processes. Lives on the same HearthStore
@@ -16,25 +13,22 @@ export class SqliteBackgroundTaskRegistry implements BackgroundTaskRegistry {
   constructor(private readonly store: HearthStore) {}
 
   start(record: BackgroundTaskRecord): void {
-    const actualStart = record.pid ? windowsProcessStartTime(record.pid) : null;
-    const startTime = actualStart ?? record.startTime;
     this.store.db.prepare(
       `INSERT INTO background_processes
        (session_id, task_id, run_id, pid, start_time, command, output_path, pty, status, exit_code, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'running', NULL, ?, ?)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 0, 'running', NULL, ?, ?)
        ON CONFLICT(session_id) DO UPDATE SET
          pid = excluded.pid, start_time = excluded.start_time, command = excluded.command,
-         output_path = excluded.output_path, pty = excluded.pty, status = 'running',
+         output_path = excluded.output_path, pty = 0, status = 'running',
          exit_code = NULL, updated_at = excluded.updated_at`
     ).run(
       record.sessionId,
       record.taskId,
       record.runId,
       record.pid,
-      startTime,
+      record.startTime,
       record.command,
       record.outputPath,
-      record.pty ? 1 : 0,
       record.createdAt,
       record.updatedAt
     );
@@ -59,23 +53,14 @@ export class SqliteBackgroundTaskRegistry implements BackgroundTaskRegistry {
   }
 
   /**
-   * Called before the host becomes ready. A session whose PID + creation time
-   * still matches is the same process; it cannot be adopted by a new runtime,
-   * so kill its tree and mark it lost instead of leaving a ghost shell.
+   * Called before the host becomes ready. A session from a previous host
+   * cannot be adopted by a new runtime, so mark it lost. We intentionally do
+   * not signal the recorded PID: without a creation-time check the id may
+   * already belong to an unrelated process.
    */
   recoverLost(): number {
     let recovered = 0;
     for (const record of this.list("running")) {
-      if (record.pid) {
-        const actualStart = windowsProcessStartTime(record.pid);
-        if (actualStart && record.startTime && actualStart === record.startTime) {
-          try {
-            killWindowsProcessTree(record.pid);
-          } catch {
-            // Best effort; the record is still marked lost.
-          }
-        }
-      }
       this.finish(record.sessionId, null, "lost");
       recovered += 1;
     }
@@ -108,27 +93,9 @@ function rowToRecord(row: Record<string, unknown>): BackgroundTaskRecord {
     startTime: typeof row.start_time === "string" ? row.start_time : null,
     command: String(row.command),
     outputPath: String(row.output_path),
-    pty: Number(row.pty) === 1,
     status: String(row.status) as BackgroundTaskStatus,
     exitCode: typeof row.exit_code === "number" ? row.exit_code : null,
     createdAt: String(row.created_at),
     updatedAt: String(row.updated_at)
   };
-}
-
-function windowsProcessStartTime(pid: number): string | null {
-  if (process.platform !== "win32") return null;
-  try {
-    const helper = resolveNativeHelperPath();
-    const result = spawnSync(helper, ["process-info", "--pid", String(pid)], {
-      encoding: "utf8",
-      windowsHide: true,
-      timeout: 5_000
-    });
-    if (result.status !== 0 || !result.stdout) return null;
-    const parsed = JSON.parse(result.stdout.trim()) as { startedAt?: unknown };
-    return typeof parsed.startedAt === "string" ? parsed.startedAt : null;
-  } catch {
-    return null;
-  }
 }
