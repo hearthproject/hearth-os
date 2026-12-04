@@ -69,12 +69,19 @@ function renderPage() {
 describe("MemoryPage", () => {
   it("renders decayed memory provenance and open conflicts", async () => {
     vi.spyOn(api, "memory").mockResolvedValue(snapshot as never);
+    vi.spyOn(api, "memoryStorage").mockResolvedValue({
+      root: "C:\\Temp\\memory",
+      storage: "files",
+      migration: null,
+      report: null,
+      counts: { memories: 1, files: 1 }
+    });
     renderPage();
-    await waitFor(() => expect(screen.getByText(/十一月发布窗口/)).toBeInTheDocument());
+    await waitFor(() => expect(screen.getAllByText(/十一月发布窗口/).length).toBeGreaterThan(0));
     expect(screen.getByText("origin=user")).toBeInTheDocument();
     expect(screen.getByText("trust=high")).toBeInTheDocument();
     expect(screen.getByText(/发布日期出现两个版本/)).toBeInTheDocument();
-    expect(screen.getByText("待解决")).toBeInTheDocument();
+    expect(screen.getByText("保留左")).toBeInTheDocument();
     expect(screen.getByText("新鲜度")).toBeInTheDocument();
   });
 });

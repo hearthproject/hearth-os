@@ -43,7 +43,10 @@
   left: 4px;
   width: 1px;
   background: var(--line);
-  transition: background 120ms ease, width 120ms ease, left 120ms ease;
+  transition:
+    background 120ms ease,
+    width 120ms ease,
+    left 120ms ease;
 }
 
 .workspace-resizer:hover::after,
@@ -191,7 +194,9 @@
 
 .conversation-item {
   border-radius: var(--radius);
-  transition: background 160ms ease, box-shadow 160ms ease;
+  transition:
+    background 160ms ease,
+    box-shadow 160ms ease;
 }
 
 .conversation-item:hover {
@@ -941,7 +946,11 @@
   font: inherit;
   font-size: var(--fs-10);
   cursor: pointer;
-  transition: background 160ms ease, color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+  transition:
+    background 160ms ease,
+    color 160ms ease,
+    box-shadow 160ms ease,
+    transform 160ms ease;
 }
 
 .model-effort-option:hover:not(:disabled) {
@@ -1177,6 +1186,32 @@
 .message-copy:hover {
   background: rgba(20, 19, 18, 0.06);
   color: var(--ink);
+}
+
+.message-remember,
+.message-remembered {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 6px;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink-tertiary);
+  font-size: var(--fs-10);
+  cursor: pointer;
+  opacity: 0.72;
+}
+
+.message-remember:hover {
+  color: var(--ember);
+  opacity: 1;
+}
+
+.message-remembered {
+  color: var(--ok);
+  cursor: default;
+  opacity: 1;
 }
 
 @media (max-width: 820px) {
@@ -1671,7 +1706,8 @@
 }
 
 /* Task proposal: the only structured card allowed inside an assistant turn. */
-.proposal-card {  display: flex;
+.proposal-card {
+  display: flex;
   flex-direction: column;
   gap: 8px;
   margin-top: 10px;
@@ -2348,7 +2384,6 @@
   background: var(--surface-sunk);
   color: var(--ink);
 }
-
 
 .composer-send.working:disabled {
   opacity: 1;
