@@ -1,4 +1,4 @@
-import { CalendarClock, Library, Link2, MessageCircle, Settings2, type LucideIcon } from "lucide-react";
+import { Brain, CalendarClock, FileCheck2, Library, Link2, ListChecks, MessageCircle, Settings2, type LucideIcon } from "lucide-react";
 
 type NavPlacement = "main" | "footer";
 
@@ -23,6 +23,14 @@ export const NAV_ITEMS: NavItem[] = [
     keywords: ["聊天", "对话", "chat", "conversation"]
   },
   {
+    id: "tasks",
+    label: "任务",
+    path: "/tasks",
+    icon: ListChecks,
+    placement: "main",
+    keywords: ["任务", "执行", "运行", "历史", "task", "tasks", "run"]
+  },
+  {
     id: "library",
     label: "资料库",
     path: "/library",
@@ -32,7 +40,6 @@ export const NAV_ITEMS: NavItem[] = [
       "资料",
       "文件",
       "文件系统",
-      "记忆",
       "技能",
       "搜索",
       "library",
@@ -42,6 +49,14 @@ export const NAV_ITEMS: NavItem[] = [
       "context",
       "上下文"
     ]
+  },
+  {
+    id: "memory",
+    label: "记忆",
+    path: "/memory",
+    icon: Brain,
+    placement: "main",
+    keywords: ["记忆", "偏好", "常驻", "按需", "memory", "preference"]
   },
   {
     id: "schedules",
@@ -58,6 +73,14 @@ export const NAV_ITEMS: NavItem[] = [
     icon: Link2,
     placement: "main",
     keywords: ["微信", "连接", "IM", "wechat", "connection"]
+  },
+  {
+    id: "evidence",
+    label: "证据",
+    path: "/evidence",
+    icon: FileCheck2,
+    placement: "footer",
+    keywords: ["证据", "评测", "验收", "manifest", "evidence", "report"]
   },
   {
     id: "settings",

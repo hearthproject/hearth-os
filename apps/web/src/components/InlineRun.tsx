@@ -83,9 +83,9 @@ const LABEL_LIMIT = 28;
 // duplicates that UI and leaks internal <active_plan> context.
 const PLAN_CONTROL_TOOLS = new Set(["submit_plan", "todo_write", "todo_read"]);
 
-export const InlineRun = memo(function InlineRun({ task }: { task: RunInfo }) {
+export const InlineRun = memo(function InlineRun({ task, defaultOpen }: { task: RunInfo; defaultOpen?: boolean }) {
   const queryClient = useQueryClient();
-  const [open, setOpen] = useState(() => !FINISHED_STATUSES.includes(task.status));
+  const [open, setOpen] = useState(() => defaultOpen ?? !FINISHED_STATUSES.includes(task.status));
   const [expandedTools, setExpandedTools] = useState<Record<string, boolean>>({});
   const [reply, setReply] = useState("");
   const [clock, setClock] = useState(() => Date.now());

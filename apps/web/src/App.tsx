@@ -16,6 +16,8 @@ const OnboardingPage = lazy(() => pageLoaders.onboarding().then((module) => ({ d
 const SettingsPage = lazy(() => pageLoaders.settings().then((module) => ({ default: module.SettingsPage })));
 const SchedulesPage = lazy(() => pageLoaders.schedules().then((module) => ({ default: module.SchedulesPage })));
 const EvidencePage = lazy(() => pageLoaders.evidence().then((module) => ({ default: module.EvidencePage })));
+const TaskListPage = lazy(() => pageLoaders.tasks().then((module) => ({ default: module.TaskListPage })));
+const TaskDetailPage = lazy(() => pageLoaders.taskDetail().then((module) => ({ default: module.TaskDetailPage })));
 
 export default function App() {
   return (
@@ -28,8 +30,8 @@ export default function App() {
           <Route path="welcome" element={<Suspended><OnboardingPage /></Suspended>} />
           <Route element={<AppShell />}>
             <Route index element={<ChatPage />} />
-            <Route path="tasks" element={<Navigate to="/" replace />} />
-            <Route path="tasks/:id" element={<Navigate to="/" replace />} />
+            <Route path="tasks" element={<Suspended><TaskListPage /></Suspended>} />
+            <Route path="tasks/:id" element={<Suspended><TaskDetailPage /></Suspended>} />
             <Route path="inbox" element={<Navigate to="/" replace />} />
             <Route path="knowledge" element={<Navigate to="/library" replace />} />
             <Route path="memory" element={<Suspended><MemoryPage /></Suspended>} />

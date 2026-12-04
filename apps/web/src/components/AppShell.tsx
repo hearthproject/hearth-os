@@ -62,7 +62,9 @@ export function AppShell() {
 
         <ConversationSidebar />
 
-        <NavRow item={SETTINGS_ITEM} />
+        {FOOTER_NAV.map((item) => (
+          <NavRow key={item.id} item={item} />
+        ))}
 
         {connectionIssue && (
           <NavLink to={connectionIssue.to} className="connection-state" data-connection-state="degraded">
@@ -108,5 +110,3 @@ function NavRow({ item, mobile = false }: { item: NavItem; mobile?: boolean }) {
     </NavLink>
   );
 }
-
-const SETTINGS_ITEM = FOOTER_NAV[0]!;
