@@ -1,5 +1,5 @@
 import type { AgentTool, AgentToolContext, AgentToolResult } from "../types.ts";
-import { buildPlan, renderPlanContext, setPlan } from "./plan-state.ts";
+import { buildPlan, setPlan } from "./plan-state.ts";
 
 const READ_ONLY_TOOLS = new Set([
   "read_file",
@@ -95,26 +95,23 @@ export const submitPlanTool: AgentTool = {
       };
     }
     const steps = planStepsFrom(rawSteps);
-    let planContext: string | null = null;
     if (steps.length > 0) {
       setPlan(context.state, buildPlan(title, plan, steps));
-      planContext = renderPlanContext(context.state?.plan);
     }
     if (steps.length > 0 && context.mode !== "plan") {
-      // 直发 build 任务：先停在这里等用户确认计划，确认后由恢复流程继续。
-      if (context.requirePlanApproval) {
-        const confirmation = `计划已生成，共 ${steps.length} 步。请确认后继续；需要调整就直接告诉我。\n\n${planContext ?? plan}`;
-        return {
-          content: confirmation,
-          action: "plan",
-          summary: confirmation,
-          question: confirmation,
-          outputs: [],
-          metadata: { title }
-        };
-      }
+      // Build mode records the plan and keeps going. The checklist is rendered
+      // from todos.updated; the model sees the authoritative plan context on
+      // its next turn, so the tool result stays human-readable and contains no
+      // internal <active_plan> block.
       return {
-        content: `计划已记录，共 ${steps.length} 步，开始按顺序执行。\n\n${planContext ?? plan}`,
+        content: `计划已记录，共 ${steps.length} 步，开始按顺序执行。`,
+        metadata: { title }
+      };
+    }
+    if (context.mode !== "plan") {
+      // Free-text plan in build mode also continues without a confirmation.
+      return {
+        content: "计划已记录，开始执行。",
         metadata: { title }
       };
     }

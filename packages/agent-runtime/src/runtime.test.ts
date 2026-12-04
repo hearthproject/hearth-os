@@ -1345,7 +1345,7 @@ describe("requirePlanFirst gate", () => {
     expect(updates.at(-1)?.todos).toHaveLength(2);
   });
 
-  it("pauses after submit_plan in build mode when plan approval is required", async () => {
+  it("continues after submit_plan in build mode without an approval pause", async () => {
     const root = mkdtempSync(join(tmpdir(), "hearth-plan-approval-"));
     const events: RuntimeEvent[] = [];
     let callIndex = 0;
@@ -1356,7 +1356,7 @@ describe("requirePlanFirst gate", () => {
           steps: [{ title: "读文件" }, { title: "写结果" }]
         }));
       }
-      return turnWith(toolCall("finish-1", "finish_task", { summary: "不该执行" }));
+      return turnWith(toolCall("finish-1", "finish_task", { summary: "已执行" }));
     };
     const result = await runAgent({
       model,
@@ -1367,17 +1367,15 @@ describe("requirePlanFirst gate", () => {
       permissions: { tools: ["read_file", "submit_plan", "todo_write", "todo_read", "finish_task"], readRoots: [root], writeRoots: [root], networkHosts: [] },
       workspaceRoot: root,
       outDir: join(root, "out"),
-      requirePlanApproval: true,
       onEvent: (event) => events.push(event)
     });
-    expect(result.status).toBe("waiting_input");
+    expect(result.status).toBe("completed");
     expect(result.planSubmitted).toBe(true);
-    expect(result.waitingKind).toBe("plan_approval");
-    expect(result.question).toContain("请确认后继续");
+    expect(result.waitingKind).toBeUndefined();
     const executed = events
       .filter((event): event is Extract<RuntimeEvent, { type: "tool.finished" }> => event.type === "tool.finished")
       .map((event) => event.call.name);
-    expect(executed).not.toContain("finish_task");
+    expect(executed).toContain("finish_task");
     const updates = events.filter((event): event is Extract<RuntimeEvent, { type: "todos.updated" }> => event.type === "todos.updated");
     expect(updates.at(-1)?.todos).toHaveLength(2);
   });
@@ -1403,9 +1401,9 @@ describe("requirePlanFirst gate", () => {
       requirePlanFirst: true,
       onEvent: (event) => events.push(event)
     });
-    expect(result.status).toBe("waiting_input");
+    expect(result.status).toBe("completed");
     expect(result.planSubmitted).toBe(true);
-    expect(result.summary).toContain("理解任务目标与输入");
+    expect(result.waitingKind).toBeUndefined();
     const updates = events.filter((event): event is Extract<RuntimeEvent, { type: "todos.updated" }> => event.type === "todos.updated");
     const latest = updates.at(-1);
     expect(latest).toBeDefined();

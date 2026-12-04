@@ -57,10 +57,11 @@ describe("submit_plan structured steps", () => {
     expect(context.state!.todos).toHaveLength(1);
   });
 
-  it("keeps the original plan-only flow when no steps are given", async () => {
+  it("continues without confirmation when only free text is given in build mode", async () => {
     const context = contextFor("build");
     const result = await submitPlanTool.execute({ plan: "只有文字的方案" }, context);
-    expect(result.action).toBe("plan");
+    expect(result.action).toBeUndefined();
+    expect(result.content).toContain("计划已记录");
     expect(context.state!.todos).toEqual([]);
   });
 

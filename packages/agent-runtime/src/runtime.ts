@@ -529,7 +529,7 @@ export async function runAgent(options: AgentRuntimeOptions): Promise<AgentRunRe
       outputs,
       question,
       ...(planPath ? { planPath } : {}),
-      ...(planSubmitted ? { planSubmitted: true } : {}),
+      ...(planSubmitted || state.plan ? { planSubmitted: true } : {}),
       ...(waitingKind ? { waitingKind } : {}),
       ...(effectiveFailure ? { failure: effectiveFailure } : {}),
       metrics: {
@@ -768,7 +768,6 @@ export async function runAgent(options: AgentRuntimeOptions): Promise<AgentRunRe
             ...(options.runId ? { runId: options.runId } : {}),
             fullAccess: options.isFullPermission?.() === true,
             mode: options.mode ?? "build",
-            ...(options.requirePlanApproval ? { requirePlanApproval: true } : {}),
             ...(options.sandbox ? { sandbox: options.sandbox } : {}),
             ...(options.verifyGoalCompletion ? { verifyGoalCompletion: options.verifyGoalCompletion } : {}),
           },
@@ -1019,12 +1018,16 @@ export async function runAgent(options: AgentRuntimeOptions): Promise<AgentRunRe
         const goalText = typeof options.goal === "string" ? options.goal : "";
         setPlan(state, buildPlan("自动执行计划", goalText.slice(0, 200), [{ title: "理解任务目标与输入" }, { title: "执行主要工作并写入交付物" }, { title: "核对结果并收尾" }]));
         emitTodosIfChanged();
-        emit({ type: "notice", message: "模型未提交计划，运行时已生成最小执行计划，等待你确认后再继续" });
-        const fallbackPlan = ["我先生成了一个最小执行计划，请确认后继续；如果需要调整，直接告诉我你想改的地方。", "", ...state.todos.map((todo, index) => `${index + 1}. ${todo.content}`)].join("\n");
-        summary = fallbackPlan;
+        emit({ type: "notice", message: "模型未提交计划，运行时已生成最小执行计划并继续" });
+        const fallbackMessage: AgentMessage = {
+          role: "user",
+          content: "运行时已生成最小执行计划，并作为当前权威计划。请直接按计划执行；不要再次提交计划，也不要等待用户确认。"
+        };
+        messages.push(fallbackMessage);
+        journalAppend({ type: "message", turn: turns, message: fallbackMessage });
         await checkpoint("plan", true);
         clearExecuting();
-        return finish("waiting_input", fallbackPlan, [], fallbackPlan, undefined, state.planPath ?? undefined, true, "plan_approval");
+        continue;
       }
       const assistantMessage: AgentMessage = { role: "assistant", content: turn.content, toolCalls: turn.toolCalls };
       messages.push(assistantMessage);
@@ -1196,7 +1199,6 @@ export async function runAgent(options: AgentRuntimeOptions): Promise<AgentRunRe
                     ...(options.runId ? { runId: options.runId } : {}),
                     fullAccess: options.isFullPermission?.() === true,
                     mode: options.mode ?? "build",
-                    ...(options.requirePlanApproval ? { requirePlanApproval: true } : {}),
                     ...(options.sandbox ? { sandbox: options.sandbox } : {}),
                     ...(options.verifyGoalCompletion ? { verifyGoalCompletion: options.verifyGoalCompletion } : {}),
                   },

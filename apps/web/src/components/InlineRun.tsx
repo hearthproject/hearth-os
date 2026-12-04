@@ -78,6 +78,10 @@ export type Entry =
 
 const DETAIL_OUTPUT_LIMIT = 4_000;
 const LABEL_LIMIT = 28;
+// Runtime control tools only mutate the plan/todo state. The plan and its
+// progress are rendered by TodoChecklist; showing the raw tool result here
+// duplicates that UI and leaks internal <active_plan> context.
+const PLAN_CONTROL_TOOLS = new Set(["submit_plan", "todo_write", "todo_read"]);
 
 export const InlineRun = memo(function InlineRun({ task }: { task: RunInfo }) {
   const queryClient = useQueryClient();
@@ -610,12 +614,14 @@ export function collectEntries(events: TaskView["events"], expectedOutputs: read
     const message = typeof payload.message === "string" ? payload.message.trim() : "";
 
     if (kind === "todos") continue;
-    const narration = narrationText(kind, detail, message);
+    const rawNarration = narrationText(kind, detail, message);
+    const narration = rawNarration ? stripPlanContext(rawNarration) : null;
     if (isRetiredTaskNotice(narration ?? message)) continue;
     if (narration) {
       pushNarration(narration, event.id);
       continue;
     }
+    if (detail?.title && PLAN_CONTROL_TOOLS.has(detail.title)) continue;
 
     if (kind === "error") {
       entries.push({ type: "error", key: `err:${event.id}`, text: message || "执行出现错误" });
@@ -814,7 +820,7 @@ function writePreview(
 
 /** `submit_plan` returns "计划已写入 <path>。" followed by the raw plan; keep only the plan. */
 function planOutputMarkdown(output?: string): string | null {
-  const text = (output ?? "").replace(/\r\n/g, "\n").trim();
+  const text = stripPlanContext((output ?? "").replace(/\r\n/g, "\n"));
   if (!text) return null;
   if (/^计划已写入[^\n]*\n/.test(text)) {
     const rest = text.replace(/^计划已写入[^\n]*\n+/, "").trim();
@@ -822,6 +828,14 @@ function planOutputMarkdown(output?: string): string | null {
   }
   const firstHeading = text.search(/^#{1,6}\s/m);
   return firstHeading > 0 ? text.slice(firstHeading).trim() : text;
+}
+
+/** Drop the runtime's internal <active_plan> block before it reaches the UI. */
+function stripPlanContext(text: string): string {
+  return text
+    .replace(/<active_plan>[\s\S]*?<\/active_plan>/gi, "")
+    .replace(/<active_plan>[\s\S]*$/gi, "")
+    .trim();
 }
 
 function patchTargetPath(patch: string | null): string | undefined {  if (!patch) return undefined;

@@ -83,21 +83,38 @@ describe("collectEntries 交付物完整展示", () => {  it("第一次写 resul
     expect(entry.tools[0]?.autoExpand).toBe(true);
   });
 
-  it("submit_plan 的结果去掉路径前缀并按 Markdown 展开", () => {
-    const [entry] = labelEntries([
+  it("hide submit_plan and todo control tools behind the checklist", () => {
+    const entries = collectEntries([
       event(1, "plan-start", { executorId: "native", eventType: "tool.started", title: "submit_plan", input: { plan: "## 计划" } }),
       event(2, "plan-done", {
         executorId: "native",
         eventType: "tool.finished",
         title: "submit_plan",
-        output: "计划已写入 C:\\tmp\\plan.md。\n\n## 计划\n\n- 第一步",
-        status: "ok"
+        output: "计划已记录，共 2 步，开始按顺序执行。\n\n<active_plan>\ntitle: x\n</active_plan>",
+        status: "completed"
+      }),
+      event(3, "todo-done", {
+        executorId: "native",
+        eventType: "tool.finished",
+        title: "todo_write",
+        output: "待办已更新",
+        status: "completed"
       })
     ]);
-    if (entry?.type !== "label") return;
-    expect(entry.tools[0]?.content).toBe("## 计划\n\n- 第一步");
-    expect(entry.tools[0]?.markdown).toBe(true);
-    expect(entry.tools[0]?.autoExpand).toBe(true);
+    expect(entries).toEqual([]);
+  });
+
+  it("strips the internal active_plan block from narration", () => {
+    const entries = collectEntries([
+      event(1, "narration", {
+        executorId: "native",
+        eventType: "assistant.message",
+        text: "开始执行。\n<active_plan>\ntitle: 内部计划\nsteps: p1 [pending]\n</active_plan>\n完成后核对结果。"
+      })
+    ]);
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toMatchObject({ type: "narration" });
+    expect(entries[0]?.type === "narration" ? entries[0].text : "").not.toContain("active_plan");
   });
 
   it("用户手动折叠后覆盖自动展开", () => {

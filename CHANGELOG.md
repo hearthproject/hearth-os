@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### 构建模式计划不再等待确认，计划工具不再污染对话
+
+- 构建模式下 `submit_plan` 提交步骤后直接继续执行，不再暂停为 `plan_approval`；仅计划模式保留提交后等待确认。
+- 模型连续忽略计划门槛时，运行时生成最小计划后继续执行，不再要求用户确认。
+- `submit_plan` / `todo_write` / `todo_read` 的工具结果不再渲染为执行步骤；计划与进度只通过 `TodoChecklist` 展示。
+- 工具结果和叙述文本中的内部 `<active_plan>` 上下文会被剥离，避免在对话里出现原始 XML。
+
 ### 权限模型收敛为唯一完全权限
 
 - 任务权限固定 `danger`：`danger-full-access`、`approvalMode=full`、`networkMode=open`；删除 `workspace` 默认档位、档位夹取与提权路径。
