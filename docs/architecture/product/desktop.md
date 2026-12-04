@@ -24,7 +24,7 @@ npm ci
 npm run tauri:build
 ```
 
-流程：web build → server 分包 bundle → 复制 web → 下载并校验官方 Node 22.23.2 → 复制/裁剪 npm → 生成 `npm.cmd` → `tauri build`。
+流程：web build → server 分包 bundle → 清理 legacy `resources/sandbox` / `resources/native` → 复制 web → 下载并校验官方 Node 22.23.2 → 复制/裁剪 npm → 生成 `npm.cmd` → `tauri build`。
 
 产物：
 
@@ -45,7 +45,7 @@ npm run tauri:build
 | web 静态资源 | 0.8 MiB |
 | Tauri 主程序 | 7.8 MiB |
 | 许可证 / 第三方声明 | 0.3 MiB |
-| **合计** | **约 118 MiB**（旧版含 `resources/sandbox` 时为 131 MiB） |
+| **合计** | **约 118 MiB** |
 | NSIS 安装包 | 30.3 MiB |
 
 不计入安装体积：`.hearth` 业务数据（以本机实际数据目录为准）、系统共享的 WebView2 运行时、每应用 WebView2 缓存 `%LOCALAPPDATA%\ai.hearth.os`（约 80 MiB，可安全清理）。

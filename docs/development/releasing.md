@@ -12,7 +12,7 @@ title: '构建、签名与发布'
 npm run release:build
 ```
 
-`scripts/build-tauri.mjs` 会编译 `apps/native/hearth-native.cs`（调用系统 `csc.exe`），准备内置 Node、服务端 bundle 和 Web 产物，再调用 `tauri build`，最终把 NSIS 安装包复制到仓库根目录的 `release/`。
+`scripts/build-tauri.mjs` 会先清理旧版遗留的 `resources/sandbox` 与 `resources/native`，再编译服务端 bundle、Web 产物，准备内置 Node 和 Windows helper，最后调用 `tauri build`，把 NSIS 安装包复制到仓库根目录的 `release/`。
 
 没有签名环境变量时，脚本会打印一条警告并生成**不带自动更新**的普通安装包。它不会生成一个签名无效、装上就无法更新的坏包。
 

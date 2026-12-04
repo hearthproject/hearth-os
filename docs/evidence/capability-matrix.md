@@ -73,6 +73,7 @@ title: 'Hearth OS 能力证据矩阵'
 | 能力 | 证据等级 | 代码位置 | 测试/证据 | 已知限制 |
 | --- | --- | --- | --- | --- |
 | Merge pipeline | implemented | `apps/server/src/merge/merge.ts` | `merge.test.ts` 与 `merge-conformance.test.ts` | 验收在宿主执行；只支持单目标分支 |
+| 任务交付验收 | implemented | `apps/server/src/scheduler/delivery-verification.ts`、`apps/server/src/evidence/verification.ts` | `delivery-verification.test.ts` | 默认做结构校验；业务规则须通过 `verification` spec 声明 |
 | Writer 成员 | implemented | `apps/server/src/agent-mode.ts`、`agent-profiles.ts` | `subagents.test.ts`；`implement` 走独立 Worktree | 写成员不可再委派；最多 4 并发 |
 | 预算感知委派 | implemented | `apps/server/src/delegation-budget.ts`、`subagents.ts` | `delegation-budget.test.ts`、`subagents.test.ts` | USD 需外部价格函数，否则标 `unpriced` |
 | Merge UI | implemented | `apps/web/src/components/MergePanel.tsx` | `MergePanel.render.test.tsx` | 无自动冲突解决，只显示回退结果 |
@@ -103,8 +104,8 @@ title: 'Hearth OS 能力证据矩阵'
 | Prompt cache breakpoint | implemented | `packages/agent-runtime/src/prompt-cache.ts`、`model-client.ts` | `prompt-cache.test.ts`；协议测试 | OpenAI 仅官方域名加 `prompt_cache_key` |
 | 工具检索 / rerank | implemented | `packages/agent-runtime/src/tool-retrieval.ts`、`harness/tool-catalog.ts` | `tool-retrieval.test.ts` 5 项；`tool.selection` 事件 | 默认 lexical+rerank，向量 lane 需调用方注入 |
 | Library HNSW + SQLite 持久化 | implemented | `apps/server/src/library/hnsw.ts`、`service.ts` | `hnsw.test.ts` 7 项（含 10k 查询与持久化回载）；service/routes 测试 | 持久化上限可经 `HEARTH_HNSW_PERSIST_MAX_NODES` 调整，默认 10k；索引空时回退暴力 cosine |
-| Memory 混合召回 + RRF + 衰减 | implemented | `apps/server/src/memory-recall.ts`、`memory.ts` | `memory-recall.test.ts` 6 项；`memory.test.ts` 26 项 | dense lane 是本地 n-gram，不是 provider embedding |
-| Memory 冲突 / 衰减 / 来源 UI | implemented | `apps/web/src/pages/MemoryPage.tsx`、`styles/memory.css` | `MemoryPage.render.test.tsx` | 只读面板；冲突解决仍走 API |
+| Memory 混合召回 + RRF + 衰减 | implemented | `apps/server/src/memory-recall.ts`、`memory.ts`、`library/embedding.ts` | `memory-recall.test.ts` 7 项；`memory.test.ts` 31 项 | 有 bge provider 时走真语义 cosine；模型未就绪时回退本地 n-gram，并带停用词/IDF |
+| Memory 冲突 / 衰减 / 来源 UI | implemented | `apps/web/src/pages/MemoryPage.tsx`、`apps/web/src/lib/api.ts`、`styles/memory.css` | `MemoryPage.render.test.tsx` | 支持新建、确认、编辑、遗忘与冲突裁决 |
 | MEM/TOOL A/B fixture | fixture_verified | `hearth-eval packages/eval-core/src/memory-tool-ab.test.ts`、`hearth-eval docs/archive/reports/wave-7-memory-tool-ab.md` | 可复算 paired delta；seed 20261130 | 合成 fixture，不是模型跑分 |
 
 ## Wave 8 — 结构性重构

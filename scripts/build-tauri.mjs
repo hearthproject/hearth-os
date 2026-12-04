@@ -133,6 +133,13 @@ async function main() {
   await run("npm", ["run", "build", "-w", "@hearth/web"]);
   await run("node", ["scripts/build-server.mjs"]);
 
+  // `tauri.conf.json` ships the whole resources directory. Remove legacy
+  // sandbox/native payloads left by older builds so they cannot silently
+  // inflate the installer after the OS sandbox was removed.
+  for (const legacy of ["sandbox", "native"]) {
+    rmSync(join(resources, legacy), { recursive: true, force: true });
+  }
+
   const webResources = join(resources, "web");
   rmSync(webResources, { recursive: true, force: true });
   copyTree(join(repoRoot, "apps", "web", "dist"), webResources);
