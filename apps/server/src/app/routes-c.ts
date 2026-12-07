@@ -721,6 +721,12 @@ export async function registerRoutesC(app: FastifyInstance, ctx: RouteContext): 
     return `${contextMetricsPrometheus(contextMetrics(service))}${metrics.render()}`;
   });
 
+  if (process.env.HEARTH_ENABLE_TEST_FAILURES === "1") {
+    app.get("/api/observability/test/500", async (_request, reply) => {
+      return reply.code(500).send({ error: "OBSERVABILITY_TEST_FAILURE", message: "intentional test failure" });
+    });
+  }
+
   app.get("/api/workers", async (request, reply) => {
     try {
       tenants.authorize(request.headers.authorization, "observability:read");

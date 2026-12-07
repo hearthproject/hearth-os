@@ -1,4 +1,5 @@
 import { TaskOverviewService } from "../task-overview.ts";
+import { ConcurrencyGate, rateLimitFromEnv, TokenBucket } from "../rate-limit.ts";
 import { randomUUID } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -203,6 +204,56 @@ export async function registerRoutesA(app: FastifyInstance, ctx: RouteContext): 
       }
     }
   });
+
+  const requestStartedAt = new WeakMap<object, number>();
+  app.addHook("onRequest", async (request) => {
+    requestStartedAt.set(request, performance.now());
+  });
+
+  app.addHook("onResponse", async (request, reply) => {
+    const startedAt = requestStartedAt.get(request);
+    if (startedAt === undefined) return;
+    const durationMs = Math.max(0, performance.now() - startedAt);
+    const statusCode = reply.statusCode;
+    const statusClass = `${Math.floor(statusCode / 100)}xx`;
+    const route = request.routeOptions?.url ?? "__unmatched__";
+    if (route === "/api/metrics/prometheus") return;
+    const labels = { method: request.method, route, status_class: statusClass };
+    metrics.record("hearth_http_request_duration_ms", durationMs, labels);
+    metrics.increment("hearth_http_requests_total", labels);
+    if (statusCode === 429) metrics.increment("hearth_http_rate_limited_total", labels);
+    if (statusCode >= 400 && statusCode < 500) metrics.increment("hearth_http_4xx_total", labels);
+    if (statusCode >= 500) metrics.increment("hearth_http_5xx_total", labels);
+  });
+
+  const limits = options.rateLimit ?? rateLimitFromEnv();
+  const rateBucket = limits.rps > 0 ? new TokenBucket(limits.rps, limits.burst) : null;
+  const gate = limits.maxConcurrent > 0 ? new ConcurrencyGate(limits.maxConcurrent) : null;
+  const LIMIT_EXEMPT = new Set(["/api/health", "/api/ready", "/api/metrics/prometheus"]);
+  const admitted = new WeakSet<object>();
+  const release = (request: object) => {
+    if (gate && admitted.delete(request)) gate.release();
+  };
+  app.addHook("onRequest", async (request, reply) => {
+    const path = request.url.split("?")[0] ?? "";
+    if (LIMIT_EXEMPT.has(path)) return;
+    if (rateBucket) {
+      const result = rateBucket.take();
+      if (!result.ok) {
+        reply.header("retry-after", String(result.retryAfterSec));
+        return reply.code(429).send({ error: "RATE_LIMITED", message: "请求过于频繁，请稍后重试" });
+      }
+    }
+    if (gate) {
+      if (!gate.tryAcquire()) {
+        reply.header("retry-after", "1");
+        return reply.code(503).send({ error: "SERVER_BUSY", message: "Hearth 当前请求过多，请稍后重试" });
+      }
+      admitted.add(request);
+    }
+  });
+  app.addHook("onResponse", async (request) => release(request));
+  app.addHook("onRequestAbort", async (request) => release(request));
 
   app.addHook("onRequest", async (request, reply) => {
     const host = options.hostKernel;

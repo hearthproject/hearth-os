@@ -46,6 +46,7 @@ import { HearthScheduler, RecoveryReconcileRequiredError, resolveToolAction } fr
 import { runNativeTask, type NativeRunOptions, type NativeRunResult } from "./native-executor.ts";
 import { ObservabilityService } from "./observability/tracing.ts";
 import { MetricsRegistry } from "./observability/metrics.ts";
+import { rateLimitFromEnv, type RateLimitOptions } from "./rate-limit.ts";
 import { StructuredLogger } from "./observability/logger.ts";
 import { TenantError, TenantRegistry, type TenantScope } from "./tenants/quota.ts";
 import { WorkerRegistry } from "./workers/registry.ts";
@@ -133,6 +134,7 @@ export interface BuildServerOptions {
   metricsRegistry?: MetricsRegistry;
   tenantRegistry?: TenantRegistry;
   workerRegistry?: WorkerRegistry;
+  rateLimit?: RateLimitOptions;
 }
 
 export async function buildServer(options: BuildServerOptions = {}) {

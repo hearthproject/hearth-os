@@ -1,0 +1,360 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hearth 实时监控与并发测试</title>
+<style>
+:root{color-scheme:dark;--bg:#0f1115;--panel:#181b22;--line:#2a2f3a;--text:#e6e8ee;--muted:#8a91a0;--ok:#3ddc97;--warn:#f5b642;--bad:#ff6b6b;--blue:#5aa9ff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 system-ui,"Microsoft YaHei",sans-serif}
+header{display:flex;align-items:center;justify-content:space-between;padding:14px 20px;border-bottom:1px solid var(--line)}
+h1{font-size:18px;margin:0}
+main{padding:16px 20px;display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(380px,1fr))}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px}
+.panel h2{font-size:14px;margin:0 0 10px;color:var(--muted);font-weight:600}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.card{background:#12151b;border:1px solid var(--line);border-radius:8px;padding:10px}
+.card .v{font-size:22px;font-weight:700}
+.card .k{color:var(--muted);font-size:12px}
+.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}
+canvas{width:100%;height:220px;display:block}
+form{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+label{display:flex;flex-direction:column;font-size:12px;color:var(--muted);gap:4px}
+input,select{background:#12151b;color:var(--text);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font:inherit}
+.full{grid-column:1/-1}
+button{background:var(--blue);color:#06101f;border:0;border-radius:6px;padding:8px 14px;font-weight:700;cursor:pointer}
+button.stop{background:var(--bad);color:#fff}
+button:disabled{opacity:.4;cursor:not-allowed}
+.bar{height:8px;background:#12151b;border-radius:4px;overflow:hidden;border:1px solid var(--line)}
+.bar i{display:block;height:100%;width:0;background:var(--blue);transition:width .3s}
+table{width:100%;border-collapse:collapse;font-size:13px;margin-top:10px}
+td,th{padding:4px 6px;border-bottom:1px solid var(--line);text-align:left}
+th{color:var(--muted);font-weight:500;width:22%}
+.muted{color:var(--muted)}
+.pill{display:inline-block;padding:2px 10px;border-radius:999px;font-size:12px;border:1px solid var(--line)}
+</style>
+</head>
+<body>
+<header>
+  <h1>Hearth 实时监控与并发测试</h1>
+  <span id="conn" class="pill muted">连接中…</span>
+</header>
+<main>
+  <section class="panel">
+    <h2>实时指标（每 2 秒刷新，窗口约 4 分钟）</h2>
+    <div class="cards">
+      <div class="card"><div class="k">请求/秒</div><div class="v" id="cRate">-</div></div>
+      <div class="card"><div class="k">4xx/秒</div><div class="v" id="c4">-</div></div>
+      <div class="card"><div class="k">5xx/秒</div><div class="v" id="c5">-</div></div>
+      <div class="card"><div class="k">429/秒（限流）</div><div class="v" id="c429">-</div></div>
+      <div class="card"><div class="k">平均延迟 ms</div><div class="v" id="cAvg">-</div></div>
+      <div class="card"><div class="k">P95 延迟 ms（≤ 桶上界）</div><div class="v" id="cP95">-</div></div>
+      <div class="card"><div class="k">调度失败（累计）</div><div class="v" id="cSched">-</div></div>
+    </div>
+    <p class="muted" id="alerts" style="margin:12px 0 0"></p>
+  </section>
+  <section class="panel">
+    <h2>请求速率与错误（次/秒）</h2>
+    <canvas id="chartRate"></canvas>
+  </section>
+  <section class="panel">
+    <h2>延迟（毫秒）</h2>
+    <canvas id="chartLat"></canvas>
+  </section>
+  <section class="panel">
+    <h2>并发请求测试（由本地监控服务执行）</h2>
+    <form id="loadForm">
+      <label class="full">目标路径
+        <select id="path">
+          <option value="/api/health">/api/health（GET）</option>
+          <option value="/api/metrics/prometheus">/api/metrics/prometheus（GET）</option>
+          <option value="/api/not-found">/api/not-found（GET，产生 404）</option>
+          <option value="/api/observability/test/500">/api/observability/test/500（GET，产生 500，需测试开关）</option>
+        </select>
+      </label>
+      <label>总请求数 N<input id="total" type="number" value="100" min="1" max="5000"></label>
+      <label>并发数 C<input id="concurrency" type="number" value="20" min="1" max="200"></label>
+      <label>速率上限 rps（0 = 不限）<input id="rps" type="number" value="0" min="0" max="1000"></label>
+      <label>突发 burst<input id="burst" type="number" value="5" min="1" max="100"></label>
+      <div class="full" style="display:flex;gap:8px;margin-top:4px">
+        <button type="button" id="start">开始</button>
+        <button type="button" id="stop" class="stop" disabled>停止</button>
+      </div>
+    </form>
+    <div style="margin-top:12px">
+      <div class="bar"><i id="prog"></i></div>
+      <p class="muted" id="runText">未运行</p>
+      <table>
+        <tr><th>已发送</th><td id="rSent">-</td><th>已完成</th><td id="rDone">-</td></tr>
+        <tr><th>网络错误</th><td id="rErr">-</td><th>实际速率</th><td id="rRps">-</td></tr>
+        <tr><th>客户端 P50</th><td id="rP50">-</td><th>客户端 P95</th><td id="rP95">-</td></tr>
+        <tr><th>状态码</th><td colspan="3" id="codes">-</td></tr>
+      </table>
+    </div>
+  </section>
+</main>
+<script>
+const HISTORY_MAX = 120;
+const hist = [];
+let prev = null;
+const $ = (id) => document.getElementById(id);
+const fmt = (v, d = 1) => (v === null || v === undefined || Number.isNaN(v) ? "-" : Number(v).toFixed(d));
+
+function parseLabels(s) {
+  const out = {};
+  const re = /(\w+)="((?:[^"\\]|\\.)*)"/g;
+  let m;
+  while ((m = re.exec(s))) out[m[1]] = m[2].replace(/\\"/g, '"').replace(/\\\\/g, "\\");
+  return out;
+}
+
+function parseProm(text) {
+  const samples = [];
+  for (const line of text.split("\n")) {
+    if (!line || line[0] === "#") continue;
+    const m = line.match(/^([a-zA-Z_:][a-zA-Z0-9_:]*)(\{.*\})?\s+(\S+)$/);
+    if (!m) continue;
+    samples.push({ name: m[1], labels: parseLabels(m[2] || ""), value: Number(m[3]) });
+  }
+  return samples;
+}
+
+function sumOf(samples, name) {
+  return samples.filter((s) => s.name === name).reduce((a, s) => a + s.value, 0);
+}
+
+function snapshotOf(samples) {
+  const buckets = new Map();
+  for (const s of samples) {
+    if (s.name !== "hearth_http_request_duration_ms_bucket") continue;
+    buckets.set(s.labels.le, (buckets.get(s.labels.le) ?? 0) + s.value);
+  }
+  return {
+    t: Date.now(),
+    total: sumOf(samples, "hearth_http_requests_total"),
+    c4: sumOf(samples, "hearth_http_4xx_total"),
+    c5: sumOf(samples, "hearth_http_5xx_total"),
+    rl: sumOf(samples, "hearth_http_rate_limited_total"),
+    hsum: sumOf(samples, "hearth_http_request_duration_ms_sum"),
+    hcount: sumOf(samples, "hearth_http_request_duration_ms_count"),
+    buckets,
+    sched: sumOf(samples, "hearth_scheduler_failures_total")
+  };
+}
+
+function p95Of(deltaBuckets) {
+  const entries = [...deltaBuckets.entries()]
+    .map(([le, v]) => [le === "+Inf" ? Infinity : Number(le), v])
+    .sort((a, b) => a[0] - b[0]);
+  if (!entries.length) return null;
+  const count = entries[entries.length - 1][1];
+  if (count <= 0) return null;
+  for (const [le, v] of entries) if (v >= 0.95 * count) return le === Infinity ? null : le;
+  return null;
+}
+
+function onSnapshot(snap) {
+  if (prev) {
+    const dt = (snap.t - prev.t) / 1000;
+    const dReq = snap.total - prev.total;
+    if (dt > 0 && dReq >= 0) {
+      const deltaBuckets = new Map();
+      for (const [le, v] of snap.buckets) deltaBuckets.set(le, Math.max(0, v - (prev.buckets.get(le) ?? 0)));
+      const dCnt = snap.hcount - prev.hcount;
+      hist.push({
+        t: snap.t,
+        rate: dReq / dt,
+        r4: (snap.c4 - prev.c4) / dt,
+        r5: (snap.c5 - prev.c5) / dt,
+        r429: (snap.rl - prev.rl) / dt,
+        avg: dCnt > 0 ? (snap.hsum - prev.hsum) / dCnt : null,
+        p95: p95Of(deltaBuckets),
+        sched: snap.sched
+      });
+      if (hist.length > HISTORY_MAX) hist.shift();
+    }
+  }
+  prev = snap;
+}
+
+function setConn(ok, text) {
+  const el = $("conn");
+  el.textContent = ok ? "Hearth 已连接" : "Hearth 不可达：" + text;
+  el.className = "pill " + (ok ? "ok" : "bad");
+}
+
+function renderCards() {
+  const last = hist[hist.length - 1];
+  if (!last) return;
+  $("cRate").textContent = fmt(last.rate);
+  $("c4").textContent = fmt(last.r4);
+  $("c4").className = "v " + (last.r4 > 0 ? "warn" : "");
+  $("c5").textContent = fmt(last.r5);
+  $("c5").className = "v " + (last.r5 > 0 ? "bad" : "");
+  $("c429").textContent = fmt(last.r429);
+  $("c429").className = "v " + (last.r429 > 0 ? "warn" : "");
+  $("cAvg").textContent = fmt(last.avg);
+  $("cP95").textContent = last.p95 === null ? "-" : "≤ " + last.p95;
+  $("cSched").textContent = fmt(last.sched, 0);
+  const win = hist.slice(-30);
+  const peak = (key) => win.reduce((m, r) => Math.max(m, r[key] ?? 0), 0);
+  const alerts = [];
+  if (peak("r5") > 0) alerts.push("最近 1 分钟出现 5xx（峰值 " + fmt(peak("r5")) + "/秒）");
+  if (peak("r429") > 0) alerts.push("最近 1 分钟出现 429 限流（峰值 " + fmt(peak("r429")) + "/秒）");
+  if (peak("r4") > 10) alerts.push("最近 1 分钟 4xx 速率超过 10/秒（峰值 " + fmt(peak("r4")) + "/秒）");
+  if (peak("p95") > 5000) alerts.push("最近 1 分钟 P95 延迟超过 5 秒（峰值 " + fmt(peak("p95"), 0) + " ms）");
+  $("alerts").textContent = alerts.length ? "告警：" + alerts.join("；") : "最近 1 分钟无告警";
+  $("alerts").className = alerts.length ? "bad" : "ok";
+}
+
+function drawChart(canvas, series) {
+  const dpr = window.devicePixelRatio || 1;
+  const w = canvas.clientWidth;
+  const h = canvas.clientHeight;
+  canvas.width = w * dpr;
+  canvas.height = h * dpr;
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  const pad = { l: 46, r: 10, t: 10, b: 26 };
+  const pw = w - pad.l - pad.r;
+  const ph = h - pad.t - pad.b;
+  let max = 0;
+  for (const s of series) for (const v of s.values) if (v !== null && v > max) max = v;
+  if (max <= 0) max = 1;
+  ctx.font = "11px system-ui";
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = "#2a2f3a";
+  ctx.fillStyle = "#8a91a0";
+  for (let i = 0; i <= 4; i++) {
+    const y = pad.t + (ph * i) / 4;
+    ctx.beginPath();
+    ctx.moveTo(pad.l, y);
+    ctx.lineTo(w - pad.r, y);
+    ctx.stroke();
+    ctx.fillText((max * (1 - i / 4)).toFixed(max < 10 ? 2 : 0), 4, y + 4);
+  }
+  for (const s of series) {
+    ctx.strokeStyle = s.color;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    let started = false;
+    const offset = HISTORY_MAX - s.values.length;
+    s.values.forEach((v, i) => {
+      if (v === null) { started = false; return; }
+      const x = pad.l + (pw * (offset + i)) / (HISTORY_MAX - 1);
+      const y = pad.t + ph * (1 - v / max);
+      if (!started) { ctx.moveTo(x, y); started = true; } else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+  }
+  let lx = pad.l;
+  for (const s of series) {
+    ctx.fillStyle = s.color;
+    ctx.fillRect(lx, h - 9, 10, 4);
+    ctx.fillStyle = "#8a91a0";
+    ctx.fillText(s.name, lx + 14, h - 4);
+    lx += ctx.measureText(s.name).width + 34;
+  }
+}
+
+function renderCharts() {
+  const rows = hist.slice(-HISTORY_MAX);
+  drawChart($("chartRate"), [
+    { name: "请求/秒", color: "#5aa9ff", values: rows.map((r) => r.rate) },
+    { name: "4xx/秒", color: "#f5b642", values: rows.map((r) => r.r4) },
+    { name: "5xx/秒", color: "#ff6b6b", values: rows.map((r) => r.r5) },
+    { name: "429/秒", color: "#c084fc", values: rows.map((r) => r.r429) }
+  ]);
+  drawChart($("chartLat"), [
+    { name: "平均", color: "#3ddc97", values: rows.map((r) => r.avg) },
+    { name: "P95", color: "#f5b642", values: rows.map((r) => r.p95) }
+  ]);
+}
+
+async function pollMetrics() {
+  try {
+    const res = await fetch("/api/hearth-metrics", { cache: "no-store" });
+    const text = await res.text();
+    if (!res.ok) throw new Error(text);
+    setConn(true);
+    onSnapshot(snapshotOf(parseProm(text)));
+  } catch (error) {
+    setConn(false, error.message);
+  }
+  renderCards();
+  renderCharts();
+}
+
+function renderLoad(run) {
+  const running = !!run && run.status === "running";
+  $("start").disabled = running;
+  $("stop").disabled = !running;
+  if (!run) {
+    $("runText").textContent = "未运行";
+    return;
+  }
+  const total = run.config.total;
+  $("prog").style.width = Math.min(100, (run.done / total) * 100) + "%";
+  $("runText").textContent = {
+    running: "运行中…",
+    finished: "已完成",
+    stopped: "已停止"
+  }[run.status];
+  $("rSent").textContent = run.sent + " / " + total;
+  $("rDone").textContent = run.done;
+  $("rErr").textContent = run.errors;
+  $("rErr").className = run.errors > 0 ? "bad" : "";
+  $("rRps").textContent = fmt(run.rps) + " /秒";
+  $("rP50").textContent = fmt(run.p50) + " ms";
+  $("rP95").textContent = fmt(run.p95) + " ms";
+  const codes = Object.entries(run.codes).map(([k, v]) => k + " × " + v).join("，");
+  $("codes").textContent = codes || "-";
+}
+
+async function pollLoad() {
+  try {
+    const res = await fetch("/api/load", { cache: "no-store" });
+    renderLoad((await res.json()).run);
+  } catch {
+    $("runText").textContent = "监控服务不可用";
+  }
+}
+
+async function startLoad() {
+  const body = {
+    method: "GET",
+    path: $("path").value,
+    total: Number($("total").value),
+    concurrency: Number($("concurrency").value),
+    rps: Number($("rps").value),
+    burst: Number($("burst").value)
+  };
+  const res = await fetch("/api/load", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body)
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    alert(data.message);
+    return;
+  }
+  renderLoad(data.run);
+}
+
+async function stopLoad() {
+  const res = await fetch("/api/load/stop", { method: "POST" });
+  renderLoad((await res.json()).run);
+}
+
+$("start").addEventListener("click", startLoad);
+$("stop").addEventListener("click", stopLoad);
+pollMetrics();
+pollLoad();
+setInterval(pollMetrics, 2000);
+setInterval(pollLoad, 1000);
+</script>
+</body>
+</html>

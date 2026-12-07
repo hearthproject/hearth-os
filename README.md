@@ -91,6 +91,21 @@ node -e "import('@hearth/agent-runtime').then(m => console.log(m.createBuiltinTo
 
 示例见 `packages/agent-runtime/examples/minimal.mjs`。包只含 runtime，不含 server/Web。
 
+## 实时监控与并发测试
+
+Hearth 内置 HTTP 指标（请求数、4xx/5xx、429 限流、延迟）以及服务端限流与并发保护。`deploy/observability/monitor` 提供一个零依赖的本地监控页面，可实时查看曲线、告警，并直接发起并发测试：
+
+```bash
+cd deploy/observability/monitor
+node server.mjs
+```
+
+打开 <http://127.0.0.1:4330>（需先启动 Hearth，默认 `127.0.0.1:4317`）。
+
+![Hearth 实时监控与并发测试](docs/public/screenshots/monitor.png)
+
+默认服务端限流：每秒 50 个请求、突发 100 个，超过返回 `429`；同时处理超过 64 个请求返回 `503`。可通过 `HEARTH_RATE_LIMIT_RPS`、`HEARTH_RATE_LIMIT_BURST`、`HEARTH_MAX_CONCURRENT_REQUESTS` 调整，设为 `0` 可关闭。`/api/health`、`/api/ready`、`/api/metrics/prometheus` 不受限。
+
 ## 已知边界
 
 - 自动更新签名、Authenticode、干净机安装/卸载未验收；安装包首次运行可能触发 SmartScreen。

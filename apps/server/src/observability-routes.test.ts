@@ -38,6 +38,8 @@ describe("observability and worker HTTP routes", () => {
     expect(prometheus.headers["content-type"]).toContain("text/plain");
     expect(prometheus.body).toContain("# TYPE hearth_model_duration_ms histogram");
     expect(prometheus.body).toContain('hearth_scheduler_failures_total{reason="runner"} 1');
+    expect(prometheus.body).toContain("# TYPE hearth_http_request_duration_ms histogram");
+    expect(prometheus.body).toContain("hearth_http_requests_total");
     store.close();
   });
 

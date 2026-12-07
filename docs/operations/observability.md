@@ -41,6 +41,8 @@ task
 
 计数器：`hearth_scheduler_failures_total`。`GET /api/metrics/prometheus` 把上下文指标与这些指标拼成一份文本；`GET /api/observability/summary` 返回 p50/p95、token、成本、worker 队列和租户配额快照。
 
+HTTP 请求也会在统一响应钩子中记录：`hearth_http_requests_total`、`hearth_http_4xx_total`、`hearth_http_5xx_total` 和 `hearth_http_request_duration_ms`。这些指标带有 `method`、`route`、`status_class` 标签。`/api/metrics/prometheus` 自身不计入请求统计，避免监控轮询放大请求量。
+
 限制：cost 目前只有注册表和测试，没有从所有执行路径自动记账；`queue_duration` 在 native 包装层记录为 0，真实排队时间需要 scheduler 接入。
 
 ## 结构化日志
