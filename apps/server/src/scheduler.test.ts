@@ -652,7 +652,7 @@ describe("Hearth scheduler", () => {
     expect(store?.listArtifacts(task.id)).toHaveLength(0);
   });
 
-  it("runs all queued work without a total concurrency limit", async () => {
+  it("caps concurrent runs at the default limit of 3 and still completes every queued task", async () => {
     const service = setup();
     let active = 0;
     let maxActive = 0;
@@ -674,7 +674,7 @@ describe("Hearth scheduler", () => {
     scheduler.start();
 
     await Promise.all(tasks.map((task) => waitForStatus(service, task.id, "completed")));
-    expect(maxActive).toBe(6);
+    expect(maxActive).toBe(3);
   });
 
   it("does not block native work while a codex task is still running", async () => {

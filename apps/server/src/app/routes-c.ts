@@ -1,4 +1,5 @@
 import { TaskOverviewService } from "../task-overview.ts";
+import { maxQueuedTasksFromEnv } from "../scheduler-limits.ts";
 import { randomUUID } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -130,6 +131,14 @@ export async function registerRoutesC(app: FastifyInstance, ctx: RouteContext): 
     if (parsed.data.projectId !== undefined) input.projectId = parsed.data.projectId;
     if (parsed.data.mcpServerIds !== undefined) input.mcpServerIds = parsed.data.mcpServerIds;
     if (parsed.data.harnessVariantId !== undefined) input.harnessVariantId = parsed.data.harnessVariantId;
+
+    const queueLimit = maxQueuedTasksFromEnv();
+    if (queueLimit > 0 && store.listTasks().filter((item: { status: string }) => item.status === "queued").length >= queueLimit) {
+      return reply.code(503).header("retry-after", "10").send({
+        error: "TASK_QUEUE_FULL",
+        message: `排队任务已达到上限 ${queueLimit}，请稍后再试`
+      });
+    }
 
     try {
       const task = service.createTask(input);

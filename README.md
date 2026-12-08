@@ -102,9 +102,9 @@ node server.mjs
 
 打开 <http://127.0.0.1:4330>（需先启动 Hearth，默认 `127.0.0.1:4317`）。
 
-![Hearth 实时监控与并发测试](docs/public/screenshots/monitor.png)
-
 默认服务端限流：每秒 50 个请求、突发 100 个，超过返回 `429`；同时处理超过 64 个请求返回 `503`。可通过 `HEARTH_RATE_LIMIT_RPS`、`HEARTH_RATE_LIMIT_BURST`、`HEARTH_MAX_CONCURRENT_REQUESTS` 调整，设为 `0` 可关闭。`/api/health`、`/api/ready`、`/api/metrics/prometheus` 不受限。
+
+Agent 任务同时运行上限为 3（`HEARTH_MAX_CONCURRENT_RUNS`），其余任务排队；排队超过 50 个（`HEARTH_MAX_QUEUED_TASKS`）时新建任务返回 `503`。
 
 ## 已知边界
 

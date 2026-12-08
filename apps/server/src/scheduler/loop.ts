@@ -1,4 +1,5 @@
 import { isTextDraftTask, DRAFT_INSTRUCTION } from "../draft-intent.ts";
+import { maxConcurrentRunsFromEnv } from "../scheduler-limits.ts";
 import { createHash, randomUUID } from "node:crypto";
 import { EXECUTION_PROFILES } from "@hearth/core";
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
@@ -197,8 +198,11 @@ export async function scheduleAvailable(host: SchedulerHost): Promise<number> {
     }
     let started = 0;
     const scheduledDelegationExecutors = new Set<ExecutorId>();
+    const runLimit = maxConcurrentRunsFromEnv();
+    const runningNow = () => [...host.activeByExecutor.values()].reduce((count, ids) => count + ids.size, 0);
     for (const task of queued) {
       if (host.stopped) break;
+      if (runningNow() >= runLimit) break;
       if (task.conversationId && activeConversations.has(task.conversationId)) continue;
       const executorId = resolveExecutorId(task);
       const delegationJob = host.service.store.getDelegationJobByChildTask(task.id);
