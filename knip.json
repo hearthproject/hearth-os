@@ -14,20 +14,15 @@
     "unresolved": "error"
   },
   "ignore": [
-    ".hearth/**",
-    ".hearth-scratch/**",
-    ".workbuddy/**",
-    "work/**",
-    "docs/.vitepress/cache/**",
-    "docs/.vitepress/dist/**",
     "scripts/**",
     "bench/fixtures/**",
+    "apps/desktop-tauri/src-tauri/target/**",
     "apps/server/src/library/mcp-main.ts",
     "apps/server/src/library/mcp-server.ts",
     "apps/server/src/mcp-bridge-main.ts",
     "apps/web/public/sw.js",
+    "deploy/observability/monitor/server.mjs",
     "packages/eventlog/src/store/repositories.ts",
-    "packages/agent-runtime/dist/**",
     "packages/agent-runtime/examples/**"
   ],
   "ignoreDependencies": [
@@ -36,7 +31,6 @@
     "pdfjs-dist",
     "turndown-plugin-gfm",
     "@tauri-apps/cli",
-    "esbuild",
     "png-to-ico",
     "@deepseek-ai/dsh-sdk-client",
     "@openai/codex",

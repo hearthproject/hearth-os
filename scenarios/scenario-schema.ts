@@ -110,7 +110,7 @@ export interface ScenarioAssertion {
   detail: string;
 }
 
-export interface ScenarioEvidence {
+interface ScenarioEvidence {
   summary: Record<string, unknown>;
   assertions: ScenarioAssertion[];
 }
@@ -175,7 +175,7 @@ export interface ScenarioBatchSummary {
   passed: number;
 }
 
-export interface ScenarioBatchDetail extends ScenarioBatchSummary {
+interface ScenarioBatchDetail extends ScenarioBatchSummary {
   runs: Array<Omit<ScenarioRunRecord, "evidencePath" | "metrics"> & { hasEvidence: boolean }>;
 }
 
