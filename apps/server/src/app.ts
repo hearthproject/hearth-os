@@ -195,6 +195,13 @@ export async function buildServer(options: BuildServerOptions = {}) {
   const skills = new SkillService({ store, root: options.skillRoot ?? SKILL_DIR, library });
   const libraryMcp = libraryMcpLaunch();
   service.bus.subscribe((event) => {
+    if (event.type === "memory.created" || event.type === "memory.updated") {
+      const payload = event.payload as { id?: unknown } | null;
+      if (typeof payload?.id === "string") {
+        library.syncMemoryChange(payload.id);
+        return;
+      }
+    }
     if (
       event.type.startsWith("memory.")
       || event.type.startsWith("task.")

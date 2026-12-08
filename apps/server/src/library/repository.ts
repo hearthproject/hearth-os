@@ -247,6 +247,12 @@ export class LibraryRepository {
     return Number((this.store.db.prepare("SELECT COUNT(*) AS count FROM context_chunks").get() as Row).count ?? 0);
   }
 
+  countChunksWithEmbedding(modelId: string): number {
+    return Number((this.store.db.prepare(
+      "SELECT COUNT(*) AS count FROM context_chunks WHERE embedding IS NOT NULL AND embedding_model = ?"
+    ).get(modelId) as Row).count ?? 0);
+  }
+
   getDocument(nodeId: string): LibraryDocumentRecord | null {
     const row = this.store.db.prepare("SELECT * FROM context_documents WHERE node_id = ?").get(nodeId) as Row | undefined;
     return row ? {

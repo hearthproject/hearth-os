@@ -1,9 +1,11 @@
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { LibraryTreeNode } from "@hearth/core";
 import { HearthStore } from "@hearth/eventlog";
+import { LocalEmbeddingProvider } from "./embedding.ts";
+import { HnswIndex } from "./hnsw.ts";
 import { LibraryService } from "./service.ts";
 
 const tempDirs: string[] = [];
@@ -34,6 +36,24 @@ function flatten(nodes: LibraryTreeNode[]): LibraryTreeNode[] {
   return nodes.flatMap((node) => [node, ...flatten(node.children ?? [])]);
 }
 
+function vectorProvider(): LocalEmbeddingProvider {
+  return new LocalEmbeddingProvider({
+    cacheDir: tmpdir(),
+    modelId: "test/vector",
+    loader: async () => async (texts: string[]) => ({
+      tolist: () => texts.map((text) => {
+        const vector = new Array<number>(512).fill(0);
+        vector[/互联网|网络/.test(text) ? 0 : 1] = 1;
+        return vector;
+      })
+    })
+  });
+}
+
+function seedVectorMemory(store: HearthStore, id: string, content: string): void {
+  seedMemory(store, id, content);
+}
+
 describe("LibraryService", () => {
   it("searches, previews and restores a trashed memory", async () => {
     const store = new HearthStore(":memory:");
@@ -50,7 +70,7 @@ describe("LibraryService", () => {
     expect((await library.search("统一文件树")).hits).toHaveLength(0);
     expect(library.listTrash().map((item) => item.id)).toContain(entry.id);
 
-    library.restoreTrash(entry.id);
+    await library.restoreTrash(entry.id);
     expect(library.tree.getNodeByRef("hearth://memory/mem-1")).not.toBeNull();
     expect((await library.search("统一文件树")).hits).toHaveLength(1);
     library.stop();
@@ -127,6 +147,118 @@ describe("LibraryService", () => {
 
     const hits = await library.search("资料库页内完成交接");
     expect(hits.hits.some((hit) => hit.node.id === result.node.id)).toBe(true);
+    library.stop();
+    store.close();
+  });
+
+  it("answers later searches from the cached vector index without reading every embedding", async () => {
+    const store = new HearthStore(":memory:");
+    seedVectorMemory(store, "mem-net", "互联网断开时仍能找到资料。");
+    seedVectorMemory(store, "mem-desk", "今天适合整理桌面。");
+    const library = new LibraryService(store, { embeddingProvider: vectorProvider() });
+    await library.reindex();
+    await library.search("网络");
+
+    const list = vi.spyOn(library.tree.repository, "listChunksWithEmbedding");
+    const result = await library.search("没有网络时还能找到吗");
+    expect(result.semanticUsed).toBe(true);
+    expect(result.hits[0]?.node.ref).toBe("hearth://memory/mem-net");
+    expect(list).not.toHaveBeenCalled();
+    library.stop();
+    store.close();
+  });
+
+  it("rebuilds a stale vector index once when it returns nothing, without a full scan", async () => {
+    const store = new HearthStore(":memory:");
+    seedVectorMemory(store, "mem-net", "互联网断开时仍能找到资料。");
+    seedVectorMemory(store, "mem-desk", "今天适合整理桌面。");
+    const library = new LibraryService(store, { embeddingProvider: vectorProvider() });
+    await library.reindex();
+    await library.search("网络");
+
+    const list = vi.spyOn(library.tree.repository, "listChunksWithEmbedding");
+    const stale = vi.spyOn(HnswIndex.prototype, "search").mockReturnValueOnce([]);
+    const result = await library.search("没有网络时还能找到吗");
+    expect(stale).toHaveBeenCalledTimes(2);
+    expect(list).toHaveBeenCalledTimes(1);
+    expect(result.hits[0]?.node.ref).toBe("hearth://memory/mem-net");
+    stale.mockRestore();
+    library.stop();
+    store.close();
+  });
+
+  it("adds new vectors to the live index instead of rebuilding it", async () => {
+    const store = new HearthStore(":memory:");
+    seedVectorMemory(store, "mem-net", "互联网断开时仍能找到资料。");
+    seedVectorMemory(store, "mem-desk", "今天适合整理桌面。");
+    const library = new LibraryService(store, { embeddingProvider: vectorProvider() });
+    await library.reindex();
+    await library.search("网络");
+    const internal = library as unknown as { vectorIndex: HnswIndex | null };
+    const before = internal.vectorIndex;
+    const sizeBefore = before?.size ?? 0;
+
+    seedVectorMemory(store, "mem-new", "新增的网络资料要被加入图里。");
+    library.markDirty();
+    await library.reindex();
+    expect(internal.vectorIndex).toBe(before);
+    expect(before?.size).toBe(sizeBefore + 1);
+    const result = await library.search("没有网络");
+    expect(result.hits.some((hit) => hit.node.ref === "hearth://memory/mem-new")).toBe(true);
+    library.stop();
+    store.close();
+  });
+
+  it("keeps the live index after a removal and does not return the removed item", async () => {
+    const store = new HearthStore(":memory:");
+    seedVectorMemory(store, "mem-net", "互联网断开时仍能找到资料。");
+    seedVectorMemory(store, "mem-desk", "今天适合整理桌面。");
+    const library = new LibraryService(store, { embeddingProvider: vectorProvider() });
+    await library.reindex();
+    await library.search("网络");
+    const internal = library as unknown as { vectorIndex: HnswIndex | null };
+    const before = internal.vectorIndex;
+
+    library.removeNode(library.tree.getNodeByRef("hearth://memory/mem-net")!.id);
+    await library.reindex();
+    expect(internal.vectorIndex).toBe(before);
+    const result = await library.search("没有网络");
+    expect(result.hits.some((hit) => hit.node.ref === "hearth://memory/mem-net")).toBe(false);
+    library.stop();
+    store.close();
+  });
+
+  it("re-indexes only the changed memory without a full library scan", async () => {
+    const store = new HearthStore(":memory:");
+    seedVectorMemory(store, "mem-a", "互联网断开时仍能找到资料。");
+    seedVectorMemory(store, "mem-b", "今天适合整理桌面。");
+    const library = new LibraryService(store, { embeddingProvider: vectorProvider() });
+    await library.reindex();
+
+    const indexAll = vi.spyOn(library.indexer, "indexAll");
+    const syncAll = vi.spyOn(library.tree, "syncAll");
+    store.db.prepare("UPDATE memories SET content = ?, content_hash = ? WHERE id = ?").run("只剩天气的记录。", "hash-mem-a-2", "mem-a");
+    library.syncMemoryChange("mem-a");
+    await library.reindex();
+
+    expect(indexAll).not.toHaveBeenCalled();
+    expect(syncAll).not.toHaveBeenCalled();
+    const result = await library.search("天气");
+    expect(result.hits[0]?.node.ref).toBe("hearth://memory/mem-a");
+    library.stop();
+    store.close();
+  });
+
+  it("does not block search on a reindex after an edit", async () => {
+    const store = new HearthStore(":memory:");
+    const library = new LibraryService(store, { embeddingProvider: vectorProvider() });
+    await library.reindex();
+    await library.search("网络");
+
+    library.markDirty();
+    const reindex = vi.spyOn(library, "reindex");
+    await library.search("网络");
+    expect(reindex).not.toHaveBeenCalled();
     library.stop();
     store.close();
   });

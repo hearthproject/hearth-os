@@ -128,7 +128,7 @@ export function registerLibraryRoutes(app: FastifyInstance, library: LibraryServ
 
   app.post<{ Params: { id: string } }>("/api/library/trash/:id/restore", async (request, reply) => {
     try {
-      return library.restoreTrash(request.params.id);
+      return await library.restoreTrash(request.params.id);
     } catch (error) {
       return libraryFailure(reply, error);
     }

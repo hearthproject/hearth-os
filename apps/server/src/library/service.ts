@@ -12,7 +12,7 @@ import type {
 import type { HearthStore } from "@hearth/eventlog";
 import { HnswIndex, type SerializedHnsw } from "./hnsw.ts";
 import type { MemoryService } from "../memory.ts";
-import { bufferToEmbedding, cosineSimilarity, embeddingToBuffer, type EmbeddingProvider } from "./embedding.ts";
+import { bufferToEmbedding, embeddingToBuffer, type EmbeddingProvider } from "./embedding.ts";
 import { LibraryIndexer, type LibraryIndexResult } from "./indexer.ts";
 import type { LibraryChunkRecord } from "./repository.ts";
 import { localSummary, type LibrarySummaryGenerator, type LibrarySummarySource } from "./summary.ts";
@@ -86,10 +86,12 @@ export class LibraryService {
   private summaryGenerator: LibrarySummaryGenerator | null;
   private vectorIndex: HnswIndex | null = null;
   private vectorIndexModelId: string | null = null;
-  private vectorIndexSize = 0;
   private dirty = true;
+  private readonly dirtyNodeIds = new Set<string>();
+  private indexedOnce = false;
   private refresh: Promise<LibraryReindexResult> | null = null;
   private timer: NodeJS.Timeout | null = null;
+  private dirtyTimer: NodeJS.Timeout | null = null;
   private interval: NodeJS.Timeout | null = null;
 
   constructor(store: HearthStore, options: LibraryServiceOptions = {}) {
@@ -115,14 +117,62 @@ export class LibraryService {
 
   stop(): void {
     if (this.timer) clearTimeout(this.timer);
+    if (this.dirtyTimer) clearTimeout(this.dirtyTimer);
     if (this.interval) clearInterval(this.interval);
     this.timer = null;
+    this.dirtyTimer = null;
     this.interval = null;
   }
 
+  /** Full invalidation: use only for changes that can affect many nodes at once. */
   markDirty(): void {
     this.dirty = true;
     this.tree.repository.markAllSummariesStale();
+    this.scheduleReindex();
+  }
+
+  /**
+   * Re-index only the given nodes. The node and its ancestors get their
+   * summaries marked stale, so folder summaries above the change refresh too.
+   */
+  markNodesDirty(nodeIds: string[]): void {
+    for (const id of nodeIds) {
+      let current = this.tree.repository.getNode(id);
+      while (current) {
+        this.tree.repository.markSummaryStale(current.id);
+        current = current.parentId ? this.tree.repository.getNode(current.parentId) : null;
+      }
+      this.dirtyNodeIds.add(id);
+    }
+    this.scheduleReindex();
+  }
+
+  /** Bring one memory's node in line with the store, then re-index just that node. */
+  syncMemoryChange(memoryId: string): void {
+    const ref = `hearth://memory/${memoryId}`;
+    const memory = this.store.getMemory(memoryId);
+    if (!memory || memory.status === "forgotten") {
+      const node = this.tree.getNodeByRef(ref);
+      if (!node) return;
+      this.markNodesDirty([node.id]);
+      this.tree.repository.deleteNode(node.id);
+      return;
+    }
+    const node = this.tree.syncMemory(memory);
+    this.markNodesDirty([node.id]);
+  }
+
+  /**
+   * Batch bursts of edits into one background reindex. Searches never wait for
+   * this: they read the current index and the timer catches up afterwards.
+   */
+  private scheduleReindex(delayMs = 2_000): void {
+    if (this.dirtyTimer || this.refresh) return;
+    this.dirtyTimer = setTimeout(() => {
+      this.dirtyTimer = null;
+      if (this.dirty || this.dirtyNodeIds.size > 0) void this.reindex().catch(() => undefined);
+    }, delayMs);
+    this.dirtyTimer.unref();
   }
 
   setSummaryGenerator(generator: LibrarySummaryGenerator | null): void {
@@ -192,28 +242,62 @@ export class LibraryService {
 
   async reindex(): Promise<LibraryReindexResult> {
     if (this.refresh) return this.refresh;
-    this.refresh = this.indexer.indexAll()
+    // Clear before indexing so an edit that lands mid-run is not lost.
+    const full = this.dirty;
+    const nodeIds = [...this.dirtyNodeIds];
+    this.dirty = false;
+    this.dirtyNodeIds.clear();
+    this.refresh = (full ? this.indexer.indexAll() : this.indexer.indexNodeIds(nodeIds))
       .then(async (result) => {
-        const semantic = await this.embedPending();
-        this.vectorIndex = null;
-        this.vectorIndexSize = 0;
-        this.dirty = false;
+        const { added, ...semantic } = await this.embedPending();
+        this.applyVectorChanges(added);
+        this.indexedOnce = true;
         return { ...result, ...semantic };
+      })
+      .catch((error: unknown) => {
+        if (full) this.dirty = true;
+        for (const id of nodeIds) this.dirtyNodeIds.add(id);
+        throw error;
       })
       .finally(() => {
         this.refresh = null;
+        if (this.dirty || this.dirtyNodeIds.size > 0) this.scheduleReindex();
       });
     return this.refresh;
   }
 
-  private async embedPending(): Promise<{ embedded: number; semanticError: string | null }> {
+  /**
+   * Keep the live graph in step with the database. New vectors are inserted;
+   * removed or replaced chunks stay as dead points that search filters out via
+   * getChunksByIds. Once dead points exceed 20% the graph is rebuilt here, in
+   * the background refresh, instead of inside a user's search.
+   */
+  private applyVectorChanges(added: Array<{ id: string; vector: number[] }>): void {
+    const index = this.vectorIndex;
+    const modelId = this.embeddingProvider?.modelId;
+    if (!index || !modelId) return;
+    if (this.vectorIndexModelId !== modelId) {
+      this.vectorIndex = null;
+      return;
+    }
+    for (const item of added) index.add(item.id, item.vector);
+    const live = this.tree.repository.countChunksWithEmbedding(modelId);
+    const dead = index.size - live;
+    if (dead > Math.max(16, live * 0.2)) {
+      this.vectorIndex = null;
+      this.ensureVectorIndex(modelId);
+    }
+  }
+
+  private async embedPending(): Promise<{ embedded: number; semanticError: string | null; added: Array<{ id: string; vector: number[] }> }> {
     const provider = this.embeddingProvider;
-    if (!provider || !this.tree.repository.getSettings().semanticEnabled) return { embedded: 0, semanticError: null };
+    const added: Array<{ id: string; vector: number[] }> = [];
+    if (!provider || !this.tree.repository.getSettings().semanticEnabled) return { embedded: 0, semanticError: null, added };
     const pending = this.tree.repository.listChunksPendingEmbedding(provider.modelId, 5_000);
-    if (pending.length === 0) return { embedded: 0, semanticError: null };
+    if (pending.length === 0) return { embedded: 0, semanticError: null, added };
+    let embedded = 0;
     try {
       await provider.load();
-      let embedded = 0;
       for (let offset = 0; offset < pending.length; offset += 32) {
         const batch = pending.slice(offset, offset + 32);
         const vectors = await provider.embed(batch.map((chunk) => chunk.text));
@@ -229,14 +313,16 @@ export class LibraryService {
             provider.modelId,
             provider.modelVersion
           );
+          added.push({ id: batch[index]!.id, vector: Array.from(vector) });
           embedded += 1;
         }
       }
-      return { embedded, semanticError: null };
+      return { embedded, semanticError: null, added };
     } catch (error) {
       return {
-        embedded: 0,
-        semanticError: error instanceof Error ? error.message : String(error)
+        embedded,
+        semanticError: error instanceof Error ? error.message : String(error),
+        added
       };
     }
   }
@@ -248,12 +334,15 @@ export class LibraryService {
    * Persistence is capped at 3k nodes to keep the settings row small; larger
    * libraries rebuild in memory.
    */
-  private ensureVectorIndex(modelId: string, chunks: LibraryChunkRecord[]): HnswIndex | null {
+  private ensureVectorIndex(modelId: string, force = false): HnswIndex | null {
     const provider = this.embeddingProvider;
-    if (!provider || chunks.length === 0) return null;
-    if (this.vectorIndex && this.vectorIndexModelId === modelId && this.vectorIndexSize === chunks.length) {
+    if (!provider) return null;
+    const total = this.tree.repository.countChunksWithEmbedding(modelId);
+    if (total === 0) return null;
+    if (!force && this.vectorIndex && this.vectorIndexModelId === modelId) {
       return this.vectorIndex;
     }
+    const chunks = this.tree.repository.listChunksWithEmbedding(modelId, total);
     const vectors = new Map<string, number[]>();
     for (const chunk of chunks) {
       if (chunk.embedding) {
@@ -283,7 +372,6 @@ export class LibraryService {
     }
     this.vectorIndex = index;
     this.vectorIndexModelId = modelId;
-    this.vectorIndexSize = chunks.length;
     if (chunks.length <= HNSW_PERSIST_MAX_NODES) {
       try {
         this.store.setAppSetting(HNSW_PERSIST_KEY, JSON.stringify(index.serialize()));
@@ -294,11 +382,34 @@ export class LibraryService {
     return index;
   }
 
+  /**
+   * Query the HNSW graph. An empty answer from a populated index means the
+   * graph is stale (e.g. chunks were edited outside the normal path), so it is
+   * rebuilt once from SQLite and queried again. There is no full-table scan.
+   */
+  private searchVectors(modelId: string, query: number[], limit: number): Array<{ chunk: LibraryChunkRecord; score: number }> {
+    const run = (index: HnswIndex | null) => {
+      if (!index) return [];
+      const scores = new Map(index.search(query, limit).map((hit) => [hit.id, hit.score]));
+      return this.tree.repository.getChunksByIds([...scores.keys()])
+        .flatMap((chunk) => {
+          const score = scores.get(chunk.id);
+          return score === undefined || !chunk.embedding ? [] : [{ chunk, score }];
+        })
+        .sort((left, right) => right.score - left.score);
+    };
+    const hits = run(this.ensureVectorIndex(modelId));
+    if (hits.length > 0) return hits;
+    return run(this.ensureVectorIndex(modelId, true));
+  }
+
   async search(query: string, limit = 20): Promise<LibrarySearchResult> {
     const started = performance.now();
     const clean = query.trim();
     if (!clean) return { query: clean, hits: [], total: 0, semanticUsed: false, tookMs: 0 };
-    if (this.tree.repository.countChunks() === 0 || this.dirty) await this.reindex();
+    // Only the first search after boot waits for an index; later edits are
+    // picked up by the debounced background reindex instead.
+    if (!this.indexedOnce) await this.reindex();
     const candidateLimit = Math.max(50, limit * 5);
     const raw = this.tree.repository.searchFts(clean, candidateLimit);
     const merged = new Map<string, { nodeId: string; text: string; ftsRank: number | null; vectorRank: number | null }>();
@@ -315,28 +426,11 @@ export class LibraryService {
     const settings = this.tree.repository.getSettings();
     if (settings.semanticEnabled && this.embeddingProvider) {
       try {
-        const chunks = this.tree.repository.listChunksWithEmbedding(this.embeddingProvider.modelId, 20_000);
-        if (chunks.length > 0) {
+        const modelId = this.embeddingProvider.modelId;
+        if (this.tree.repository.countChunksWithEmbedding(modelId) > 0) {
           const [queryVector] = await this.embeddingProvider.embed([clean]);
           if (queryVector && queryVector.length === this.embeddingProvider.dimensions) {
-            const index = this.ensureVectorIndex(this.embeddingProvider.modelId, chunks);
-            let vectorHits: Array<{ chunk: LibraryChunkRecord; score: number }> = [];
-            if (index) {
-              const ids = index.search(Array.from(queryVector), candidateLimit).map((hit) => hit.id);
-              const byId = this.tree.repository.getChunksByIds(ids);
-              vectorHits = byId.flatMap((chunk) => {
-                if (!chunk.embedding) return [];
-                return [{ chunk, score: cosineSimilarity(queryVector, bufferToEmbedding(chunk.embedding)) }];
-              }).sort((left, right) => right.score - left.score);
-            }
-            if (vectorHits.length === 0) {
-              // Fallback: a persisted graph may be stale after an external
-              // database edit, and a fresh install may not have one yet.
-              vectorHits = chunks.flatMap((chunk) => {
-                if (!chunk.embedding) return [];
-                return [{ chunk, score: cosineSimilarity(queryVector, bufferToEmbedding(chunk.embedding)) }];
-              }).sort((left, right) => right.score - left.score).slice(0, candidateLimit);
-            }
+            const vectorHits = this.searchVectors(modelId, Array.from(queryVector), candidateLimit);
             vectorHits.forEach((hit, index) => {
               const previous = merged.get(hit.chunk.nodeId);
               if (previous) {
@@ -483,7 +577,7 @@ export class LibraryService {
     });
     this.tree.repository.hideNode(node, reason);
     if (memory && memory.status !== "forgotten") this.memory?.forget(memory.id, reason);
-    this.markDirty();
+    this.markNodesDirty([node.id]);
     return entry;
   }
 
@@ -492,7 +586,7 @@ export class LibraryService {
     return this.tree.repository.listTrash();
   }
 
-  restoreTrash(id: string): { entry: LibraryTrashEntry; restoredMemoryId: string | null } {
+  async restoreTrash(id: string): Promise<{ entry: LibraryTrashEntry; restoredMemoryId: string | null }> {
     const entry = this.tree.repository.getTrash(id);
     if (!entry) throw new LibraryError("TRASH_NOT_FOUND", "回收站里没有这条资料", 404);
     if (entry.restoredAt) throw new LibraryError("ALREADY_RESTORED", "这条资料已经恢复过", 409);
@@ -524,6 +618,8 @@ export class LibraryService {
     if (!restored) throw new LibraryError("TRASH_NOT_FOUND", "回收站里没有这条资料", 404);
     this.tree.syncAll();
     this.markDirty();
+    // The user is waiting on this action, so the restored item must be searchable now.
+    await this.reindex();
     return { entry: restored, restoredMemoryId };
   }
 

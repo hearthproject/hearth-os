@@ -85,6 +85,24 @@ export class LibraryIndexer {
     return result;
   }
 
+  /** Index only the named nodes. Missing or hidden nodes lose their chunks. */
+  async indexNodeIds(ids: string[]): Promise<LibraryIndexResult> {
+    const result: LibraryIndexResult = { indexed: 0, unchanged: 0, skipped: 0, failed: 0, chunks: 0, errors: [] };
+    for (const id of ids) {
+      const node = this.repository.getNode(id);
+      if (!node || this.repository.isHidden(node.ref, node.path)) {
+        this.repository.deleteDocument(id);
+        result.skipped += 1;
+        continue;
+      }
+      const item = await this.indexNode(node);
+      result[item.status] += 1;
+      result.chunks += item.chunks;
+      if (item.error) result.errors.push({ nodeId: node.id, message: item.error });
+    }
+    return result;
+  }
+
   async indexNode(node: LibraryNode): Promise<{ status: "indexed" | "unchanged" | "skipped" | "failed"; chunks: number; error?: string }> {
     if (node.sensitivity === "secret") return { status: "skipped", chunks: 0 };
     const source = this.resolveSource(node);
