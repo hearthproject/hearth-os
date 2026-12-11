@@ -39,7 +39,9 @@ export interface CapabilitySnapshotDiffV1 {
 }
 
 export function emptyCapabilityEntries(): Record<CapabilityKindV1, string[]> {
-  return Object.fromEntries(CAPABILITY_KINDS_V1.map((kind) => [kind, []])) as Record<CapabilityKindV1, string[]>;
+  const entries = {} as Record<CapabilityKindV1, string[]>;
+  for (const kind of CAPABILITY_KINDS_V1) entries[kind] = [];
+  return entries;
 }
 
 export function normalizeCapabilityEntries(
