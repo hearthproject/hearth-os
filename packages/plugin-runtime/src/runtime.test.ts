@@ -325,4 +325,162 @@ describe("HearthPluginRuntime", () => {
     const config: JsonObject = { value: 1 };
     expect(config.value).toBe(1);
   });
+
+  it("records lifecycle transitions and keeps dispose idempotent", async () => {
+    const runtime = new HearthPluginRuntime({ activationTimeoutMs: 1_000 });
+    const handle = runtime.mount(manifest("states.plugin"), () => undefined);
+    await handle.ready;
+    expect(handle.states).toContain("loading");
+    expect(handle.states.at(-1)).toBe("active");
+    await handle.dispose();
+    expect(handle.state).toBe("disposed");
+    expect(handle.states.at(-1)).toBe("disposed");
+    await handle.dispose();
+    expect(handle.diagnostics.filter((item) => item.code === "PLUGIN_DISPOSE_FAILED")).toEqual([]);
+    await runtime.dispose();
+  });
+
+  it("isolates a private service realm without shadowing the host provider", async () => {
+    const runtime = new HearthPluginRuntime({ activationTimeoutMs: 1_000 });
+    const host = runtime.mount(manifest("host.provider", {
+      services: { requires: [], optional: [], provides: [{ definitionId: "hearth.tools", version: "1.0.0", priority: 100 }] }
+    }), (context) => {
+      context.provide({ definition: toolDefinition, providerId: "host", priority: 100, implementation: { value: "host" } });
+    });
+    await host.ready;
+
+    let privateValue: unknown;
+    const privatePlugin = runtime.mount(manifest("private.provider", {
+      services: {
+        requires: [{ serviceId: "hearth.tools", versionRange: "^1.0.0", optional: false }],
+        optional: [],
+        provides: [{ definitionId: "hearth.tools", version: "1.0.0", priority: 0 }]
+      }
+    }), (context) => {
+      const scoped = context.isolate("hearth.tools");
+      scoped.provide({
+        definition: toolDefinition,
+        providerId: "private",
+        priority: 0,
+        implementation: { value: "private" }
+      });
+      privateValue = scoped.inject<{ value: string }>("hearth.tools").value;
+    });
+    await privatePlugin.ready;
+    expect(privateValue).toBe("private");
+    expect((runtime.resolveService<{ value: string }>("hearth.tools")).value).toBe("host");
+    expect(runtime.serviceProviders().filter((provider) => provider.definitionId === "hearth.tools")).toHaveLength(2);
+
+    await privatePlugin.dispose();
+    expect((runtime.resolveService<{ value: string }>("hearth.tools")).value).toBe("host");
+    await host.dispose();
+    await runtime.dispose();
+  });
+
+  it("intercepts a service read for the plugin subtree only", async () => {
+    const runtime = new HearthPluginRuntime({ activationTimeoutMs: 1_000 });
+    const provider = runtime.mount(manifest("intercept.provider", {
+      services: { requires: [], optional: [], provides: [{ definitionId: "hearth.memory", version: "1.0.0", priority: 0 }] }
+    }), (context) => {
+      context.provide({
+        definition: { ...toolDefinition, id: "hearth.memory" },
+        providerId: "memory",
+        priority: 0,
+        implementation: { recall: () => "raw" }
+      });
+    });
+    await provider.ready;
+
+    const seen: string[] = [];
+    const consumer = runtime.mount(manifest("intercept.consumer", {
+      services: {
+        requires: [{ serviceId: "hearth.memory", versionRange: "^1.0.0", optional: false }],
+        optional: [],
+        provides: []
+      }
+    }), (context) => {
+      const scoped = context.intercept<{ recall(): string }>("hearth.memory", {
+        intercept(implementation, scope) {
+          seen.push(scope.pluginId);
+          return { recall: () => `wrapped:${implementation.recall()}` };
+        }
+      });
+      expect(scoped.inject<{ recall(): string }>("hearth.memory").recall()).toBe("wrapped:raw");
+      const child = scoped.use((nested) => {
+        expect(nested.inject<{ recall(): string }>("hearth.memory").recall()).toBe("wrapped:raw");
+      });
+      return () => { void child.dispose(); };
+    });
+    await consumer.ready;
+    expect(seen).toEqual(["intercept.consumer"]);
+    expect(runtime.resolveService<{ recall(): string }>("hearth.memory").recall()).toBe("raw");
+
+    await consumer.dispose();
+    await provider.dispose();
+    await runtime.dispose();
+  });
+
+  it("rejects a workflow definition with a cycle before it reaches the generation", async () => {
+    const runtime = new HearthPluginRuntime({ activationTimeoutMs: 1_000 });
+    const handle = runtime.mount(manifest("bad.workflow"), (context) => {
+      context.workflows.register({
+        id: "loop",
+        displayName: "Loop",
+        steps: [
+          { id: "a", kind: "transform", config: {}, dependsOn: ["b"], timeoutMs: 1_000, retries: 0, concurrencyKey: null, idempotencyKey: null, missedRun: "run-once" },
+          { id: "b", kind: "transform", config: {}, dependsOn: ["a"], timeoutMs: 1_000, retries: 0, concurrencyKey: null, idempotencyKey: null, missedRun: "run-once" }
+        ],
+        inputSchema: {},
+        outputSchema: {},
+        run: async () => ({})
+      });
+    });
+    await expect(handle.ready).rejects.toThrow(/WORKFLOW_DEFINITION_INVALID|定义无效/);
+    expect(runtime.workflowsSnapshot()).toEqual([]);
+    await handle.dispose();
+    await runtime.dispose();
+  });
+
+  it("rejects unknown intercept targets and invalid interceptors", async () => {
+    const runtime = new HearthPluginRuntime({ activationTimeoutMs: 1_000 });
+    const handle = runtime.mount(manifest("bad.interceptor"), (context) => {
+      expect(() => context.intercept("fastify", { intercept: (value) => value })).toThrow(/SERVICE_NOT_INTERCEPTABLE/);
+      expect(() => context.isolate("hearthstore")).toThrow(/SERVICE_NOT_ISOLATABLE/);
+      expect(() => context.intercept("hearth.tools", {} as never)).toThrow(/INVALID_INTERCEPTOR/);
+    });
+    await handle.ready;
+    await handle.dispose();
+    await runtime.dispose();
+  });
+
+  it("times out a stuck cleanup and still reports the plugin as disposed", async () => {
+    const runtime = new HearthPluginRuntime({ activationTimeoutMs: 1_000, disposeTimeoutMs: 30 });
+    const handle = runtime.mount(manifest("stuck.cleanup"), (context) => {
+      context.effect(() => () => new Promise<void>(() => undefined), "stuck");
+    });
+    await handle.ready;
+    const started = performance.now();
+    await handle.dispose();
+    expect(performance.now() - started).toBeLessThan(1_000);
+    expect(handle.diagnostics).toEqual(expect.arrayContaining([
+      expect.objectContaining({ code: "PLUGIN_DISPOSE_TIMEOUT", severity: "error" })
+    ]));
+  });
+
+  it("aggregates cleanup failures instead of aborting the unload", async () => {
+    const runtime = new HearthPluginRuntime({ activationTimeoutMs: 1_000, disposeTimeoutMs: 500 });
+    const cleaned: string[] = [];
+    const handle = runtime.mount(manifest("failing.cleanup"), (context) => {
+      context.effect(() => () => { cleaned.push("first"); }, "first");
+      context.effect(() => () => { throw new Error("cleanup boom"); }, "boom");
+      context.effect(() => () => { cleaned.push("last"); }, "last");
+    });
+    await handle.ready;
+    await handle.dispose();
+    expect(cleaned).toEqual(expect.arrayContaining(["first", "last"]));
+    expect(handle.diagnostics).toEqual(expect.arrayContaining([
+      expect.objectContaining({ code: "PLUGIN_DISPOSE_FAILED", severity: "error" })
+    ]));
+    await runtime.dispose();
+  });
 });

@@ -427,12 +427,15 @@ export interface WorkflowStepV1 {
   retries: number;
   concurrencyKey: string | null;
   idempotencyKey: string | null;
-  missedRun: "skip" | "run-once" | "catch-up";
+  /** Missed windows may be skipped or collapsed into one run; catch-up is rejected. */
+  missedRun: "skip" | "run-once";
 }
 
 export interface WorkflowContributionV1 {
   id: string;
   displayName: string;
+  /** Trigger kinds allowed to start this workflow. Omitted means every kind. */
+  runOn?: Array<TriggerContributionV1["kind"]>;
   steps: WorkflowStepV1[];
   inputSchema: JsonSchema;
   outputSchema: JsonSchema;
@@ -511,6 +514,22 @@ export interface SubscriptionOptionsV1 {
   prepend?: boolean;
 }
 
+/**
+ * Typed wrapper applied to a Hearth service read inside a plugin subtree.
+ *
+ * The host never hands out the raw Cordis, Fastify, HearthStore or scheduler
+ * objects; a plugin can only wrap the service value it is already allowed to
+ * inject. The wrapper must return an object with the same method surface.
+ */
+export interface HearthServiceInterceptorV1<T = unknown> {
+  intercept(implementation: T, scope: { pluginId: string; generationId: string }): T;
+}
+
+export interface HearthServiceScopeV1 {
+  pluginId: string;
+  generationId: string;
+}
+
 export interface HearthPluginContext {
   readonly pluginId: string;
   readonly generationId: string;
@@ -525,6 +544,20 @@ export interface HearthPluginContext {
   waterfall<T>(event: string, ...args: unknown[]): T;
   inject<T = unknown>(serviceId: string): T;
   provide<T = unknown>(provider: ServiceProviderContributionV1<T>): void;
+  /**
+   * Create a child context with a private service realm for one Hearth service.
+   *
+   * Reads, writes and provisions of the service beneath the returned context
+   * resolve against a fresh realm, so a plugin can own an independent provider
+   * without colliding with the host provider or with sibling plugins.
+   */
+  isolate(serviceId: string): HearthPluginContext;
+  /**
+   * Create a child context whose reads of one Hearth service pass through a
+   * typed wrapper. The wrapper also applies to components mounted through the
+   * returned context, and never exposes host internals.
+   */
+  intercept<T = unknown>(serviceId: string, interceptor: HearthServiceInterceptorV1<T>): HearthPluginContext;
   use(plugin: RuntimePluginComponentV1, config?: JsonObject): HearthPluginHandleV1;
   state: PluginStateStoreV1;
   secrets: PluginSecretStoreV1;
@@ -551,6 +584,8 @@ export interface HearthPluginHandleV1 {
   readonly pluginId: string;
   readonly generationId: string;
   readonly state: PluginState;
+  /** Ordered lifecycle transitions observed since mount. */
+  readonly states: readonly PluginState[];
   readonly diagnostics: readonly PluginDiagnosticV1[];
   ready: Promise<void>;
   dispose(): Promise<void>;

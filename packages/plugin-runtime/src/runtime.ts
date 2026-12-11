@@ -1,12 +1,15 @@
 import { Context as CordisContext, Service } from "cordis";
 import {
+  isHearthServiceId,
   isJsonValue,
   pluginDiagnostic,
+  validateWorkflowDefinition,
   type HearthDisposable,
   type HearthEffectSetup,
   type HearthPluginContext,
   type HearthPluginHandleV1,
   type HearthPluginManifestV1,
+  type HearthServiceInterceptorV1,
   type JsonObject,
   type JsonValue,
   type PluginDiagnosticV1,
@@ -39,6 +42,19 @@ export interface PluginRuntimeOptions {
   secretStore?: PluginSecretStoreV1 | ((pluginId: string) => PluginSecretStoreV1);
   now?: () => Date;
   activationTimeoutMs?: number;
+  /** Upper bound for a single plugin teardown before the host reports a diagnostic. */
+  disposeTimeoutMs?: number;
+}
+
+/** Interceptor chain inherited by a plugin subtree, keyed by Hearth service ID. */
+export type ServiceInterceptorsV1 = Map<string, HearthServiceInterceptorV1>;
+
+/** Private service bindings owned by one isolated Hearth scope. */
+export type ServiceBindingsV1 = Map<string, unknown>;
+
+export interface PluginScopeV1 {
+  key: string;
+  bindings: ServiceBindingsV1;
 }
 
 export interface RuntimeDiagnosticEventV1 {
@@ -129,6 +145,8 @@ function safeServiceName(serviceId: string): string {
   return `hearth_${serviceId.replace(/[^A-Za-z0-9_]/g, "_")}`;
 }
 
+let scopeSequence = 0;
+
 export enum HearthFiberState {
   Pending = 0,
   Loading = 1,
@@ -181,10 +199,12 @@ export class HearthPluginRuntime {
   private readonly secretStore: PluginSecretStoreV1 | ((pluginId: string) => PluginSecretStoreV1);
   private readonly now: () => Date;
   private readonly activationTimeoutMs: number;
+  private readonly disposeTimeoutMs: number;
   private readonly diagnosticsByPlugin = new Map<string, PluginDiagnosticV1[]>();
   private readonly diagnosticListeners = new Set<(event: RuntimeDiagnosticEventV1) => void>();
   private readonly definitions = new Map<string, ServiceDefinitionV1>();
   private readonly providers = new Map<string, ServiceProviderRecordV1>();
+  private readonly providerScopes = new Map<string, string>();
   private readonly tools = new ContributionCollection<RuntimeToolContributionV1>();
   private readonly models = new ContributionCollection<ModelContributionV1>();
   private readonly executors = new ContributionCollection<ExecutorContributionV1>();
@@ -201,6 +221,7 @@ export class HearthPluginRuntime {
     this.secretStore = options.secretStore ?? new EmptyPluginSecretStore();
     this.now = options.now ?? (() => new Date());
     this.activationTimeoutMs = Math.max(1, options.activationTimeoutMs ?? 30_000);
+    this.disposeTimeoutMs = Math.max(1, options.disposeTimeoutMs ?? 15_000);
   }
 
   onDiagnostic(listener: (event: RuntimeDiagnosticEventV1) => void): () => void {
@@ -313,9 +334,15 @@ export class HearthPluginRuntime {
     manifest: HearthPluginManifestV1,
     component: RuntimePluginComponentV1,
     config: JsonObject = {},
-    options: { generationId?: string } = {}
+    options: {
+      generationId?: string;
+      interceptors?: ServiceInterceptorsV1;
+      scope?: PluginScopeV1;
+    } = {}
   ): HearthPluginHandleV1 {
     const generationId = options.generationId ?? manifest.source.locator;
+    const interceptors = options.interceptors ?? new Map();
+    const scope = options.scope ?? { key: "root", bindings: new Map() };
     const validation = validatePluginManifestV1(manifest);
     if (!validation.ok) {
       for (const code of validation.errors) {
@@ -342,17 +369,19 @@ export class HearthPluginRuntime {
 
     let componentCompletion: Promise<void> | null = null;
     const pluginComponent = (ctx: CordisContext): any => {
-      const projected = this.createPluginContext(ctx, manifest, config, diagnostics, abortController.signal, generationId);
+      const projected = this.createPluginContext(ctx, manifest, config, diagnostics, abortController.signal, generationId, interceptors, scope);
       const result = component(projected, config);
       componentCompletion = Promise.resolve(result).then(() => undefined);
       return result;
     };
     (pluginComponent as unknown as { inject: string[] }).inject = requiredServices;
 
+    const states: PluginState[] = [];
     const ready = new Promise<void>((resolve, reject) => {
       try {
         fiber = this.root.use(pluginComponent);
-        statusListenerDispose = ctxStatusListener(this.root, fiber, manifest.id, diagnostics);
+        states.push(stateFromFiber(fiber.state));
+        statusListenerDispose = ctxStatusListener(this.root, fiber, manifest.id, diagnostics, states);
         const timeout = AbortSignal.timeout(this.activationTimeoutMs);
         const guard = new Promise<never>((_resolve, timeoutReject) => {
           timeout.addEventListener("abort", () => timeoutReject(new PluginRuntimeError(
@@ -388,6 +417,12 @@ export class HearthPluginRuntime {
         const current = fiber;
         return current ? stateFromFiber(current.state) : "pending";
       },
+      get states() {
+        const current = fiber;
+        if (!current) return [...states];
+        const live = stateFromFiber(current.state);
+        return states.at(-1) === live ? [...states] : [...states, live];
+      },
       get diagnostics() {
         return [...diagnostics];
       },
@@ -396,8 +431,48 @@ export class HearthPluginRuntime {
         if (disposed) return;
         disposed = true;
         abortController.abort();
-        statusListenerDispose?.();
-        await fiber?.dispose();
+        const target = fiber;
+        if (!target) {
+          statusListenerDispose?.();
+          return;
+        }
+        let timer: ReturnType<typeof setTimeout> | null = null;
+        const timeout = new Promise<"timeout">((resolve) => {
+          timer = setTimeout(() => resolve("timeout"), this.disposeTimeoutMs);
+          timer.unref?.();
+        });
+        try {
+          const outcome = await Promise.race([target.dispose().then(() => "disposed" as const), timeout]);
+          if (outcome === "timeout") {
+            const diagnostic = pluginDiagnostic({
+              code: "PLUGIN_DISPOSE_TIMEOUT",
+              severity: "error",
+              pluginId: manifest.id,
+              generationId,
+              stage: "dispose",
+              message: `插件 ${manifest.id} 在 ${this.disposeTimeoutMs}ms 内未完成清理`,
+              nextStep: "检查插件 effect 是否等待未完成的 Promise；宿主已停止等待并继续关闭其余插件"
+            });
+            diagnostics.push(diagnostic);
+            this.report(diagnostic);
+          }
+        } catch (error) {
+          const diagnostic = pluginDiagnostic({
+            code: "PLUGIN_DISPOSE_FAILED",
+            severity: "error",
+            pluginId: manifest.id,
+            generationId,
+            stage: "dispose",
+            message: errorMessage(error),
+            nextStep: "查看插件清理错误；宿主已聚合全部清理失败并继续卸载其余插件"
+          });
+          diagnostics.push(diagnostic);
+          this.report(diagnostic);
+        } finally {
+          if (timer) clearTimeout(timer);
+          statusListenerDispose?.();
+          statusListenerDispose = null;
+        }
       }
     };
     return handle;
@@ -413,14 +488,37 @@ export class HearthPluginRuntime {
     config: JsonObject,
     diagnostics: PluginDiagnosticV1[],
     signal: AbortSignal,
-    generationId: string
+    generationId: string,
+    interceptors: ServiceInterceptorsV1,
+    scope: PluginScopeV1
   ): HearthPluginContext {
     const context: HearthPluginContext = {
       pluginId: manifest.id,
       generationId,
       config: Object.freeze({ ...config }),
       signal,
-      effect: (setup: HearthEffectSetup, label) => (ctx.fiber as any).effect(setup, label) as HearthDisposable,
+      effect: (setup: HearthEffectSetup, label) => (ctx.fiber as any).effect(async () => {
+        const dispose = await setup();
+        if (typeof dispose !== "function") return;
+        return async () => {
+          try {
+            await dispose();
+          } catch (error) {
+            const diagnostic = pluginDiagnostic({
+              code: "PLUGIN_DISPOSE_FAILED",
+              severity: "error",
+              pluginId: manifest.id,
+              generationId,
+              stage: "dispose",
+              message: `插件 ${manifest.id} 的 effect ${label ?? "anonymous"} 清理失败：${errorMessage(error)}`,
+              details: { label: label ?? null },
+              nextStep: "修复清理逻辑；宿主已继续释放同一插件的其余 effect"
+            });
+            diagnostics.push(diagnostic);
+            this.report(diagnostic);
+          }
+        };
+      }, label) as HearthDisposable,
       on: (event, listener, options?: SubscriptionOptionsV1) =>
         (ctx as any).on(event, listener, options) as HearthDisposable,
       emit: (event, ...args) => (ctx as any).emit(event, ...args),
@@ -430,13 +528,43 @@ export class HearthPluginRuntime {
       bail: <T = unknown>(event: string, ...args: unknown[]) => (ctx as any).bail(event, ...args) as T | undefined,
       waterfall: <T>(event: string, ...args: unknown[]) => (ctx as any).waterfall(event, ...args) as T,
       inject: <T = unknown>(serviceId: string) => {
+        const interceptor = interceptors.get(serviceId);
+        const wrap = (value: T): T => interceptor ? interceptor.intercept(value, { pluginId: manifest.id, generationId }) as T : value;
+        if (scope.bindings.has(serviceId)) return wrap(scope.bindings.get(serviceId) as T);
         const binding = ctx[safeServiceName(serviceId) as keyof CordisContext] as unknown as { value?: T } | undefined;
         if (!binding) throw new PluginRuntimeError("SERVICE_UNAVAILABLE", `插件依赖的服务不可用：${serviceId}`, { serviceId });
-        return binding.value as T;
+        return wrap(binding.value as T);
       },
-      provide: <T = unknown>(provider: ServiceProviderContributionV1<T>) => this.provide(ctx, manifest, provider, generationId),
+      provide: <T = unknown>(provider: ServiceProviderContributionV1<T>) => this.provide(ctx, manifest, provider, generationId, scope),
+      isolate: (serviceId: string) => {
+        if (!isHearthServiceId(serviceId)) {
+          throw new PluginRuntimeError("SERVICE_NOT_ISOLATABLE", `SERVICE_NOT_ISOLATABLE: 只能隔离声明过的 Hearth 服务：${serviceId}`, { serviceId });
+        }
+        scopeSequence += 1;
+        const bindings = new Map(scope.bindings);
+        bindings.delete(serviceId);
+        return this.createPluginContext(ctx, manifest, config, diagnostics, signal, generationId, interceptors, {
+          key: `${scope.key}/${serviceId}#${scopeSequence}`,
+          bindings
+        });
+      },
+      intercept: <T = unknown>(serviceId: string, interceptor: HearthServiceInterceptorV1<T>) => {
+        if (!isHearthServiceId(serviceId)) {
+          throw new PluginRuntimeError("SERVICE_NOT_INTERCEPTABLE", `SERVICE_NOT_INTERCEPTABLE: 只能拦截声明过的 Hearth 服务：${serviceId}`, { serviceId });
+        }
+        if (!interceptor || typeof interceptor.intercept !== "function") {
+          throw new PluginRuntimeError("INVALID_INTERCEPTOR", "INVALID_INTERCEPTOR: 拦截器必须提供 intercept(implementation, scope) 方法", { serviceId });
+        }
+        const next = new Map(interceptors);
+        next.set(serviceId, interceptor as HearthServiceInterceptorV1);
+        return this.createPluginContext(ctx, manifest, config, diagnostics, signal, generationId, next, scope);
+      },
       use: (plugin, childConfig = {}) => {
-        const id = `${manifest.id}/${plugin.name || "child"}`;
+        const suffix = (plugin.name || "child")
+          .toLowerCase()
+          .replace(/[^a-z0-9._-]+/g, "-")
+          .replace(/^[^a-z0-9]+|[^a-z0-9]+$/g, "") || "child";
+        const id = `${manifest.id}.${suffix}`;
         const childManifest = {
           ...manifest,
           id,
@@ -458,7 +586,7 @@ export class HearthPluginRuntime {
             workflows: []
           }
         } satisfies HearthPluginManifestV1;
-        return this.mount(childManifest, plugin, childConfig, { generationId });
+        return this.mount(childManifest, plugin, childConfig, { generationId, interceptors, scope });
       },
       state: this.namespacedState(manifest.stateNamespace ?? manifest.id),
       secrets: (() => {
@@ -495,7 +623,17 @@ export class HearthPluginRuntime {
         register: (contribution) => this.registerContribution(ctx, `trigger:${contribution.id}`, () => this.triggers.add(manifest.id, contribution.id, contribution), manifest.id, generationId)
       },
       workflows: {
-        register: (contribution) => this.registerContribution(ctx, `workflow:${contribution.id}`, () => this.workflows.add(manifest.id, contribution.id, contribution), manifest.id, generationId)
+        register: (contribution) => {
+          const issues = validateWorkflowDefinition(contribution);
+          if (issues.length > 0) {
+            throw new PluginRuntimeError(
+              "WORKFLOW_DEFINITION_INVALID",
+              `工作流 ${contribution.id} 定义无效：${issues.map((issue) => issue.code).join(", ")}`,
+              { workflowId: contribution.id, issues: issues.map((issue) => issue.code), messages: issues.map((issue) => issue.message) }
+            );
+          }
+          return this.registerContribution(ctx, `workflow:${contribution.id}`, () => this.workflows.add(manifest.id, contribution.id, contribution), manifest.id, generationId);
+        }
       },
       ui: {
         register: (contribution) => this.registerContribution(ctx, `ui:${contribution.id}`, () => this.ui.add(manifest.id, contribution.id, contribution, contribution.priority), manifest.id, generationId)
@@ -513,11 +651,18 @@ export class HearthPluginRuntime {
     };
   }
 
-  private provide<T>(ctx: CordisContext, manifest: HearthPluginManifestV1, provider: ServiceProviderContributionV1<T>, generationId: string): void {
+  private provide<T>(ctx: CordisContext, manifest: HearthPluginManifestV1, provider: ServiceProviderContributionV1<T>, generationId: string, scope: PluginScopeV1): void {
     const definition = provider.definition;
     this.definitions.set(definition.id, definition);
-    const existing = [...this.providers.values()].find((item) => item.definitionId === definition.id);
+    const existing = [...this.providers.entries()].find(([recordKey, item]) => (
+      item.definitionId === definition.id && (this.providerScopes.get(recordKey) ?? "root") === scope.key
+    ));
     if (existing) throw new ServiceProviderConflictError(definition.id, provider.providerId);
+    if (scope.key !== "root") {
+      if (scope.bindings.has(definition.id)) throw new ServiceProviderConflictError(definition.id, provider.providerId);
+      this.provideScoped(ctx, manifest, provider, generationId, scope);
+      return;
+    }
     const serviceName = safeServiceName(definition.id);
     class BindingsService extends Service {
       readonly value: T;
@@ -535,37 +680,67 @@ export class HearthPluginRuntime {
       priority: provider.priority,
       health: null
     };
-    this.providers.set(`${manifest.id}:${provider.providerId}`, record);
+    const recordKey = `${manifest.id}:${provider.providerId}`;
+    this.providers.set(recordKey, record);
+    this.providerScopes.set(recordKey, scope.key);
     ctx.fiber.effect(() => {
       const fiber = ctx.use(BindingsService);
-      void fiber.then(async () => {
-        if (provider.healthCheck) {
-          try {
-            record.health = await provider.healthCheck();
-          } catch (error) {
-            record.health = {
-              status: "unhealthy",
-              checkedAt: this.now().toISOString(),
-              latencyMs: null,
-              message: errorMessage(error)
-            };
-          }
-        } else {
-          record.health = { status: "healthy", checkedAt: this.now().toISOString(), latencyMs: 0, message: null };
-        }
-      }).catch((error) => {
+      this.trackProviderHealth(record, provider);
+      return async () => {
+        this.providers.delete(recordKey);
+        this.providerScopes.delete(recordKey);
+        await fiber.dispose();
+      };
+    }, `provide:${definition.id}`);
+  }
+
+  private provideScoped<T>(ctx: CordisContext, manifest: HearthPluginManifestV1, provider: ServiceProviderContributionV1<T>, generationId: string, scope: PluginScopeV1): void {
+    const definition = provider.definition;
+    const record: ServiceProviderRecordV1 = {
+      providerId: provider.providerId,
+      pluginId: manifest.id,
+      generationId,
+      definitionId: definition.id,
+      version: definition.version,
+      priority: provider.priority,
+      health: null
+    };
+    const recordKey = `${manifest.id}:${scope.key}:${provider.providerId}`;
+    scope.bindings.set(definition.id, provider.implementation);
+    this.providers.set(recordKey, record);
+    this.providerScopes.set(recordKey, scope.key);
+    ctx.fiber.effect(() => () => {
+      scope.bindings.delete(definition.id);
+      this.providers.delete(recordKey);
+      this.providerScopes.delete(recordKey);
+    }, `provide:${definition.id}`);
+    this.trackProviderHealth(record, provider);
+  }
+
+  private trackProviderHealth<T>(record: ServiceProviderRecordV1, provider: ServiceProviderContributionV1<T>): void {
+    if (provider.healthCheck) {
+      try {
+        void Promise.resolve(provider.healthCheck()).then((health) => {
+          record.health = health;
+        }, (error: unknown) => {
+          record.health = {
+            status: "unhealthy",
+            checkedAt: this.now().toISOString(),
+            latencyMs: null,
+            message: errorMessage(error)
+          };
+        });
+      } catch (error) {
         record.health = {
           status: "unhealthy",
           checkedAt: this.now().toISOString(),
           latencyMs: null,
           message: errorMessage(error)
         };
-      });
-      return async () => {
-        this.providers.delete(`${manifest.id}:${provider.providerId}`);
-        await fiber.dispose();
-      };
-    }, `provide:${definition.id}`);
+      }
+      return;
+    }
+    record.health = { status: "healthy", checkedAt: this.now().toISOString(), latencyMs: 0, message: null };
   }
 
   private registerContribution<T>(
@@ -600,9 +775,17 @@ export class HearthPluginRuntime {
   }
 }
 
-function ctxStatusListener(root: CordisContext, fiber: ReturnType<CordisContext["use"]>, pluginId: string, diagnostics: PluginDiagnosticV1[]): () => void {
+function ctxStatusListener(
+  root: CordisContext,
+  fiber: ReturnType<CordisContext["use"]>,
+  pluginId: string,
+  diagnostics: PluginDiagnosticV1[],
+  states: PluginState[]
+): () => void {
   const dispose = (root.on as any)("internal/status", (current: typeof fiber, oldState: HearthFiberState) => {
     if (current !== fiber) return;
+    const next = stateFromFiber(current.state);
+    if (states.at(-1) !== next) states.push(next);
     if (Number(current.state) === HearthFiberState.Failed && oldState !== HearthFiberState.Failed) {
       diagnostics.push(pluginDiagnostic({
         code: "PLUGIN_FIBER_FAILED",
