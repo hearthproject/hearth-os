@@ -913,7 +913,6 @@ export function ChatPage() {
     }
   }
 
-
   async function leaveProjectConversation() {
     if (!(current?.projectId || pendingProjectId) || selection.busy || isLeavingProject) return;
     setIsLeavingProject(true);
