@@ -72,6 +72,7 @@ export function applyRuntimeSchema(db: DatabaseSync, setMeta: (key: string, valu
     ensureColumn(db, "tasks", "waiting_kind", "TEXT");
     ensureColumn(db, "tasks", "conversation_id", "TEXT");
     ensureColumn(db, "tasks", "executor_id", "TEXT");
+    ensureColumn(db, "tasks", "generation_id", "TEXT");
     ensureColumn(db, "tasks", "task_kind", "TEXT");
     ensureColumn(db, "tasks", "expected_outputs_json", "TEXT");
     ensureColumn(db, "tasks", "verification_json", "TEXT");
@@ -291,6 +292,103 @@ export function applyRuntimeSchema(db: DatabaseSync, setMeta: (key: string, valu
       CREATE INDEX IF NOT EXISTS attention_items_status_idx ON attention_items(status, priority, waiting_since);
       CREATE INDEX IF NOT EXISTS attention_items_goal_idx ON attention_items(goal_id, status);
       CREATE INDEX IF NOT EXISTS heartbeat_runs_started_idx ON heartbeat_runs(started_at);
+    `);
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS plugin_generations (
+        generation_id TEXT PRIMARY KEY,
+        profile_name TEXT NOT NULL,
+        content_hash TEXT NOT NULL,
+        activation TEXT NOT NULL,
+        generation_json TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS plugin_generations_created_idx
+        ON plugin_generations(created_at, generation_id);
+      CREATE INDEX IF NOT EXISTS plugin_generations_hash_idx
+        ON plugin_generations(content_hash);
+      CREATE TABLE IF NOT EXISTS plugin_operations (
+        operation_id TEXT PRIMARY KEY,
+        client_request_id TEXT NOT NULL UNIQUE,
+        phase TEXT NOT NULL,
+        application TEXT,
+        old_generation_id TEXT,
+        new_generation_id TEXT,
+        operation_json TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS plugin_operations_created_idx
+        ON plugin_operations(created_at, operation_id);
+      CREATE INDEX IF NOT EXISTS plugin_operations_phase_idx
+        ON plugin_operations(phase, updated_at);
+      CREATE TABLE IF NOT EXISTS plugin_state (
+        namespace TEXT NOT NULL,
+        key TEXT NOT NULL,
+        value_json TEXT NOT NULL,
+        generation_id TEXT,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY(namespace, key)
+      );
+      CREATE INDEX IF NOT EXISTS plugin_state_generation_idx
+        ON plugin_state(generation_id, namespace);
+      CREATE TABLE IF NOT EXISTS plugin_secrets (
+        namespace TEXT NOT NULL,
+        key TEXT NOT NULL,
+        ciphertext TEXT NOT NULL,
+        generation_id TEXT,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY(namespace, key)
+      );
+      CREATE INDEX IF NOT EXISTS plugin_secrets_generation_idx
+        ON plugin_secrets(generation_id, namespace);      CREATE TABLE IF NOT EXISTS plugin_change_plans (
+        plan_id TEXT PRIMARY KEY,
+        base_generation_id TEXT NOT NULL,
+        target_profile TEXT NOT NULL,
+        status TEXT NOT NULL,
+        plan_json TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS plugin_change_plans_base_idx
+        ON plugin_change_plans(base_generation_id, created_at);
+      CREATE INDEX IF NOT EXISTS plugin_change_plans_status_idx
+        ON plugin_change_plans(status, updated_at);
+      CREATE TABLE IF NOT EXISTS plugin_audit (
+        id TEXT PRIMARY KEY,
+        operation_id TEXT,
+        event_type TEXT NOT NULL,
+        plugin_id TEXT,
+        payload_json TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS plugin_audit_operation_idx
+        ON plugin_audit(operation_id, created_at);
+      CREATE INDEX IF NOT EXISTS plugin_audit_plugin_idx
+        ON plugin_audit(plugin_id, created_at);
+      CREATE TABLE IF NOT EXISTS plugin_triggers (
+        id TEXT PRIMARY KEY, plugin_id TEXT NOT NULL, generation_id TEXT NOT NULL,
+        trigger_id TEXT NOT NULL, kind TEXT NOT NULL, config_json TEXT NOT NULL,
+        enabled INTEGER NOT NULL, next_run_at TEXT, last_fired_at TEXT,
+        created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+        UNIQUE(plugin_id, trigger_id)
+      );
+      CREATE INDEX IF NOT EXISTS plugin_triggers_due_idx ON plugin_triggers(enabled, next_run_at);
+      CREATE INDEX IF NOT EXISTS plugin_triggers_generation_idx ON plugin_triggers(generation_id, plugin_id);
+      CREATE TABLE IF NOT EXISTS plugin_workflow_runs (
+        id TEXT PRIMARY KEY, plugin_id TEXT NOT NULL, generation_id TEXT NOT NULL,
+        workflow_id TEXT NOT NULL, trigger_id TEXT NOT NULL, input_json TEXT NOT NULL,
+        status TEXT NOT NULL, attempt INTEGER NOT NULL DEFAULT 1,
+        idempotency_key TEXT NOT NULL UNIQUE, task_id TEXT, output_json TEXT, error TEXT,
+        started_at TEXT, settled_at TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS plugin_workflow_runs_status_idx ON plugin_workflow_runs(status, created_at);
+      CREATE INDEX IF NOT EXISTS plugin_workflow_runs_generation_idx ON plugin_workflow_runs(generation_id, status);
+      CREATE TABLE IF NOT EXISTS plugin_workflow_step_runs (
+        run_id TEXT NOT NULL, step_id TEXT NOT NULL, status TEXT NOT NULL,
+        attempt INTEGER NOT NULL, output_json TEXT, error TEXT, started_at TEXT,
+        settled_at TEXT, updated_at TEXT NOT NULL, PRIMARY KEY(run_id, step_id)
+      );
+      CREATE INDEX IF NOT EXISTS plugin_workflow_step_runs_status_idx ON plugin_workflow_step_runs(run_id, status);
     `);
     db.exec(`PRAGMA user_version = ${CURRENT_SCHEMA_VERSION}`);
     setMeta("schemaVersion", String(CURRENT_SCHEMA_VERSION));

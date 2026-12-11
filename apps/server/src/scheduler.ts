@@ -92,7 +92,7 @@ import { TaskWorktreeService } from "./worktrees.ts";
 import { getBackgroundTaskRegistry } from "./background-tasks.ts";
 import { evaluateRunRecovery, runChainFor, stableDigest, type RecoveryDecision, type RecoveryReason, type RecoveryView } from "./run-recovery.ts";
 
-import { createExecutorAdapters, type CodexContextItem, type CodexRunner, type DshRunner, type ExecutionOutcome, type ExecutorAdapter, type ExecutorAttemptContext, type NativeRunner } from "./executor-adapter.ts";
+import { createExecutorAdapters, GenerationBoundExecutorAdapter, PluginExecutorAdapter, type CodexContextItem, type CodexRunner, type DshRunner, type ExecutionOutcome, type ExecutorAdapter, type ExecutorAttemptContext, type NativeRunner } from "./executor-adapter.ts";
 export type { CodexRunner, NativeRunner } from "./executor-adapter.ts";
 export type ExecutorHealthProvider = (executorId: ExecutorId, settings: ExecutorSettings) => { canRun: boolean; issues: string[] };
 
@@ -180,6 +180,7 @@ export interface SchedulerOptions {
   plans?: PlanService | undefined;
   /** Evidence plane; absent disables cassette recording and manifests. */
   evidence?: EvidenceService | undefined;
+  pluginHost?: PluginHost | undefined;
   deferStartup?: boolean | undefined;
 }
 
@@ -210,6 +211,7 @@ import { runTask as runTask_runTask } from "./scheduler/run-task.ts";
 import { runAttempt as runAttempt_runAttempt, authorizeNativeTool as runAttempt_authorizeNativeTool, authorizeDshTool as runAttempt_authorizeDshTool } from "./scheduler/run-attempt.ts";
 import { finishWaitingInput as runtimeEvents_finishWaitingInput, finishBudgetExhausted as runtimeEvents_finishBudgetExhausted, inferBudgetDimension as runtimeEvents_inferBudgetDimension, budgetLimitKey as runtimeEvents_budgetLimitKey, markRunFailed as runtimeEvents_markRunFailed, taskErrorFor as runtimeEvents_taskErrorFor, decideNextAction as runtimeEvents_decideNextAction, diagnoseFailure as runtimeEvents_diagnoseFailure, captureDshContextEvent as runtimeEvents_captureDshContextEvent, recordRunInput as runtimeEvents_recordRunInput, capture as runtimeEvents_capture, rememberTaskContextUsage as runtimeEvents_rememberTaskContextUsage, rememberBrowserSecrets as runtimeEvents_rememberBrowserSecrets, captureNativeEvent as runtimeEvents_captureNativeEvent, recordWatchdog as runtimeEvents_recordWatchdog, captureCodexItem as runtimeEvents_captureCodexItem, latestRun as runtimeEvents_latestRun, takeNextFollowUp as runtimeEvents_takeNextFollowUp, hasPendingFollowUp as runtimeEvents_hasPendingFollowUp, taskRoot as runtimeEvents_taskRoot, outDirForRun as runtimeEvents_outDirForRun, remainingBudget as runtimeEvents_remainingBudget, effectiveBudget as runtimeEvents_effectiveBudget, usageForRuns as runtimeEvents_usageForRuns, selectHandoffTarget as runtimeEvents_selectHandoffTarget, executorEnabledForTask as runtimeEvents_executorEnabledForTask, nextActionForCause as runtimeEvents_nextActionForCause, inheritedPackId as runtimeEvents_inheritedPackId, buildHandoffPrompt as runtimeEvents_buildHandoffPrompt, expandRefTool as runtimeEvents_expandRefTool, writeHandoffFile as runtimeEvents_writeHandoffFile, appendHandoffNotice as runtimeEvents_appendHandoffNotice, refreshProjectDossier as runtimeEvents_refreshProjectDossier, refreshTaskSummary as runtimeEvents_refreshTaskSummary } from "./scheduler/runtime-events.ts";
 import type { SchedulerHost } from "./scheduler/host.ts";
+import type { PluginHost } from "./plugin-host.ts";
 
 import { enqueueGoalFollowUp as remaining_enqueueGoalFollowUp, enqueuePlanFollowUp as remaining_enqueuePlanFollowUp, takeTodoEdit as remaining_takeTodoEdit, acknowledgeInterruptedOperations as remaining_acknowledgeInterruptedOperations, closeCancelledBrowser as remaining_closeCancelledBrowser, resumeReference as remaining_resumeReference, resolvePauseWaiter as remaining_resolvePauseWaiter, cancelDelegationJobs as remaining_cancelDelegationJobs, requeueLegacyGates as remaining_requeueLegacyGates, buildRecoveryView as remaining_buildRecoveryView, decideRecovery as remaining_decideRecovery, recordRecoveryDecision as remaining_recordRecoveryDecision, reconcileTaskCleanup as remaining_reconcileTaskCleanup, autoResumeDecision as remaining_autoResumeDecision, recoverInterruptedTasks as remaining_recoverInterruptedTasks, resumeWaitingApprovalLeases as remaining_resumeWaitingApprovalLeases, inPlaceWorkspace as remaining_inPlaceWorkspace, recordInPlaceChanges as remaining_recordInPlaceChanges, finalizeDelegation as remaining_finalizeDelegation } from "./scheduler/remaining.ts";
 export class HearthScheduler {
@@ -222,7 +224,7 @@ export class HearthScheduler {
   private readonly codexRunner: CodexRunner;
   private readonly nativeRunner: NativeRunner;
   private readonly deepseekRunner: DshRunner | undefined;
-  private readonly adapters: Record<ExecutorId, ExecutorAdapter>;
+  readonly adapters: Readonly<Partial<Record<ExecutorId, ExecutorAdapter>>>;
   private readonly executorHealth: ExecutorHealthProvider;
   private readonly executorSettingsPath: string;
   private readonly staticExecutorSettings: ExecutorSettings | null;
@@ -243,6 +245,7 @@ export class HearthScheduler {
   private readonly library: LibraryService | undefined;
   private readonly libraryMcp: LibraryMcpLaunch | undefined;
   private readonly evidence: EvidenceService | undefined;
+  readonly pluginHost: PluginHost | undefined;
   private readonly skills: SkillService | undefined;
   private readonly ontology: OntologyService;
   private readonly ontologyWriter: OntologyWriter;
@@ -298,12 +301,30 @@ export class HearthScheduler {
     this.executorSettingsPath = options.executorSettingsPath ?? EXECUTOR_SETTINGS_PATH;
     this.staticExecutorSettings = options.executorSettings ?? null;
     this.executorSettingsProvider = options.executorSettingsProvider ?? null;
-    this.adapters = createExecutorAdapters({
+    const staticAdapters = createExecutorAdapters({
       codex: this.codexRunner,
       native: this.nativeRunner,
       ...(this.deepseekRunner ? { deepseek: this.deepseekRunner } : {}),
       settingsPath: this.executorSettingsPath
     });
+    const pluginHost = options.pluginHost;
+    this.adapters = pluginHost?.mode === "plugin"
+      ? new Proxy({} as Readonly<Partial<Record<ExecutorId, ExecutorAdapter>>>, {
+          get: (_target, property) => {
+            if (typeof property !== "string") return undefined;
+            const staticAdapter = (staticAdapters as Readonly<Record<string, ExecutorAdapter | undefined>>)[property];
+            if (staticAdapter) {
+              return new GenerationBoundExecutorAdapter(staticAdapter, (executorId, generationId) =>
+                pluginHost.executorContribution(executorId, generationId)
+              );
+            }
+            if (!pluginHost.hasExecutorContribution(property)) return undefined;
+            return new PluginExecutorAdapter(property, (executorId, generationId) =>
+              pluginHost.executorContribution(executorId, generationId)
+            );
+          }
+        })
+      : staticAdapters;
     this.executorHealth = options.executorHealth
       ?? ((executorId, settings) => readExecutorHealth(executorId, settings, this.executorSettingsPath));
     this.modelSettingsPath = options.modelSettingsPath ?? MODEL_SETTINGS_PATH;
@@ -325,6 +346,7 @@ export class HearthScheduler {
     this.library = options.library;
     this.libraryMcp = options.libraryMcp;
     this.evidence = options.evidence;
+    this.pluginHost = options.pluginHost;
     this.skills = options.skills;
     this.ontology = new OntologyService(this.service);
     this.ontologyWriter = options.ontologyWriter ?? new OntologyWriter(this.service, this.ontology);
@@ -805,7 +827,9 @@ export class HearthScheduler {
     const health = this.executorHealth(executorId, settings);
     if (!health.canRun) throw new Error(`目标执行器当前不可用：${health.issues.join("；") || "未检测到可用配置"}`);
     if (!this.executorEnabledForTask(task, executorId)) throw new Error("当前对话已关闭该执行器");
-    const adapterCheck = this.adapters[executorId].canRun({
+    const adapter = this.adapters[executorId];
+    if (!adapter) throw new Error("执行器插件未提供运行适配器：" + executorId);
+    const adapterCheck = adapter.canRun({
       task,
       prepared: null,
       settings: this.context.settings(),
@@ -1339,4 +1363,3 @@ export class HearthScheduler {
   }
 }
 export * from "./scheduler/helpers.ts";
-

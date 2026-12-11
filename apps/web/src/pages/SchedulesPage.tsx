@@ -17,6 +17,7 @@ import { api } from "../lib/api.ts";
 import { requestChat } from "../lib/chat-selection.ts";
 import { formatDate } from "../lib/format.ts";
 import { executorLabel } from "../lib/labels.ts";
+import { PluginSlot } from "../lib/plugin-contributions.tsx";
 import type {
   ApprovalMode,
   ExecutorId,
@@ -185,6 +186,7 @@ export function SchedulesPage() {
             <button className="icon-button" onClick={() => setDraft(null)} title="关闭"><X size={16} /></button>
           </div>
           <div className="schedule-form">
+            <PluginSlot slot="schedule.trigger.forms" className="schedule-plugin-trigger-forms" context={{ mode: draft.id ? "edit" : "create" }} />
             <label>
               <span>名称</span>
               <input value={draft.name} onChange={(event) => updateDraft("name", event.target.value)} placeholder="例如：每日行业简报" />

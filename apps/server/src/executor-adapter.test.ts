@@ -4,8 +4,10 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { ContextSettings, ExecutorSettings, RunBudget, TaskRecord } from "@hearth/core";
 import type { CodexRunOptions } from "@hearth/codex-executor";
+import type { AgentTool } from "@hearth/agent-runtime";
+import type { ExecutorContributionV1 } from "@hearth/plugin-api";
 import type { DeepSeekHarnessRunOptions } from "@hearth/deepseek-executor";
-import { CodexExecutorAdapter, DeepSeekHarnessExecutorAdapter, NativeExecutorAdapter } from "./executor-adapter.ts";
+import { CodexExecutorAdapter, DeepSeekHarnessExecutorAdapter, GenerationBoundExecutorAdapter, NativeExecutorAdapter, PluginExecutorAdapter } from "./executor-adapter.ts";
 import type { ExecutorInvocation } from "./executor-adapter.ts";
 import type { PreparedWorkspace } from "./workspace.ts";
 import { defaultExecutorSettings } from "./executor-settings.ts";
@@ -266,5 +268,117 @@ describe("executor adapters", () => {
     expect(outcome.question).toBe("Which branch should I inspect?");
     expect(outcome.planMarkdown).toBeUndefined();
     expect(outcome.planSubmitted).toBeUndefined();
+  });
+
+  it("executes a dynamic plugin executor through the host tool gateway", async () => {
+    const root = tempRoot();
+    const calls: Array<{ name: string; arguments: unknown; callId?: string }> = [];
+    const tool: AgentTool = {
+      definition: {
+        name: "echo",
+        description: "Echoes a value",
+        parameters: { type: "object" },
+        effect: "read"
+      },
+      execute: async () => ({ content: "unused" })
+    };
+    const contribution: ExecutorContributionV1 = {
+      id: "community-executor",
+      displayName: "Community Executor",
+      description: "test",
+      supportsResume: true,
+      capabilities: ["通用交付"],
+      health: null,
+      async execute(context) {
+        const result = await context.callTool({ name: "echo", arguments: { value: 42 }, callId: "call-1" });
+        context.onProgress({ kind: "test.progress", message: result.content });
+        return {
+          status: "completed",
+          finalResponse: result.content,
+          usage: { inputTokens: 1, outputTokens: 1 },
+          turns: 1,
+          toolCalls: 1,
+          question: null
+        };
+      }
+    };
+    const adapter = new PluginExecutorAdapter("community-executor", (id, generationId) =>
+      id === contribution.id && generationId === "generation-1" ? contribution : undefined
+    );
+    const progress: string[] = [];
+    const input = {
+      ...invocation(defaultExecutorSettings(), root, progress),
+      task: {
+        ...invocation(defaultExecutorSettings(), root).task,
+        generationId: "generation-1",
+        taskKind: "general" as const,
+        networkHosts: [],
+        permissions: { readRoots: [root], writeRoots: [root], networkHosts: [], tools: ["echo"] }
+      },
+      prepared: { root, outDir: join(root, "out") } as PreparedWorkspace,
+      nativeTools: [tool],
+      onInvokeNativeTool: async (call: { name: string; arguments: unknown; callId?: string }) => {
+        calls.push(call);
+        return { content: "hello from gateway" };
+      }
+    };
+    const outcome = await adapter.execute(input);
+    expect(outcome).toMatchObject({
+      status: "completed",
+      finalResponse: "hello from gateway",
+      label: "Community Executor / community-executor",
+      turns: 1,
+      toolCalls: 1
+    });
+    expect(calls).toEqual([{ name: "echo", arguments: { value: 42 }, callId: "call-1" }]);
+    expect(progress).toContain("test.progress");
+  });
+
+  it("gates a legacy executor bridge on the task's pinned generation", () => {
+    const root = tempRoot();
+    const contribution: ExecutorContributionV1 = {
+      id: "native",
+      displayName: "Native",
+      description: "generation-bound bridge",
+      supportsResume: true,
+      capabilities: ["通用交付"],
+      health: null
+    };
+    const adapter = new GenerationBoundExecutorAdapter(
+      new NativeExecutorAdapter(async () => {
+        throw new Error("availability test must not execute");
+      }),
+      (executorId, generationId) => executorId === "native" && generationId === "generation-1" ? contribution : undefined
+    );
+    const baseTask = invocation(defaultExecutorSettings(), root).task;
+    const availability = (generationId: string) => adapter.canRun({
+      task: { ...baseTask, generationId },
+      prepared: null,
+      settings: {} as ContextSettings,
+      executorSettings: defaultExecutorSettings()
+    });
+    expect(availability("missing-generation")).toEqual({
+      ok: false,
+      reason: "执行器不在任务固定的 generation 中"
+    });
+    expect(availability("generation-1").ok).toBe(true);
+  });
+
+  it("rejects a dynamic executor when its pinned generation is unavailable", () => {
+    const root = tempRoot();
+    const adapter = new PluginExecutorAdapter("community-executor", () => undefined);
+    const availability = adapter.canRun({
+      task: {
+        ...invocation(defaultExecutorSettings(), root).task,
+        generationId: "missing-generation"
+      },
+      prepared: null,
+      settings: {} as ContextSettings,
+      executorSettings: defaultExecutorSettings()
+    });
+    expect(availability).toEqual({
+      ok: false,
+      reason: "执行器插件未在当前 generation 中激活"
+    });
   });
 });

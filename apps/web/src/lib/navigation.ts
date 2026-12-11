@@ -1,4 +1,4 @@
-import { CalendarClock, FileCheck2, Library, Link2, MessageCircle, Settings2, type LucideIcon } from "lucide-react";
+import { Blocks, CalendarClock, FileCheck2, Library, Link2, MessageCircle, Settings2, type LucideIcon } from "lucide-react";
 
 type NavPlacement = "main" | "footer";
 
@@ -57,6 +57,14 @@ export const NAV_ITEMS: NavItem[] = [
     icon: CalendarClock,
     placement: "main",
     keywords: ["定时", "周期", "schedule"]
+  },
+  {
+    id: "plugins",
+    label: "插件中心",
+    path: "/plugins",
+    icon: Blocks,
+    placement: "main",
+    keywords: ["插件", "能力", "bundle", "generation", "plugin", "executor", "prompt", "automation"]
   },
   {
     id: "connections",

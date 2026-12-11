@@ -13,7 +13,7 @@ import type {
   RuntimeEvent,
   SubagentType
 } from "@hearth/agent-runtime";
-import { deserializeAgentState, inspectJournal, journalPathFor, killWindowsProcessTree, resolveDesktopFilePath, CODING_RUN_BUDGET } from "@hearth/agent-runtime";
+import { createBuiltinTools, deserializeAgentState, inspectJournal, journalPathFor, killWindowsProcessTree, resolveDesktopFilePath, CODING_RUN_BUDGET, type AgentTool, type AgentToolCall } from "@hearth/agent-runtime";
 import { checkpointSnapshotFromEvent, RUNTIME_CHECKPOINT_EVENT, runtimeJournalEvents, SqliteRuntimeJournal } from "../sqlite-runtime-journal.ts";
 import type { ApprovalMode, BudgetDimension, BudgetExhaustion, ContextItem, ContextSettings, ContextUsageSnapshot, DelegationJob, DelegationResult, ExecutorId, ExecutorSettings, FailureCause, FailureDiagnosis, HandoffPacket, HandoffRecord, RunBudget, RunCheckpointProof, RunCheckpointRecord, RunRecord, RunUsage, TaskError, TaskFollowUpRecord, TaskLease, TaskPauseResult, TaskProgressDetail, TaskRecord, TaskResumeReference, TeamOutcome } from "@hearth/core";
 import { runCodex } from "@hearth/codex-executor";
@@ -21,6 +21,7 @@ import type { DshApprovalOutcome, DshApprovalRequest, DshContextEvent } from "@h
 import type { HostKernel } from "../host-kernel.ts";
 import { actionDigest, decideActionPolicy, resolveAction, type ActionFileTarget, type ActionProposal, type PermissionMode, type ResolvedAction } from "../action-resolver.ts";
 import { createFileArtifact, missingExpectedOutputs, publishArtifacts } from "../artifacts.ts";
+import { FIRST_PARTY_DOMAIN_PLUGIN_IDS, type FirstPartyDomain } from "../plugin-first-party-runtime.ts";
 import { diffWorkspace, formatChangeManifest, snapshotWorkspace, type WorkspaceSnapshot } from "../change-manifest.ts";
 import { BROWSER_ENABLED, BROWSER_EVIDENCE_DIR, BROWSER_EXTENSION_TOKEN_PATH, BROWSER_MCP_OUTPUT_DIR, BROWSER_PROFILE_DIR, BROWSER_RECIPE_DIR, BROWSER_STATE_PATH, CONTEXT_BLOB_DIR, DOSSIER_DIR, EXECUTOR_SETTINGS_PATH, GIT_CACHE_DIR, MASTER_KEY_PATH, MODEL_SETTINGS_PATH, REPO_ROOT, SOURCE_CONTENT_DIR, WORKSPACE_DIR } from "../config.ts";
 import { DossierStore } from "../dossier.ts";
@@ -55,7 +56,7 @@ import { toolApprovalSummary } from "../tool-policy.ts";
 import { classifyTool } from "../action-policy.ts";
 import { createMcpTools, parseMcpToolName } from "../mcp-tools.ts";
 import type { McpServerService } from "../mcp-servers.ts";
-import { DEFAULT_RUN_BUDGET, nativePermissionsFor, runNativeTask } from "../native-executor.ts";
+import { DEFAULT_RUN_BUDGET, NATIVE_PLAN_TOOL_NAMES, nativePermissionsFor, nativeToolCatalog, runNativeTask, withExtraToolPermissions } from "../native-executor.ts";
 import type { EvidenceService } from "../evidence/service.ts";
 import type { EffectLevel, PolicyAction } from "../evidence/policy.ts";
 import type { DegradationDirective } from "../evidence/cost.ts";
@@ -91,6 +92,10 @@ import { getBackgroundTaskRegistry } from "../background-tasks.ts";
 import { evaluateRunRecovery, runChainFor, stableDigest, type RecoveryDecision, type RecoveryReason, type RecoveryView } from "../run-recovery.ts";
 
 import { createExecutorAdapters, type CodexContextItem, type CodexRunner, type DshRunner, type ExecutionOutcome, type ExecutorAdapter, type ExecutorAttemptContext, type NativeRunner } from "../executor-adapter.ts";
+import { composePluginPromptContributions, createPluginAgentTools, isPluginHighRiskAction } from "../plugin-tools.ts";
+import { FIRST_PARTY_HOOKS_PLUGIN_ID, NATIVE_SYSTEM_PROMPT_ID } from "../plugin-first-party-runtime.ts";
+import { executeExecutorTool } from "../executor-tool-gateway.ts";
+import { awaitToolDecision } from "../app/tool-decision.ts";
 ;
 
 function approvalKindForTask(task: TaskRecord): TaskApprovalKind | null {
@@ -158,7 +163,10 @@ export async function runAttempt(host: SchedulerHost, input: {
     const requestedAgentMode = host.service.conversationSettings(task.conversationId)?.agentMode ?? "single";
     const executorRuntimeSettings = host.executorSettings().executors[executorId] ?? null;
     const teamCapability = teamCapabilityFor(executorId, host.executorSettingsPath, executorRuntimeSettings);
-    const resolvedAgentMode = resolveAgentMode(requestedAgentMode, executorId, {
+    const pinnedGenerationId = task.generationId ?? host.pluginHost?.generationId ?? null;
+    const workspaceHooksEnabled = host.pluginHost?.mode === "plugin"
+      ? await host.pluginHost.isPluginActive(FIRST_PARTY_HOOKS_PLUGIN_ID, pinnedGenerationId)
+      : true;    const resolvedAgentMode = resolveAgentMode(requestedAgentMode, executorId, {
       taskMode: task.mode ?? "build",
       capability: teamCapability
     });
@@ -356,13 +364,33 @@ export async function runAttempt(host: SchedulerHost, input: {
       }
       if (conversationBrief) prompt = `${prompt}\n\n${conversationBrief}`;
       prompt = `${prompt}\n\n${agentModePrompt(resolvedAgentMode)}`;
-      const extraNativeTools: import("@hearth/agent-runtime").AgentTool[] = createPersonalReadTools({
-        service: host.service,
-        ontology: host.ontology
-      });
-      extraNativeTools.push(...createMemoryProposalTools({ memory: host.memory, taskId, runId }));
+      const pinnedGenerationId = task.generationId ?? host.pluginHost?.generationId ?? null;
+      const activeDomains = new Set<FirstPartyDomain>();
+      if (host.pluginHost?.mode !== "plugin") {
+        for (const domain of Object.keys(FIRST_PARTY_DOMAIN_PLUGIN_IDS) as FirstPartyDomain[]) activeDomains.add(domain);
+      } else if (pinnedGenerationId) {
+        await Promise.all((Object.keys(FIRST_PARTY_DOMAIN_PLUGIN_IDS) as FirstPartyDomain[]).map(async (domain) => {
+          if (await host.pluginHost!.isPluginActive(FIRST_PARTY_DOMAIN_PLUGIN_IDS[domain], pinnedGenerationId)) {
+            activeDomains.add(domain);
+          }
+        }));
+      }
+      const domainEnabled = (domain: FirstPartyDomain): boolean => activeDomains.has(domain);
+      const extraNativeTools: import("@hearth/agent-runtime").AgentTool[] = [];
+      if (domainEnabled("personal")) {
+        extraNativeTools.push(...createPersonalReadTools({
+          service: host.service,
+          ontology: host.ontology
+        }));
+      }
+      if (domainEnabled("memory")) {
+        extraNativeTools.push(...createMemoryProposalTools({ memory: host.memory, taskId, runId }));
+      }
+      if (host.pluginHost) {
+        extraNativeTools.push(...createPluginAgentTools(host.pluginHost, task.generationId));
+      }
       const selectedMcpIds = [...new Set(task.mcpServerIds ?? [])];
-      if (task.goalId && host.goals) {
+      if (domainEnabled("goals") && task.goalId && host.goals) {
         extraNativeTools.push(...createControlGoalTools({
           goals: host.goals,
           goalId: task.goalId,
@@ -370,12 +398,12 @@ export async function runAttempt(host: SchedulerHost, input: {
           outDir: prepared.outDir
         }));
       }
-      if (contextPackId && host.contextBroker) extraNativeTools.push(host.expandRefTool(contextPackId));
+      if (domainEnabled("context") && contextPackId && host.contextBroker) extraNativeTools.push(host.expandRefTool(contextPackId));
       if (host.backgroundTools) extraNativeTools.push(...host.backgroundTools.toolsFor(task));
-      if (host.webSearch && host.webSearch.view().enabled && (wantsPublicWebResearch(`${task.title}\n${task.goal}`) || task.networkHosts.includes("*"))) {
+      if (domainEnabled("webSearch") && host.webSearch && host.webSearch.view().enabled && (wantsPublicWebResearch(`${task.title}\n${task.goal}`) || task.networkHosts.includes("*"))) {
         extraNativeTools.push(host.webSearch.tool());
       }
-      if (BROWSER_ENABLED) {
+      if (domainEnabled("browser") && BROWSER_ENABLED) {
         extraNativeTools.push(...createBrowserTools({
           taskId,
           runId,
@@ -392,9 +420,9 @@ export async function runAttempt(host: SchedulerHost, input: {
       const observedTeamMembers = new Set<string>();
       const effectiveHarness = host.evidence?.effectiveConfigForTask(task);
       const ledgerForTask = effectiveHarness?.ledgerMode === "off" ? undefined : host.operationLedger;
-      if (host.library) extraNativeTools.push(...createLibraryTools(host.library));
-      if (host.skills) extraNativeTools.push(...createSkillTools({ skills: host.skills, taskId, runId }));
-      if (executorId === "native" && host.mcpServers) {
+      if (domainEnabled("library") && host.library) extraNativeTools.push(...createLibraryTools(host.library));
+      if (domainEnabled("skills") && host.skills) extraNativeTools.push(...createSkillTools({ skills: host.skills, taskId, runId }));
+      if (domainEnabled("mcp") && host.mcpServers) {
         try {
           extraNativeTools.push(...createMcpTools(host.mcpServers, selectedMcpIds));
         } catch (error) {
@@ -411,7 +439,7 @@ export async function runAttempt(host: SchedulerHost, input: {
           });
         }
       }
-      if (executorId === "native" && resolvedAgentMode.effective === "team") {
+      if (domainEnabled("subagents") && executorId === "native" && resolvedAgentMode.effective === "team") {
         const safeTaskId = task.id.replace(/[^A-Za-z0-9._-]/g, "-") || "task";
         const stall = host.executorSettings().subagentStall;
         const manager = new SubagentTaskManager(4, join(taskRoot, ".hearth", "subagents", `${safeTaskId}.json`), MAX_TOTAL_SUBAGENTS, stall);
@@ -520,14 +548,119 @@ export async function runAttempt(host: SchedulerHost, input: {
         manager.setResumeHandler(createSubagentResumeHandler(subagentOptions));
         if (remainingSubagents > 0) extraNativeTools.push(subagentTool(subagentOptions));
       }
-      if (executorId === "native" && (host.backgroundTools || subagentManager)) {
+      if (domainEnabled("jobs") && executorId === "native" && (host.backgroundTools || subagentManager)) {
         extraNativeTools.push(...createJobTools({
           owner: { taskId, runId },
           background: host.backgroundTools ?? null,
           subagents: subagentManager ?? null
         }));
       }
+      const nativeToolPermissions = withExtraToolPermissions(nativePermissionsFor(task, prepared), extraNativeTools);
+      const availableNativeTools: AgentTool[] = nativeToolCatalog({
+        pluginMode: host.pluginHost?.mode === "plugin",
+        extraTools: extraNativeTools
+      }).filter((tool) => nativeToolPermissions.tools.includes(tool.definition.name))
+        .filter((tool) => task.mode !== "plan" || (NATIVE_PLAN_TOOL_NAMES as readonly string[]).includes(tool.definition.name));
+      let nativePluginPromptSections: string[] | undefined;
+      let pluginSystemPrompt: string | undefined;
+      if (host.pluginHost) {
+        try {
+          const promptContributions = await composePluginPromptContributions({
+            host: host.pluginHost,
+            ...(task.generationId ? { taskGenerationId: task.generationId } : {}),
+            taskId,
+            conversationId: task.conversationId ?? null,
+            workspaceRoot: prepared.root,
+            scope: task.mode === "plan" ? "plan" : task.goalId ? "goal" : "task",
+            values: {
+              taskTitle: task.title,
+              taskGoal: task.goal,
+              taskJson: JSON.stringify(task),
+              expectedOutputs: expectedOutputs.join(", "),
+              expectedOutputsJson: JSON.stringify(expectedOutputs),
+              availableToolsJson: JSON.stringify(availableNativeTools.map((tool) => tool.definition.name)),
+              permissionsJson: JSON.stringify(nativeToolPermissions),
+              workspaceRoot: prepared.root,
+              outDir: prepared.outDir,
+              mode: task.mode ?? "build",
+              isSubagent: "false",
+              ...(prepared.projectPath ? { projectPath: prepared.projectPath } : {})
+            }
+          });
+          const systemPrompt = promptContributions.find((section) => section.id === NATIVE_SYSTEM_PROMPT_ID);
+          if (systemPrompt) pluginSystemPrompt = systemPrompt.content;
+          const extraSections = promptContributions
+            .filter((section) => section.id !== NATIVE_SYSTEM_PROMPT_ID)
+            .map((section) => section.formatted);
+          if (extraSections.length > 0) nativePluginPromptSections = extraSections;
+        } catch (error) {
+          host.capture({
+            taskId,
+            conversationId: task.conversationId ?? null,
+            runId,
+            executorId,
+            kind: "notice",
+            role: "system",
+            content: `插件提示词未注入：${errorMessage(error)}`,
+            provenance: { source: "plugin-prompt" },
+            executorEventId: `plugin:prompt:${runId}`
+          });
+        }
+      }
+      const nativeToolsByName = new Map(availableNativeTools.map((tool) => [tool.definition.name, tool]));
+      const invokeNativeTool = async (
+        request: { name: string; arguments: unknown; callId?: string }
+      ): Promise<import("@hearth/agent-runtime").AgentToolResult> => {
+        const tool = nativeToolsByName.get(request.name);
+        if (!tool) {
+          return {
+            content: `执行器请求了当前 generation 未授权的工具：${request.name}`,
+            isError: true,
+            error: { code: "INTERNAL", retryable: false }
+          };
+        }
+        const call: AgentToolCall = {
+          id: request.callId ?? `plugin-${randomUUID()}`,
+          name: request.name,
+          arguments: request.arguments,
+          rawArguments: JSON.stringify(request.arguments ?? {})
+        };
+        const authorization = await host.authorizeNativeTool({
+          task,
+          run,
+          request: { call, definition: tool.definition },
+          workspaceRoot: prepared.root,
+          signal: controller.signal
+        });
+        if (!authorization.allowed) {
+          return {
+            content: `用户未允许工具 ${request.name}：${authorization.reason}`,
+            isError: true,
+            error: { code: "INTERNAL", retryable: false }
+          };
+        }
+        return executeExecutorTool({
+          tool,
+          call,
+          context: {
+            workspaceRoot: prepared.root,
+            outDir: prepared.outDir,
+            permissions: nativeToolPermissions,
+            signal: controller.signal,
+            ...(task.goalId ? { goalRoot: prepared.root } : {}),
+            taskId,
+            runId,
+            fullAccess: host.service.approvalModeForTask(task) === "full",
+            mode: task.mode ?? "build"
+          },
+          taskId,
+          runId,
+          signal: controller.signal,
+          ledger: ledgerForTask
+        });
+      };
       const adapter = host.adapters[executorId];
+      if (!adapter) throw new Error(`执行器插件未提供运行适配器：${executorId}`);
       const selectedMcpLaunch = selectedMcpIds.length > 0 ? mcpBridgeLaunch({ serverIds: selectedMcpIds }) : null;
       const taskMcpServers = {
         ...(host.libraryMcp ? { hearth: host.libraryMcp } : {}),
@@ -544,6 +677,7 @@ export async function runAttempt(host: SchedulerHost, input: {
         fullPermission,
         operationLedger: ledgerForTask,
         runtimeJournal: new SqliteRuntimeJournal(host.service.store, taskId, runId),
+        workspaceHooksEnabled,
         team: resolvedAgentMode,
         onTeamMember: (member) => {
           const key = `${member.memberId}:${member.status}`;
@@ -581,7 +715,12 @@ export async function runAttempt(host: SchedulerHost, input: {
         mode: task.mode ?? "build",
         ...(executorId === "native" && resolvedAgentMode.effective === "team" ? { maxParallelTools: 4 } : {}),
         ...(task.goalId ? { skipBuiltinGoalTools: true } : {}),
+        ...(host.pluginHost?.mode === "plugin" ? { usePluginToolCatalog: true } : {}),
         ...(extraNativeTools.length > 0 ? { extraNativeTools } : {}),
+        ...(nativePluginPromptSections?.length ? { nativePromptSections: nativePluginPromptSections } : {}),
+        ...(pluginSystemPrompt ? { pluginSystemPrompt } : {}),
+        nativeTools: availableNativeTools,
+        onInvokeNativeTool: invokeNativeTool,
         ...(Object.keys(taskMcpServers).length > 0 ? { mcpServers: taskMcpServers } : {}),
         ...(activeThreadId ? { activeThreadId } : {}),
         onProgress: (event) => host.publishProgress(taskId, runId, event.kind, event.message, event.detail),
@@ -899,6 +1038,42 @@ export async function authorizeNativeTool(host: SchedulerHost, input: {
     const toolName = input.request.call.name;
     const classification = classifyTool(toolName);
     if (input.signal.aborted) return { allowed: false, reason: "任务已取消" };
+    if (toolName === "plugin_manager") {
+      if (!isPluginHighRiskAction(input.request.call.arguments)) return { allowed: true };
+      if (!host.approvals) return { allowed: false, reason: "审批管理器未启动，无法执行插件变更" };
+      const pluginArguments = input.request.call.arguments && typeof input.request.call.arguments === "object" && !Array.isArray(input.request.call.arguments)
+        ? input.request.call.arguments as Record<string, unknown>
+        : {};
+      const action = String(pluginArguments.action ?? "unknown");
+      const pluginId = typeof pluginArguments.pluginId === "string" ? pluginArguments.pluginId : null;
+      const plan = pluginArguments.plan && typeof pluginArguments.plan === "object" && !Array.isArray(pluginArguments.plan)
+        ? pluginArguments.plan as import("@hearth/plugin-api").PluginChangePlanV1
+        : null;
+      const validation = plan ? host.pluginHost?.validatePlan(plan) : null;
+      const summary = `变更 Hearth 插件：${action}${pluginId ? `（${pluginId}）` : ""}`;
+      const pending = await host.approvals.requestTool({
+        taskId: input.task.id,
+        runId: input.run.id,
+        toolName,
+        summary,
+        target: { tool: toolName, arguments: pluginArguments },
+        preview: {
+          action,
+          pluginId,
+          riskLevel: plan?.riskLevel ?? null,
+          requiresApproval: plan?.requiresApproval ?? null,
+          approvalReasons: plan?.approvalReasons ?? null,
+          permissions: plan?.permissions ?? null,
+          pendingBuilds: validation?.pendingBuilds ?? [],
+          approvedBuilds: Array.isArray(pluginArguments.approvedBuilds) ? pluginArguments.approvedBuilds : [],
+          source: pluginArguments.source ?? null
+        }
+      });
+      const decision = await awaitToolDecision(pending, input.signal, host.approvals, toolName);
+      return decision.allowed
+        ? { allowed: true }
+        : { allowed: false, reason: decision.reason || "插件变更未获批准" };
+    }
     const argumentsValue = approvalArguments(input.request.call.arguments);
     const visibleArgumentsValue = redactBrowserToolArguments(toolName, argumentsValue);
     const summary = toolApprovalSummary(toolName, input.request.call.arguments);
@@ -998,6 +1173,3 @@ export async function authorizeDshTool(host: SchedulerHost, input: {
     // there is no interactive approval gate on this path.
     return "allowed-once";
 }
-
-
-

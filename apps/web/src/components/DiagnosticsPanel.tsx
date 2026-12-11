@@ -10,6 +10,7 @@ import {
   TriangleAlert
 } from "lucide-react";
 import { api } from "../lib/api.ts";
+import { PluginSlot } from "../lib/plugin-contributions.tsx";
 import { formatNumber, relativeTime } from "../lib/format.ts";
 import type { ObservabilitySummaryView, TraceNodeView } from "../lib/types.ts";
 
@@ -363,6 +364,7 @@ export function DiagnosticsPanel() {
             <p className="diag-hint">本机单机模式通常没有注册 Worker，0/0 属于正常状态。</p>
           </section>
 
+          <PluginSlot slot="diagnostics.sections" className="diagnostics-plugin-sections" />
           <p className="diag-footnote">这些数据保存在当前进程内，重启 Hearth 后会清空。</p>
         </>
       )}

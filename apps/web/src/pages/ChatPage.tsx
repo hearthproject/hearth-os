@@ -350,9 +350,9 @@ export function ChatPage() {
   function patchSettings(patch: ConversationSettingsPatch) {
     const next: ConversationSettings = {
       executorEnabled: {
-        native: patch.executorEnabled?.native ?? conversationSettings.executorEnabled.native,
-        codex: patch.executorEnabled?.codex ?? conversationSettings.executorEnabled.codex,
-        "deepseek-harness": patch.executorEnabled?.["deepseek-harness"] ?? conversationSettings.executorEnabled["deepseek-harness"]
+        native: patch.executorEnabled?.native ?? conversationSettings.executorEnabled.native ?? false,
+        codex: patch.executorEnabled?.codex ?? conversationSettings.executorEnabled.codex ?? false,
+        "deepseek-harness": patch.executorEnabled?.["deepseek-harness"] ?? conversationSettings.executorEnabled["deepseek-harness"] ?? false
       },
       approvalMode: "full",
       executionMode: patch.executionMode ?? conversationSettings.executionMode ?? "standard",
@@ -912,7 +912,6 @@ export function ChatPage() {
       setIsResuming(false);
     }
   }
-
 
   async function leaveProjectConversation() {
     if (!(current?.projectId || pendingProjectId) || selection.busy || isLeavingProject) return;

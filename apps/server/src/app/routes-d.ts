@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import fastifyStatic from "@fastify/static";
 import Fastify, { LogController, type FastifyReply } from "fastify";
 import type { EventEnvelope, ExecutorHealth, ExecutorId, ExecutorView, TaskRecord } from "@hearth/core";
-import { APPROVAL_MODES, APPROVAL_STATUSES, AUTONOMY_LEVELS, DELEGATION_WORKSPACE_POLICIES, DEVICE_CAPABILITY_KINDS, EFFECT_STATUSES, EXECUTOR_IDS, MCP_TRANSPORTS, MEMORY_CONFIDENCES, MEMORY_KINDS, MEMORY_ORIGINS, MEMORY_RETENTIONS, MEMORY_SENSITIVITIES, MEMORY_TAINT_STATES, MEMORY_TIERS, MEMORY_TRUST_LEVELS, RECONCILE_STATUSES, RUN_STATUSES, SOURCE_KINDS, TRIGGER_KINDS, resolveTaskPermissions } from "@hearth/core";
+import { APPROVAL_MODES, APPROVAL_STATUSES, AUTONOMY_LEVELS, DELEGATION_WORKSPACE_POLICIES, DEVICE_CAPABILITY_KINDS, EFFECT_STATUSES, MCP_TRANSPORTS, MEMORY_CONFIDENCES, MEMORY_KINDS, MEMORY_ORIGINS, MEMORY_RETENTIONS, MEMORY_SENSITIVITIES, MEMORY_TAINT_STATES, MEMORY_TIERS, MEMORY_TRUST_LEVELS, RECONCILE_STATUSES, RUN_STATUSES, SOURCE_KINDS, TRIGGER_KINDS, resolveTaskPermissions } from "@hearth/core";
 import { HearthStore, type PageOptions } from "@hearth/eventlog";
 import { installBackgroundTaskRegistry } from "../background-tasks.ts";
 import { loadCodexProfile, runCodex } from "@hearth/codex-executor";
@@ -27,7 +27,7 @@ import { clearExecutorHealthCache, executorHealth as readExecutorHealth, executo
 import { findCodexBinary, installDshTeamRuntime, installExecutorRuntime, type ExecutorInstallProgress } from "../executor-installer.ts";
 import { clearTeamCapabilityCache, teamCapabilityFor } from "../team-capability.ts";
 import { applyExecutorModelReadiness } from "../executor-readiness.ts";
-import { EXECUTORS } from "../executors.ts";
+import { listExecutors } from "../executors.ts";
 import { ScheduleError, ScheduleService } from "../schedules.ts";
 import { chatModelConfigured, viewModelSettings } from "../model-settings.ts";
 import { completeChat } from "../model-client.ts";
@@ -388,7 +388,7 @@ export async function registerRoutesD(app: FastifyInstance, ctx: RouteContext): 
     }
     try {
       const available = {} as Record<ExecutorId, boolean>;
-      for (const id of EXECUTOR_IDS) available[id] = executorHealth(id).canRun;
+      for (const executor of listExecutors()) available[executor.id] = executorHealth(executor.id).canRun;
       const result = service.confirmTaskProposal(request.params.id, available, parsed.data);
       scheduler?.kick();
       return result;

@@ -1,0 +1,50 @@
+import { describe, expect, it, vi } from "vitest";
+import { HearthPluginRuntime } from "@hearth/plugin-runtime";
+import type { PluginCapabilityView, PluginHost } from "./plugin-host.ts";
+import { createKernelServicesComponent, kernelServicesManifest } from "./plugin-kernel-services.ts";
+
+function capability(generationId: string): PluginCapabilityView {
+  return {
+    generationId,
+    tools: [],
+    toolEntries: [],
+    models: [],
+    modelEntries: [],
+    executors: [{ id: generationId === "gen_old" ? "old-executor" : "new-executor" }],
+    executorEntries: [],
+    prompts: [],
+    routes: [],
+    routeEntries: [],
+    triggers: [],
+    triggerEntries: [],
+    workflows: [],
+    workflowEntries: [],
+    ui: [],
+    uiEntries: [],
+    providers: []
+  } as unknown as PluginCapabilityView;
+}
+
+describe("kernel service generation pinning", () => {
+  it("serves the generation that activated the facade after the active pointer moves", async () => {
+    const runtime = new HearthPluginRuntime();
+    const capabilitiesFor = vi.fn((generationId?: string | null) => capability(generationId ?? "gen_new"));
+    const host = { capabilitiesFor } as unknown as PluginHost;
+    const handle = runtime.mount(
+      kernelServicesManifest(),
+      createKernelServicesComponent({ host, runtime, sources: {} }),
+      {},
+      { generationId: "gen_old" }
+    );
+    try {
+      await handle.ready;
+      const service = runtime.resolveService<{ list(): Promise<unknown[]> }>("hearth.executors");
+      await expect(service.list()).resolves.toEqual([{ id: "old-executor" }]);
+      expect(capabilitiesFor).toHaveBeenCalledWith("gen_old");
+      expect(capabilitiesFor.mock.calls.every(([generationId]) => generationId === "gen_old")).toBe(true);
+    } finally {
+      await handle.dispose();
+      await runtime.dispose();
+    }
+  });
+});

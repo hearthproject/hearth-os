@@ -128,8 +128,8 @@ import type {
 } from "./types.ts";
 export function upsertTask(db: DatabaseSync, task: TaskRecord): void {
   db.prepare(
-    `INSERT INTO tasks (id, external_ref, request_hash, template_id, title, goal, status, created_at, updated_at, deadline, inputs_json, network_hosts_json, output_dir, current_run_id, next_action, error_json, result_summary, waiting_kind, conversation_id, executor_id, task_kind, expected_outputs_json, verification_json, permissions_json, pending_input, method_id, method_version, project_id, pinned_at, archived_at, goal_id, budget_override_json, harness_variant_id, deleted_at, trash_batch_id, execution_mode, mode, plan_id, mcp_server_ids_json)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO tasks (id, external_ref, request_hash, template_id, title, goal, status, created_at, updated_at, deadline, inputs_json, network_hosts_json, output_dir, current_run_id, next_action, error_json, result_summary, waiting_kind, conversation_id, executor_id, generation_id, task_kind, expected_outputs_json, verification_json, permissions_json, pending_input, method_id, method_version, project_id, pinned_at, archived_at, goal_id, budget_override_json, harness_variant_id, deleted_at, trash_batch_id, execution_mode, mode, plan_id, mcp_server_ids_json)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(id) DO UPDATE SET
        external_ref=excluded.external_ref, request_hash=excluded.request_hash,
        template_id=excluded.template_id, title=excluded.title, goal=excluded.goal, status=excluded.status,
@@ -138,7 +138,7 @@ export function upsertTask(db: DatabaseSync, task: TaskRecord): void {
        current_run_id=excluded.current_run_id, next_action=excluded.next_action, error_json=excluded.error_json,
        result_summary=excluded.result_summary, waiting_kind=excluded.waiting_kind,
        conversation_id=excluded.conversation_id,
-       executor_id=excluded.executor_id, task_kind=excluded.task_kind,
+       executor_id=excluded.executor_id, generation_id=excluded.generation_id, task_kind=excluded.task_kind,
        expected_outputs_json=excluded.expected_outputs_json, verification_json=excluded.verification_json, permissions_json=excluded.permissions_json,
        pending_input=excluded.pending_input, method_id=excluded.method_id, method_version=excluded.method_version,
        project_id=excluded.project_id,
@@ -152,7 +152,7 @@ export function upsertTask(db: DatabaseSync, task: TaskRecord): void {
     task.deadline, JSON.stringify(task.inputs), JSON.stringify(task.networkHosts), task.outputDir,
     task.currentRunId, task.nextAction, task.error ? JSON.stringify(task.error) : null,
     task.resultSummary ?? null, task.waitingKind ?? null, task.conversationId ?? null,
-    task.executorId ?? "codex", task.taskKind ?? "general",
+    task.executorId ?? "codex", task.generationId ?? null, task.taskKind ?? "general",
     JSON.stringify(task.expectedOutputs ?? []),
     task.verification ? JSON.stringify(task.verification) : null,
     task.permissions ? JSON.stringify(task.permissions) : null,
@@ -273,7 +273,7 @@ export function updateTask(db: DatabaseSync, taskId: string | null, patch: Recor
     title: "title", goal: "goal", status: "status", updatedAt: "updated_at",
     deadline: "deadline", currentRunId: "current_run_id", nextAction: "next_action",
     resultSummary: "result_summary", waitingKind: "waiting_kind", conversationId: "conversation_id",
-    pendingInput: "pending_input", executorId: "executor_id", taskKind: "task_kind", executionMode: "execution_mode",
+    pendingInput: "pending_input", executorId: "executor_id", generationId: "generation_id", taskKind: "task_kind", executionMode: "execution_mode",
     projectId: "project_id", outputDir: "output_dir",
     methodId: "method_id", methodVersion: "method_version",
     harnessVariantId: "harness_variant_id",

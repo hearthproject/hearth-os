@@ -859,6 +859,8 @@ export class EvidenceStore extends ContextStore {
     // Runtime facts are recovered from the event stream directly; they do not
     // mutate any projection table.
     if (event.type.startsWith("runtime.")) return;
+    // Plugin lifecycle, automation and diagnostics are audited in the raw event log.
+    if (event.type.startsWith("plugin.")) return;
     switch (event.type) {
       case "task.created": return upsertTask(this.db, event.payload as TaskRecord);
       case "task.updated": return updateTask(this.db, event.taskId, event.payload as Record<string, unknown>);
@@ -1035,4 +1037,3 @@ export class EvidenceStore extends ContextStore {
     }
   }
 }
-

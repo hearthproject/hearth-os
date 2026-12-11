@@ -55,6 +55,7 @@ import { formatBytes, formatDuration, formatTime } from "../../lib/format.ts";
 import { getChatSelection, requestChat, setChatBusy, syncChatSelection, useChatSelection } from "../../lib/chat-selection.ts";
 import { copyToClipboard } from "../../lib/clipboard.ts";
 import { executorLabel } from "../../lib/labels.ts";
+import { PluginSlot } from "../../lib/plugin-contributions.tsx";
 import type {
   ChatAttachment,
   ChatMessageRecord,
@@ -352,6 +353,8 @@ export function ChatPageView({ page }: { page: Record<string, any> }) {
                 <InlineRun task={item.task} />
               </Suspense>
             ))}
+            <PluginSlot slot="chat.tool.views" className="chat-plugin-tool-views" />
+            <PluginSlot slot="chat.message.cards" className="chat-plugin-message-cards" />
             {sending && (
               <div className="typing-row run-status-row" role="status" aria-live="polite">
                 <Loader2 size={14} className="spin" />
@@ -1166,6 +1169,7 @@ export function ChatPageView({ page }: { page: Record<string, any> }) {
                 })}
               </div>
             )}
+            <PluginSlot slot="chat.composer.actions" className="composer-plugin-actions" />
             <textarea
               ref={composerRef}
               value={input}

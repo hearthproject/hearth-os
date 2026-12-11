@@ -5,11 +5,11 @@ import multipart from "@fastify/multipart";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { z } from "zod";
 import type { ChatAttachment, ChatMessageRecord, ContextUsageSnapshot, ExecutorHealth, ExecutorId, LibrarySearchHit, LocalProject, TaskRecord } from "@hearth/core";
-import { defaultConversationSettings, EXECUTOR_IDS, mergeConversationSettings } from "@hearth/core";
+import { defaultConversationSettings, isExecutorId, mergeConversationSettings } from "@hearth/core";
 import { loadCodexProfile, probeCodex, type CodexProfile } from "@hearth/codex-executor";
 import { BlobStore } from "./blob-store.ts";
 import { loadExecutorSettings, type ExecutorSettingsStore } from "./executor-settings.ts";
-import { executorName, resolveExecutorLocked } from "./executors.ts";
+import { executorName, listExecutors, resolveExecutorLocked } from "./executors.ts";
 import { executorHealth } from "./executor-runtime.ts";
 import type { ApprovalManager } from "./approvals.ts";
 import type { HearthService } from "./service.ts";
@@ -47,13 +47,15 @@ const attachmentSchema = z.object({
   bytes: z.number().int().min(0)
 }).strict();
 
+const executorIdSchema = z.string().trim().min(1).max(128).refine(isExecutorId, { message: "执行器 ID 格式不正确" });
+
 const conversationSettingsSchema = z.object({
-  executorEnabled: z.partialRecord(z.enum(EXECUTOR_IDS), z.boolean()).optional(),
+  executorEnabled: z.record(executorIdSchema, z.boolean()).optional(),
   approvalMode: z.enum(["necessary", "workspace", "full"]).optional(),
   executionMode: z.enum(["quick", "standard", "deep"]).optional(),
   collaborationMode: z.enum(["build", "plan"]).optional(),
   agentMode: z.enum(["single", "team"]).optional(),
-  preferredExecutorId: z.enum(EXECUTOR_IDS).nullable().optional()
+  preferredExecutorId: executorIdSchema.nullable().optional()
 }).strict();
 
 const goalSettingsSchema = z.object({
@@ -197,10 +199,10 @@ export async function registerChatRoutes(app: FastifyInstance, options: ChatRout
   const executorAvailability = (): Record<ExecutorId, boolean> => {
     const settings = executorSettings();
     const availability = {} as Record<ExecutorId, boolean>;
-    for (const id of EXECUTOR_IDS) {
-      availability[id] = options.executorHealth
-        ? options.executorHealth(id).canRun
-        : executorHealth(id, settings, executorSettingsPath).canRun;
+    for (const executor of listExecutors()) {
+      availability[executor.id] = options.executorHealth
+        ? options.executorHealth(executor.id).canRun
+        : executorHealth(executor.id, settings, executorSettingsPath).canRun;
     }
     return availability;
   };

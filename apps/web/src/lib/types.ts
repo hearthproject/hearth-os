@@ -36,6 +36,7 @@ import type {
   EffectStatus,
   EventEnvelope,
   EventWindow,
+  ExecutorCatalogResponse,
   ExecutorId,
   ExecutorModelBindingPatch,
   ExecutorModelBindingView,
@@ -166,6 +167,7 @@ export type {
   
   EventEnvelope,
   
+  ExecutorCatalogResponse,
   ExecutorId,
   ExecutorModelBindingPatch,
   ExecutorModelBindingView,
@@ -688,11 +690,7 @@ export interface ExecutorSettingsResponse {
   settings: ExecutorSettingsView;
 }
 
-export interface ExecutorListResponse {
-  executors: ExecutorView[];
-  preferredExecutorId: ExecutorId | null;
-  updatedAt: string | null;
-}
+export type ExecutorListResponse = ExecutorCatalogResponse;
 
 export interface ScheduleSnapshot {
   schedules: ScheduleRecord[];

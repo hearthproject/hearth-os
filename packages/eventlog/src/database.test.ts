@@ -304,6 +304,78 @@ describe("HearthStore", () => {
     migrated.close();
   });
 
+  it("upgrades v46 and v47 databases with generation pinning and plugin storage", () => {
+    for (const version of [46, 47]) {
+      const path = tempDb();
+      const store = new HearthStore(path);
+      store.close();
+
+      const legacy = new DatabaseSync(path);
+      legacy.exec(`
+        DROP TABLE IF EXISTS plugin_workflow_step_runs;
+        DROP TABLE IF EXISTS plugin_secrets;
+        ALTER TABLE tasks DROP COLUMN generation_id;
+        PRAGMA user_version = ${version};
+      `);
+      legacy.close();
+
+      const migrated = new HearthStore(path);
+      const taskColumns = migrated.db.prepare("PRAGMA table_info(tasks)").all() as Array<{ name: string }>;
+      const pluginTables = migrated.db.prepare(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('plugin_workflow_step_runs', 'plugin_secrets')"
+      ).all() as Array<{ name: string }>;
+      expect(taskColumns.some((column) => column.name === "generation_id")).toBe(true);
+      expect(pluginTables.map((row) => row.name).sort()).toEqual(["plugin_secrets", "plugin_workflow_step_runs"]);
+      expect(migrated.db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 48 });
+      migrated.close();
+    }
+  });
+
+  it("preserves legacy and plugin executor ids while a task pauses and resumes at the same generation", () => {
+    const store = new HearthStore(":memory:");
+    const createdAt = "2026-12-11T00:00:00.000Z";
+    const legacyIds = ["native", "codex", "deepseek-harness"] as const;
+    for (const executorId of legacyIds) {
+      const record = { ...task(`task-${executorId}`), executorId, generationId: "generation-legacy" };
+      store.appendEvent({ type: "task.created", taskId: record.id, payload: record });
+      expect(store.getTask(record.id)?.executorId).toBe(executorId);
+      expect(store.getTask(record.id)?.generationId).toBe("generation-legacy");
+    }
+
+    const legacyNull = { ...task("task-null-executor"), executorId: "codex", generationId: "generation-null" };
+    store.appendEvent({ type: "task.created", taskId: legacyNull.id, payload: legacyNull });
+    store.db.prepare("UPDATE tasks SET executor_id = NULL WHERE id = ?").run(legacyNull.id);
+    expect(store.getTask(legacyNull.id)?.executorId).toBe("codex");
+
+    const pluginExecutor = "acme.customer-executor";
+    const pinned = { ...task("task-plugin-executor"), executorId: pluginExecutor, generationId: "generation-pinned" };
+    store.appendEvent({ type: "task.created", taskId: pinned.id, payload: pinned });
+    expect(store.getTask(pinned.id)?.executorId).toBe(pluginExecutor);
+
+    store.appendEvent({
+      type: "task.updated",
+      taskId: pinned.id,
+      payload: { status: "paused", updatedAt: "2026-12-11T00:01:00.000Z" }
+    });
+    expect(store.getTask(pinned.id)).toMatchObject({
+      status: "paused",
+      executorId: pluginExecutor,
+      generationId: "generation-pinned"
+    });
+
+    store.appendEvent({
+      type: "task.updated",
+      taskId: pinned.id,
+      payload: { status: "queued", updatedAt: "2026-12-11T00:02:00.000Z" }
+    });
+    expect(store.getTask(pinned.id)).toMatchObject({
+      status: "queued",
+      executorId: pluginExecutor,
+      generationId: "generation-pinned"
+    });
+    store.close();
+  });
+
   it("migrates a schema v8 database without losing tasks, runs, or checkpoints", () => {
     const path = tempDb();
     const createdAt = "2026-11-05T00:00:00.000Z";

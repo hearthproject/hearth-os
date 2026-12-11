@@ -29,6 +29,7 @@ import type { ModelSettings } from "./model-settings.ts";
 import type { AgentModeResolution } from "./agent-mode.ts";
 import { nativePermissionsFor, withExtraToolPermissions, type NativeRunOptions, type NativeRunResult } from "./native-executor.ts";
 import type { EffectiveHarnessConfig } from "./evidence/variant.ts";
+import type { ExecutorAvailabilityContextV1, ExecutorContributionV1, ExecutorRunContextV1, ToolDescriptorV1 } from "@hearth/plugin-api";
 import type { DegradationDirective } from "./evidence/cost.ts";
 import type { PreparedWorkspace } from "./workspace.ts";
 import { wantsScreenshot } from "./task-intent.ts";
@@ -71,6 +72,8 @@ export interface ExecutorAttemptContext {
   fullPermission: boolean;
   operationLedger?: OperationLedger;
   runtimeJournal?: JournalSink;
+  /** Whether the task-pinned generation enables legacy workspace hooks. */
+  workspaceHooksEnabled?: boolean;
   isFullPermission?: (() => boolean) | undefined;
   contextSettings: ContextSettings;
   nativeSettings: ModelSettings | null;
@@ -81,7 +84,10 @@ export interface ExecutorAttemptContext {
   maxParallelTools?: number;
   activeThreadId?: string;
   extraNativeTools?: AgentTool[];
+  nativePromptSections?: string[];
+  pluginSystemPrompt?: string;
   skipBuiltinGoalTools?: boolean;
+  usePluginToolCatalog?: boolean;
   finishGuards?: Array<() => string | null>;
   mcpServers?: Record<string, { command: string; args?: string[]; env?: Record<string, string> }>;
   steering?: (() => AgentMessage[]) | undefined;
@@ -104,6 +110,9 @@ export interface ExecutorAttemptContext {
     source?: import("@hearth/agent-runtime").CassetteSource;
     onDivergence?: (info: { category: string; fingerprint: string; detail: Record<string, unknown> }) => void;
   };
+  /** Tools exposed to a plugin executor through the host gateway. */
+  nativeTools?: AgentTool[];
+  onInvokeNativeTool?: (call: { name: string; arguments: unknown; callId?: string }) => Promise<unknown>;
   onModelRequest?: (info: {
     requestFingerprint: string;
     messageCount: number;
@@ -207,11 +216,15 @@ export class NativeExecutorAdapter implements ExecutorAdapter {
       taskId: input.task.id,
       ...(input.operationLedger ? { operationLedger: input.operationLedger } : {}),
       ...(input.runtimeJournal ? { journalSink: input.runtimeJournal } : {}),
+      ...(input.workspaceHooksEnabled !== undefined ? { workspaceHooksEnabled: input.workspaceHooksEnabled } : {}),
       goalRoot: input.prepared.root,
       checkpointPolicy: { everyTurns: 5, everyToolCalls: 20, maxSnapshots: 40 },
       ...(resumable ? { resume: resumable } : {}),
       ...(input.extraNativeTools?.length ? { extraTools: input.extraNativeTools } : {}),
+      ...(input.nativePromptSections?.length ? { pluginPromptSections: input.nativePromptSections } : {}),
+      ...(input.pluginSystemPrompt !== undefined ? { pluginSystemPrompt: input.pluginSystemPrompt } : {}),
       ...(input.skipBuiltinGoalTools ? { skipBuiltinGoalTools: true } : {}),
+      ...(input.usePluginToolCatalog ? { usePluginToolCatalog: true } : {}),
       ...(input.harness ? { harness: input.harness } : {}),
       ...(input.degradation && input.degradation.step !== "none" ? { degradation: input.degradation } : {}),
       ...(input.finishGuards?.length ? { finishGuards: input.finishGuards } : {}),
@@ -417,12 +430,196 @@ export class DeepSeekHarnessExecutorAdapter implements ExecutorAdapter {
 }
 
 
+export type ExecutorContributionResolver = (
+  executorId: string,
+  generationId: string | null
+) => ExecutorContributionV1 | undefined;
+
+export type PinnedExecutorContributionResolver = (
+  executorId: string,
+  generationId: string | null
+) => ExecutorContributionV1 | undefined;
+
+/**
+ * Keeps a first-party legacy adapter callable while making visibility depend on
+ * the task's immutable generation. The static adapter still owns callbacks and
+ * runtime services; the Provider record owns enablement and pinning.
+ */
+export class GenerationBoundExecutorAdapter implements ExecutorAdapter {
+  constructor(
+    private readonly delegate: ExecutorAdapter,
+    private readonly resolveContribution: PinnedExecutorContributionResolver
+  ) {}
+
+  get id(): ExecutorId {
+    return this.delegate.id;
+  }
+
+  get supportsResume(): boolean {
+    return this.delegate.supportsResume;
+  }
+
+  canRun(input: ExecutorAvailabilityInput): ExecutorAvailability {
+    const contribution = this.resolveContribution(this.id, input.task.generationId ?? null);
+    if (!contribution) return { ok: false, reason: "执行器不在任务固定的 generation 中" };
+    return this.delegate.canRun(input);
+  }
+
+  execute(input: ExecutorInvocation): Promise<ExecutionOutcome> {
+    return this.delegate.execute(input);
+  }
+
+  resume(input: ExecutorInvocation & { resume: AgentResumeState }): Promise<ExecutionOutcome> {
+    return this.delegate.resume ? this.delegate.resume(input) : this.delegate.execute(input);
+  }
+}
+
+export class PluginExecutorAdapter implements ExecutorAdapter {
+  readonly supportsResume = true;
+
+  constructor(
+    readonly id: ExecutorId,
+    private readonly resolveContribution: ExecutorContributionResolver
+  ) {}
+
+  canRun(input: ExecutorAvailabilityInput): ExecutorAvailability {
+    const contribution = this.resolveContribution(this.id, input.task.generationId ?? null);
+    if (!contribution) return { ok: false, reason: "执行器插件未在当前 generation 中激活" };
+    if (!contribution.execute) return { ok: false, reason: "执行器插件未提供 execute 适配器" };
+    if (!contribution.canRun) return { ok: true };
+    const context: ExecutorAvailabilityContextV1 = {
+      generationId: input.task.generationId ?? "",
+      taskId: input.task.id,
+      taskTitle: input.task.title,
+      taskGoal: input.task.goal,
+      taskKind: input.task.taskKind ?? "general",
+      mode: input.task.mode ?? "build",
+      protocols: input.modelSettings?.protocol ? [input.modelSettings.protocol] : []
+    };
+    const result = contribution.canRun(context);
+    return result instanceof Promise ? { ok: false, reason: "执行器可用性检查必须是同步的" } : result;
+  }
+
+  execute(input: ExecutorInvocation): Promise<ExecutionOutcome> {
+    return this.run(input);
+  }
+
+  resume(input: ExecutorInvocation & { resume: AgentResumeState }): Promise<ExecutionOutcome> {
+    return this.run(input);
+  }
+
+  private async run(input: ExecutorInvocation): Promise<ExecutionOutcome> {
+    const contribution = this.resolveContribution(this.id, input.task.generationId ?? null);
+    if (!contribution) throw new Error(`执行器插件未在当前 generation 中激活：${this.id}`);
+    if (!input.nativeTools || !input.onInvokeNativeTool) {
+      throw new Error(`执行器插件 ${this.id} 缺少宿主工具网关`);
+    }
+    const permissions = withExtraToolPermissions(nativePermissionsFor(input.task, input.prepared), input.nativeTools);
+    const toolNames = new Set(permissions.tools);
+    const tools = input.nativeTools.filter((tool) => toolNames.has(tool.definition.name));
+    const context: ExecutorRunContextV1 = {
+      generationId: input.task.generationId ?? "",
+      taskId: input.task.id,
+      runId: input.run.id,
+      title: input.task.title,
+      goal: input.task.goal,
+      taskKind: input.task.taskKind ?? "general",
+      mode: input.mode ?? input.task.mode ?? "build",
+      workspaceRoot: input.prepared.root,
+      outDir: input.prepared.outDir,
+      prompt: input.prompt,
+      resumePrompt: input.resumePrompt ?? null,
+      resume: input.resume ?? null,
+      budget: input.budget as unknown as ExecutorRunContextV1["budget"],
+      permissions: {
+        readRoots: [...permissions.readRoots],
+        writeRoots: [...permissions.writeRoots],
+        networkHosts: [...(permissions.networkHosts ?? [])],
+        tools: [...permissions.tools]
+      },
+      tools: tools.map((tool) => ({ definition: pluginToolDescriptor(tool) })),
+      promptSections: [
+        ...(input.pluginSystemPrompt ? [input.pluginSystemPrompt] : []),
+        ...(input.nativePromptSections ?? [])
+      ],
+      signal: input.signal,
+      callTool: async (call) => {
+        const result = await input.onInvokeNativeTool!(call);
+        return result && typeof result === "object" && "content" in result
+          ? result as ExecutorRunContextV1["callTool"] extends (value: unknown) => Promise<infer T> ? T : never
+          : {
+              content: `工具 ${call.name} 返回了无效结果`,
+              isError: true,
+              error: { code: "INVALID_TOOL_RESULT" }
+            };
+      },
+      onProgress: (event) => input.onProgress({
+        kind: event.kind,
+        message: event.message,
+        ...(event.detail ? { detail: event.detail as TaskProgressDetail } : {})
+      })
+    };
+    const result = input.resume && contribution.resume
+      ? await contribution.resume({ ...context, resume: input.resume })
+      : contribution.execute
+        ? await contribution.execute(context)
+        : null;
+    if (!result) throw new Error(`执行器插件未提供运行适配器：${this.id}`);
+    return {
+      status: result.status,
+      finalResponse: result.finalResponse,
+      usage: result.usage as unknown as RunUsage | null,
+      ...(result.turns === undefined ? {} : { turns: result.turns }),
+      ...(result.toolCalls === undefined ? {} : { toolCalls: result.toolCalls }),
+      threadId: result.threadId ?? null,
+      label: result.label ?? `${contribution.displayName} / ${this.id}`,
+      question: result.question ?? null,
+      ...(result.planPath ? { planPath: result.planPath } : {}),
+      ...(result.planMarkdown ? { planMarkdown: result.planMarkdown } : {}),
+      ...(result.planSubmitted === undefined ? {} : { planSubmitted: result.planSubmitted }),
+      ...(result.waitingKind ? { waitingKind: result.waitingKind } : {}),
+      ...(result.resume === undefined ? {} : { resume: result.resume as AgentResumeState }),
+      ...(result.failure ? { failure: result.failure as unknown as AgentFailure } : {}),
+      ...(result.budgetExhaustion ? { budgetExhaustion: result.budgetExhaustion as unknown as Pick<BudgetExhaustion, "dimension" | "limit"> } : {}),
+      ...(result.team ? { team: result.team as unknown as TeamOutcome } : {})
+    };
+  }
+}
+
+function pluginToolDescriptor(tool: AgentTool): ToolDescriptorV1 {
+  const effect = tool.definition.effect;
+  return {
+    name: tool.definition.name,
+    description: tool.definition.description,
+    parameters: tool.definition.parameters,
+    effect: effect === "read"
+      ? "read"
+      : effect === "local_write"
+        ? "write"
+        : effect === "external_write"
+          ? "external-side-effect"
+          : effect === "destructive"
+            ? "process"
+            : "none",
+    idempotency: tool.definition.idempotency === "idempotent"
+      ? "supported"
+      : tool.definition.idempotency === "at-most-once"
+        ? "required"
+        : tool.definition.idempotency === "non-idempotent"
+          ? "not-supported"
+          : "none",
+    resources: (tool.definition.resources ?? []).map(String),
+    approval: tool.definition.approval === "always" ? "always" : tool.definition.approval === "on-write" ? "policy" : "never",
+    timeoutMs: tool.definition.timeoutMs ?? 120_000,
+    audited: tool.definition.audited === true
+  };
+}
 export function createExecutorAdapters(input: {
   native: NativeRunner;
   codex: CodexRunner;
   deepseek?: DshRunner;
   settingsPath: string;
-}): Record<ExecutorId, ExecutorAdapter> {
+}): Readonly<Partial<Record<ExecutorId, ExecutorAdapter>>> {
   const deepseek = input.deepseek ?? runDeepSeekHarness;
   return {
     native: new NativeExecutorAdapter(input.native),

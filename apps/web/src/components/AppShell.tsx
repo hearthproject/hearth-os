@@ -4,12 +4,15 @@ import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { api } from "../lib/api.ts";
 import { FOOTER_NAV, MAIN_NAV, type NavItem } from "../lib/navigation.ts";
+import { PluginNavLink, usePluginNav } from "../lib/plugin-contributions.tsx";
 import { prefetchRoute } from "../lib/route-loaders.ts";
 import { HearthMark } from "./HearthMark.tsx";
 import { CommandPalette } from "./CommandPalette.tsx";
 import { ConversationSidebar } from "./ConversationSidebar.tsx";
 
 export function AppShell() {
+  const pluginMainNav = usePluginNav("main");
+  const pluginFooterNav = usePluginNav("footer");
   const { pathname } = useLocation();
   const [commandOpen, setCommandOpen] = useState(false);
   const executorsQuery = useQuery({ queryKey: ["executors"], queryFn: api.executors, refetchInterval: 30_000 });
@@ -58,6 +61,7 @@ export function AppShell() {
           {MAIN_NAV.map((item) => (
             <NavRow key={item.id} item={item} />
           ))}
+          {pluginMainNav.map((item) => <PluginNavLink key={item.id} item={item} />)}
         </nav>
 
         <ConversationSidebar />
@@ -65,6 +69,7 @@ export function AppShell() {
         {FOOTER_NAV.map((item) => (
           <NavRow key={item.id} item={item} />
         ))}
+        {pluginFooterNav.map((item) => <PluginNavLink key={item.id} item={item} />)}
 
         {connectionIssue && (
           <NavLink to={connectionIssue.to} className="connection-state" data-connection-state="degraded">
@@ -84,6 +89,7 @@ export function AppShell() {
         {MAIN_NAV.map((item) => (
           <NavRow key={item.id} item={item} mobile />
         ))}
+        {pluginMainNav.map((item) => <PluginNavLink key={`mobile:${item.id}`} item={item} mobile />)}
         <button className="mobile-nav-item" onClick={() => setCommandOpen(true)}>
           <Command size={19} />
           <span>搜索</span>

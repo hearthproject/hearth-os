@@ -16,7 +16,6 @@
   "ignore": [
     "scripts/**",
     "bench/fixtures/**",
-    "apps/desktop-tauri/src-tauri/target/**",
     "apps/server/src/library/mcp-main.ts",
     "apps/server/src/library/mcp-server.ts",
     "apps/server/src/mcp-bridge-main.ts",

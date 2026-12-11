@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import fastifyStatic from "@fastify/static";
 import Fastify, { LogController, type FastifyReply } from "fastify";
 import type { EventEnvelope, ExecutorHealth, ExecutorId, ExecutorView, TaskRecord } from "@hearth/core";
-import { APPROVAL_MODES, APPROVAL_STATUSES, AUTONOMY_LEVELS, DELEGATION_WORKSPACE_POLICIES, DEVICE_CAPABILITY_KINDS, EFFECT_STATUSES, EXECUTOR_IDS, MCP_TRANSPORTS, MEMORY_CONFIDENCES, MEMORY_KINDS, MEMORY_ORIGINS, MEMORY_RETENTIONS, MEMORY_SENSITIVITIES, MEMORY_TAINT_STATES, MEMORY_TIERS, MEMORY_TRUST_LEVELS, RECONCILE_STATUSES, RUN_STATUSES, SOURCE_KINDS, TRIGGER_KINDS } from "@hearth/core";
+import { APPROVAL_MODES, APPROVAL_STATUSES, AUTONOMY_LEVELS, DELEGATION_WORKSPACE_POLICIES, DEVICE_CAPABILITY_KINDS, EFFECT_STATUSES, isExecutorId, MCP_TRANSPORTS, MEMORY_CONFIDENCES, MEMORY_KINDS, MEMORY_ORIGINS, MEMORY_RETENTIONS, MEMORY_SENSITIVITIES, MEMORY_TAINT_STATES, MEMORY_TIERS, MEMORY_TRUST_LEVELS, RECONCILE_STATUSES, RUN_STATUSES, SOURCE_KINDS, TRIGGER_KINDS } from "@hearth/core";
 import { HearthStore, type PageOptions } from "@hearth/eventlog";
 import { installBackgroundTaskRegistry } from "../background-tasks.ts";
 import { loadCodexProfile, runCodex } from "@hearth/codex-executor";
@@ -96,12 +96,14 @@ import { McpServerError, McpServerService } from "../mcp-servers.ts";
 import { McpRegistryClient, McpRegistryError } from "../mcp-registry.ts";
 
 
+const executorIdSchema = z.string().trim().min(1).max(128).refine(isExecutorId, { message: "执行器 ID 格式不正确" });
+
 export const createTaskSchema = z.object({
   title: z.string().trim().min(1).max(120).optional(),
   goal: z.string().trim().min(1).max(4000).optional(),
   textInput: z.string().max(100_000).optional(),
   sourceItemIds: z.array(z.string().trim().min(1).max(80)).max(20).optional(),
-  executorId: z.enum(EXECUTOR_IDS).optional(),
+  executorId: executorIdSchema.optional(),
   taskKind: z.enum(["delivery", "workspace", "general"]).optional(),
   expectedOutputs: z.array(z.string().trim().min(1).max(200)).max(20).optional(),
   verification: z.unknown().optional(),
@@ -220,7 +222,7 @@ export const contextQuerySchema = z.object({
 }).strict();
 
 export const confirmHandoffSchema = z.object({
-  executorId: z.enum(EXECUTOR_IDS)
+  executorId: executorIdSchema
 }).strict();
 
 export const delegationPermissionsSchema = z.object({
@@ -236,7 +238,7 @@ export const delegationPermissionsSchema = z.object({
 
 export const createDelegationSchema = z.object({
   goalSlice: z.string().trim().min(1).max(4000),
-  targetExecutor: z.enum(EXECUTOR_IDS),
+  targetExecutor: executorIdSchema,
   contextPackRef: z.string().trim().min(1).max(1000),
   contextPack: z.record(z.string(), z.unknown()).optional(),
   workspacePolicy: z.enum(DELEGATION_WORKSPACE_POLICIES).optional(),
@@ -490,10 +492,10 @@ export const optionalExecutorText = (max: number) =>
 
 export const executorSettingsSchema = z.object({
   defaultApprovalMode: z.enum(["necessary", "workspace", "full"]).optional(),
-  preferredExecutorId: z.enum(EXECUTOR_IDS).nullable().optional(),
+  preferredExecutorId: executorIdSchema.nullable().optional(),
   followUpMode: z.enum(["queue", "steer"]).optional(),
   reasoningEffort: z.enum(["off", "minimal", "low", "medium", "high", "max"]).optional(),
-  executors: z.partialRecord(z.enum(EXECUTOR_IDS), z.object({
+  executors: z.record(executorIdSchema, z.object({
     command: optionalExecutorText(1000),
     executablePath: optionalExecutorText(2000),
     installMode: z.enum(["managed", "existing", "detected"]).optional(),
@@ -507,7 +509,7 @@ export const scheduleSchema = z.object({
   prompt: z.string().trim().min(1).max(20_000),
   cron: z.string().trim().min(1).max(2_000).optional(),
   timezone: z.string().trim().min(1).max(80).optional(),
-  executorId: z.enum(EXECUTOR_IDS).optional(),
+  executorId: executorIdSchema.optional(),
   approvalMode: z.enum(["necessary", "workspace", "full"]).optional(),
   taskKind: z.enum(["delivery", "workspace", "general"]).optional(),
   enabled: z.boolean().optional(),
