@@ -6,7 +6,6 @@ import type { HearthStore } from "@hearth/eventlog";
 import {
   HOST_RENDERERS,
   UI_SLOTS,
-  createEmptyManifest,
   pluginDiagnostic,
   isTrustedLocalComponent,
   type ContributionProbeContextV1,
@@ -1458,8 +1457,4 @@ export class PlanValidationError extends PluginHostError {
   constructor(readonly diagnostics: PluginDiagnosticV1[]) {
     super("INVALID_PLAN", diagnostics.find((item) => item.severity === "error" || item.severity === "fatal")?.message ?? "插件计划校验失败", { diagnostics });
   }
-}
-
-export function defaultBuiltinManifest(id: string, name: string): HearthPluginManifestV1 {
-  return createEmptyManifest(id, name);
 }

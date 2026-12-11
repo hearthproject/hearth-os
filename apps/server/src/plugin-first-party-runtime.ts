@@ -46,7 +46,6 @@ export const FIRST_PARTY_PROMPTS_PLUGIN_ID = "hearth.prompts";
 export const FIRST_PARTY_HOOKS_PLUGIN_ID = "hearth.hooks-compat";
 export const NATIVE_SYSTEM_PROMPT_ID = "hearth.prompt.native-system";
 
-export type FirstPartyExecutorPluginId = (typeof FIRST_PARTY_EXECUTOR_PLUGIN_IDS)[LegacyExecutorId];
 
 type ExecutorDescriptor = Pick<
   ExecutorContributionV1,

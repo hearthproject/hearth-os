@@ -386,7 +386,3 @@ export function preparePluginPlan(input: {
     approvalReasons: [...new Set(approvalReasons)]
   };
 }
-
-export function planConfigHash(plan: PluginChangePlanV1): string {
-  return contentHash({ planId: plan.planId, base: plan.baseGenerationId, target: plan.targetProfile });
-}

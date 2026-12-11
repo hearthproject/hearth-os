@@ -8,13 +8,11 @@ import type {
 } from "@hearth/agent-runtime";
 import type {
   HearthPluginManifestV1,
-  JsonObject,
   PluginChangePlanV1,
   PluginGenerationRequestV1,
   PromptSectionContributionV1,
   RuntimeToolContributionV1,
-  ToolDescriptorV1,
-  UiSlot
+  ToolDescriptorV1
 } from "@hearth/plugin-api";
 import { diffGenerations } from "@hearth/plugin-manager";
 import { StaleGenerationError, type PluginHost } from "./plugin-host.ts";
@@ -455,16 +453,6 @@ export async function composePluginPromptContributions(input: {
   return output;
 }
 
-export async function composePluginPromptSections(input: Parameters<typeof composePluginPromptContributions>[0]): Promise<string[]> {
-  return (await composePluginPromptContributions(input)).map((section) => section.formatted);
-}
-
-export function pluginUiBySlot(host: PluginHost, slot: UiSlot, generationId?: string | null): JsonObject[] {
-  return host.capabilitiesFor(generationId ?? host.generationId).ui
-    .filter((contribution) => contribution.slot === slot)
-    .sort((left, right) => right.priority - left.priority || left.id.localeCompare(right.id))
-    .map((contribution) => contribution as unknown as JsonObject);
-}
 
 export function builtinPluginManifest(id: string, name: string, contribution: Partial<HearthPluginManifestV1["contributions"]> = {}): HearthPluginManifestV1 {
   return {

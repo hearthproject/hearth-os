@@ -90,9 +90,6 @@ export function usePluginUi(slot?: UiSlot): PluginUiEntry[] {
     .sort((left, right) => right.contribution.priority - left.contribution.priority), [slot, state.entries]);
 }
 
-export function usePluginUiState(): PluginUiState {
-  return useContext(PluginUiContext);
-}
 
 export interface PluginNavView {
   id: string;
