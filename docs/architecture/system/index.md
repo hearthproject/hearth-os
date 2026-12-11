@@ -20,6 +20,7 @@ description: 按运行时模块说明 Hearth OS 的代码结构、状态机与�
 - [知识本体与指代消解](./knowledge-ontology.md)
 - [MCP 与任务委派](./mcp-and-delegation.md)
 - [模型接入与执行器适配](./model-and-executors.md)
+- [插件运行时与 Generation](./plugin-runtime.md)
 - [可观测性与首次引导](./observability-and-onboarding.md)
 - [运行时操作与恢复闸门](./runtime-operations.md)
 - [任务执行调度器](./scheduler.md)

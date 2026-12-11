@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import fastifyStatic from "@fastify/static";
 import Fastify, { LogController, type FastifyReply } from "fastify";
 import type { EventEnvelope, ExecutorHealth, ExecutorId, ExecutorView, TaskRecord } from "@hearth/core";
-import { APPROVAL_MODES, APPROVAL_STATUSES, AUTONOMY_LEVELS, DELEGATION_WORKSPACE_POLICIES, DEVICE_CAPABILITY_KINDS, EFFECT_STATUSES, EXECUTOR_IDS, MCP_TRANSPORTS, MEMORY_CONFIDENCES, MEMORY_KINDS, MEMORY_ORIGINS, MEMORY_RETENTIONS, MEMORY_SENSITIVITIES, MEMORY_TAINT_STATES, MEMORY_TIERS, MEMORY_TRUST_LEVELS, RECONCILE_STATUSES, RUN_STATUSES, SOURCE_KINDS, TRIGGER_KINDS, resolveTaskPermissions } from "@hearth/core";
+import { APPROVAL_MODES, APPROVAL_STATUSES, AUTONOMY_LEVELS, DELEGATION_WORKSPACE_POLICIES, DEVICE_CAPABILITY_KINDS, EFFECT_STATUSES, MCP_TRANSPORTS, MEMORY_CONFIDENCES, MEMORY_KINDS, MEMORY_ORIGINS, MEMORY_RETENTIONS, MEMORY_SENSITIVITIES, MEMORY_TAINT_STATES, MEMORY_TIERS, MEMORY_TRUST_LEVELS, RECONCILE_STATUSES, RUN_STATUSES, SOURCE_KINDS, TRIGGER_KINDS, resolveTaskPermissions } from "@hearth/core";
 import { HearthStore, type PageOptions } from "@hearth/eventlog";
 import { installBackgroundTaskRegistry } from "./background-tasks.ts";
 import { loadCodexProfile, runCodex } from "@hearth/codex-executor";
@@ -28,7 +28,7 @@ import { clearExecutorHealthCache, executorHealth as readExecutorHealth, executo
 import { findCodexBinary, installDshTeamRuntime, installExecutorRuntime, type ExecutorInstallProgress } from "./executor-installer.ts";
 import { clearTeamCapabilityCache, teamCapabilityFor } from "./team-capability.ts";
 import { applyExecutorModelReadiness } from "./executor-readiness.ts";
-import { EXECUTORS } from "./executors.ts";
+import { listExecutors } from "./executors.ts";
 import { ScheduleError, ScheduleService } from "./schedules.ts";
 import { chatModelConfigured, viewModelSettings } from "./model-settings.ts";
 import { completeChat } from "./model-client.ts";
@@ -105,6 +105,9 @@ import { registerRoutesA } from "./app/routes-a.ts";
 import { registerRoutesB } from "./app/routes-b.ts";
 import { registerRoutesC } from "./app/routes-c.ts";
 import { registerRoutesD } from "./app/routes-d.ts";
+import { PluginHost, pluginRuntimeMode } from "./plugin-host.ts";
+import { PluginAutomationService } from "./plugin-automations.ts";
+import { registerPluginRoutes } from "./plugin-routes.ts";
 
 export interface BuildServerOptions {
   store?: HearthStore;
@@ -307,6 +310,37 @@ export async function buildServer(options: BuildServerOptions = {}) {
   const desktop = new DesktopService(service, options.deviceFrameRoot ?? DEVICE_FRAME_DIR, security);
   const modelSettingsPath = options.modelSettingsPath ?? MODEL_SETTINGS_PATH;
   const executorSettingsPath = options.executorSettingsPath ?? EXECUTOR_SETTINGS_PATH;
+  const pluginHost = new PluginHost({
+    store,
+    dataDir: options.dataDir ?? DATA_DIR,
+    mode: pluginRuntimeMode(),
+    executorSettingsPath,
+    secretBox,
+    kernelServices: {
+      service,
+      context: contextBroker,
+      memory,
+      skills,
+      mcp: mcpServers
+    }
+  });
+  await pluginHost.initialize();
+  service.setGenerationIdProvider(() => pluginHost.generationId);
+  const pluginAutomations = new PluginAutomationService({ host: pluginHost, service });
+  const unsubscribePluginOperations = pluginHost.onOperation((event) => {
+    const envelope = store.appendEvent({
+      type: event.type,
+      taskId: event.type === "plugin.operation.started" || event.type === "plugin.operation.settled"
+        ? event.operation.taskId
+        : null,
+      payload: event
+    });
+    service.bus.publish(envelope);
+  });
+  const unsubscribePluginDiagnostics = pluginHost.onDiagnostic((diagnostic) => {
+    const envelope = store.appendEvent({ type: "plugin.diagnostic.updated", payload: diagnostic });
+    service.bus.publish(envelope);
+  });
   const executorSettingsStore = new ExecutorSettingsStore(store, executorSettingsPath);
   const modelRegistry = new ModelRegistry({
     store,
@@ -408,7 +442,7 @@ export async function buildServer(options: BuildServerOptions = {}) {
       const settings = selectedExecutorModel();
       return Boolean(settings && chatModelConfigured(settings));
     },
-    readyExecutorIds: () => EXECUTORS.map((executor) => executor.id).filter((id) => executorHealth(id).canRun),
+    readyExecutorIds: () => listExecutors().map((executor) => executor.id).filter((id) => executorHealth(id).canRun),
     memoryAutoCapture: () => memory.settings().autoCapture
   });
   const goals = new GoalService({
@@ -477,6 +511,7 @@ export async function buildServer(options: BuildServerOptions = {}) {
         skills,
         attachmentRoot,
         evidence,
+        pluginHost,
         executorSettingsPath,
         executorSettingsProvider: () => executorSettingsStore.load(),
         executorHealth,
@@ -689,11 +724,12 @@ export async function buildServer(options: BuildServerOptions = {}) {
 
   const taskOverviews = new TaskOverviewService(store, (task) => modelSettingsForExecutor(task.executorId ?? "native"));
 
-  const ctx = { options, ownsStore, store, backgroundTasks, serverStartedAt, service, observability, metrics, tenants, workers, logger, nativeRun, worktrees, taskGit, context, ontology, mentions, contextBroker, ontologyWriter, secretBox, sources, effectExecutor, memory, library, mcpRegistry, mcpServers, skills, libraryMcp, projects, dossiers, workstyle, supervision, security, leases, delegations, backups, reconcile, approvals, backgroundTools, desktop, modelSettingsPath, executorSettingsPath, executorSettingsStore, modelRegistry, webSearch, settingsMigrations, modelSettingsForExecutor, selectedExecutorId, selectedExecutorModel, conversationContext, codexProfile, codexEnv, attachmentRoot, im, executorHealth, verifyModelBinding, harnessBinding, onboarding, goals, plans, evidenceDataDir, evidenceStore, pricing, evalRepoPath, evidence, replayService, scheduler, schedules, maintenance, health, diagnostics, systemStatus, restore, sendBackupFailure, taskOverviews };
+  const ctx = { options, ownsStore, store, backgroundTasks, serverStartedAt, service, observability, metrics, tenants, workers, logger, nativeRun, worktrees, taskGit, context, ontology, mentions, contextBroker, ontologyWriter, secretBox, sources, effectExecutor, memory, library, mcpRegistry, mcpServers, skills, libraryMcp, projects, dossiers, workstyle, supervision, security, leases, delegations, backups, reconcile, approvals, backgroundTools, desktop, modelSettingsPath, executorSettingsPath, executorSettingsStore, modelRegistry, webSearch, settingsMigrations, modelSettingsForExecutor, selectedExecutorId, selectedExecutorModel, conversationContext, codexProfile, codexEnv, attachmentRoot, im, executorHealth, verifyModelBinding, harnessBinding, onboarding, goals, plans, evidenceDataDir, evidenceStore, pricing, evalRepoPath, evidence, replayService, scheduler, schedules, maintenance, health, diagnostics, systemStatus, restore, sendBackupFailure, taskOverviews, pluginHost, pluginAutomations };
   await registerRoutesA(app, ctx);
   await registerRoutesB(app, ctx);
   await registerRoutesC(app, ctx);
   await registerRoutesD(app, ctx);
+  await registerPluginRoutes(app, pluginHost, pluginAutomations);
 
   const hasWeb = options.serveWeb !== false && existsSync(join(WEB_DIST, "index.html"));
   if (hasWeb) await app.register(fastifyStatic, { root: WEB_DIST });
@@ -703,11 +739,23 @@ export async function buildServer(options: BuildServerOptions = {}) {
       goals.recoverOnBoot();
       plans.recoverOnBoot();
       scheduler.start();
+      pluginAutomations.start();
       goals.start();
     } else {
       options.hostKernel?.ready();
     }
   }
+
+  app.decorate("pluginHost", pluginHost);
+  app.decorate("pluginAutomations", pluginAutomations);
+  app.addHook("onClose", async () => {
+    unsubscribePluginOperations();
+    unsubscribePluginDiagnostics();
+    await pluginAutomations.stop();
+    await scheduler?.stop();
+    await pluginHost.close();
+    if (ownsStore) store.close();
+  });
 
   app.setNotFoundHandler((request, reply) => {
     if (hasWeb && request.method === "GET" && !request.url.startsWith("/api/")) {
@@ -731,6 +779,3 @@ export async function buildServer(options: BuildServerOptions = {}) {
 
   return app;
 }
-
-
-

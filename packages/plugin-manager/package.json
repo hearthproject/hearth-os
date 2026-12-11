@@ -1,0 +1,14 @@
+{
+  "name": "@hearth/plugin-manager",
+  "version": "0.9.1",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@hearth/eventlog": "0.9.1",
+    "@hearth/plugin-api": "0.9.1",
+    "ajv": "^8.20.0"
+  }
+}

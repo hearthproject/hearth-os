@@ -18,11 +18,46 @@ export const TASK_STATUSES = [
 
 export type TaskStatus = (typeof TASK_STATUSES)[number];
 
-export const EXECUTOR_IDS = ["native", "codex", "deepseek-harness"] as const;
-export type ExecutorId = (typeof EXECUTOR_IDS)[number];
+/**
+ * Executor IDs stored before the plugin architecture. These values are a
+ * permanent compatibility contract and must never be removed or renamed.
+ */
+export const LEGACY_EXECUTOR_IDS = ["native", "codex", "deepseek-harness"] as const;
+export type LegacyExecutorId = (typeof LEGACY_EXECUTOR_IDS)[number];
+
+/** Backwards-compatible alias used by existing callers. */
+export const EXECUTOR_IDS = LEGACY_EXECUTOR_IDS;
+export type ExecutorId = string;
 
 export const FIRST_CLASS_EXECUTOR_IDS = ["deepseek-harness", "codex", "native"] as const;
 export type FirstClassExecutorId = (typeof FIRST_CLASS_EXECUTOR_IDS)[number];
+
+const EXECUTOR_ID_PATTERN = /^[a-z0-9](?:[a-z0-9._-]{0,126}[a-z0-9])?$/;
+
+/** Plugin executor IDs use the same portable slug grammar as plugin IDs. */
+export function isExecutorId(value: unknown): value is ExecutorId {
+  return typeof value === "string" && EXECUTOR_ID_PATTERN.test(value);
+}
+
+export function isLegacyExecutorId(value: unknown): value is LegacyExecutorId {
+  return typeof value === "string" && (LEGACY_EXECUTOR_IDS as readonly string[]).includes(value);
+}
+
+/** Adds missing legacy keys without discarding dynamically registered IDs. */
+export function completeExecutorFlags(
+  input: Partial<Record<ExecutorId, boolean | undefined>> | null | undefined,
+  defaults: Partial<Record<ExecutorId, boolean | undefined>> = {}
+): Record<ExecutorId, boolean> {
+  const output: Record<ExecutorId, boolean> = {};
+  for (const id of LEGACY_EXECUTOR_IDS) output[id] = input?.[id] ?? defaults[id] ?? false;
+  for (const [id, enabled] of Object.entries(input ?? {})) {
+    if (enabled !== undefined) output[id] = enabled;
+  }
+  for (const [id, enabled] of Object.entries(defaults)) {
+    if (output[id] === undefined && enabled !== undefined) output[id] = enabled;
+  }
+  return output;
+}
 
 export const APPROVAL_MODES = ["necessary", "workspace", "full"] as const;
 export type ApprovalMode = (typeof APPROVAL_MODES)[number];
@@ -107,8 +142,7 @@ export function defaultConversationSettings(
   approvalMode: ApprovalMode = "full",
   enabled: Partial<Record<ExecutorId, boolean | undefined>> = { native: true, codex: true }
 ): ConversationSettings {
-  const executorEnabled = {} as Record<ExecutorId, boolean>;
-  for (const id of EXECUTOR_IDS) executorEnabled[id] = enabled[id] ?? false;
+  const executorEnabled = completeExecutorFlags(enabled);
   return {
     executorEnabled,
     approvalMode,
@@ -124,10 +158,7 @@ export function mergeConversationSettings(
   patch: ConversationSettingsPatch | null | undefined
 ): ConversationSettings {
   const base = current ?? defaultConversationSettings();
-  const executorEnabled = {} as Record<ExecutorId, boolean>;
-  for (const id of EXECUTOR_IDS) {
-    executorEnabled[id] = patch?.executorEnabled?.[id] ?? base.executorEnabled?.[id] ?? false;
-  }
+  const executorEnabled = completeExecutorFlags(patch?.executorEnabled, base.executorEnabled);
   return {
     executorEnabled,
     executionMode: patch?.executionMode ?? base.executionMode ?? "standard",
@@ -192,12 +223,30 @@ export interface ExecutorView {
   provider?: string | undefined;
   experimental?: boolean | undefined;
   supportsResume?: boolean | undefined;
+  modelProtocols?: ModelProtocol[] | undefined;
+  generationId?: string | undefined;
   runtime: ExecutorRuntimeSettings;
   health: ExecutorHealth;
   modelBinding?: ExecutorModelBindingView | undefined;
   effectiveModel: ModelSettingsView | null;
   /** Team capability for this executor; absent means single-only. */
   teamCapability?: ExecutorTeamCapability | undefined;
+}
+
+/** Dynamic executor listing. Legacy IDs stay present while plugin IDs are sparse. */
+export interface ExecutorCatalogView {
+  schemaVersion: 1;
+  generationId: string | null;
+  entries: ExecutorView[];
+  byId: Record<ExecutorId, ExecutorView>;
+}
+
+export interface ExecutorCatalogResponse {
+  executors: ExecutorView[];
+  executorCatalog: ExecutorCatalogView;
+  legacyExecutorIds: LegacyExecutorId[];
+  preferredExecutorId: ExecutorId | null;
+  updatedAt: string | null;
 }
 
 export type ReasoningEffort = "off" | "minimal" | "low" | "medium" | "high" | "max";
@@ -486,6 +535,8 @@ export interface TaskRecord {
   waitingKind?: "plan_approval" | "needs_input";
   conversationId?: string | null;
   executorId?: ExecutorId;
+  /** Immutable plugin generation pinned when the task is created. */
+  generationId?: string | null;
   taskKind?: TaskKind;
   expectedOutputs?: string[];
   /** Optional acceptance spec run before the task is allowed to complete. */

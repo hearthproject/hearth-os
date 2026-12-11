@@ -1,10 +1,10 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { TaskRecord } from "@hearth/core";
 import type { AgentTool } from "@hearth/agent-runtime";
-import { NATIVE_PLAN_TOOL_NAMES, deliveryToolsFor, directReadTool, dedupeTools, refreshNativeResume, nativePermissionsFor, nativeProgressForEvent, nativeSystemPrompt, withPlanTools } from "./native-executor.ts";
+import { NATIVE_PLAN_TOOL_NAMES, deliveryToolsFor, directReadTool, dedupeTools, refreshNativeResume, nativePermissionsFor, nativeProgressForEvent, nativeSystemPrompt, nativeToolCatalog, withPlanTools, workspaceHooksFor } from "./native-executor.ts";
 import { jsonDeliverableIssue, normalizeJsonDeliverables } from "./evidence/deliverable-normalization.ts";
 import { createBuiltinTools, defaultTaskPermissions, runAgent } from "@hearth/agent-runtime";
 import { wantsDirectFileRead } from "./task-intent.ts";
@@ -92,6 +92,44 @@ describe("native tool assembly", () => {
     for (const tool of ["write_file", "edit_file", "apply_patch", "finish_task", "run_tests"]) {
       expect(NATIVE_PLAN_TOOL_NAMES).not.toContain(tool);
     }
+  });
+
+  it("does not load trusted workspace hooks when the pinned generation disables compatibility", () => {
+    const root = mkdtempSync(join(tmpdir(), "hearth-native-hooks-"));
+    const previous = process.env.HEARTH_TRUST_WORKSPACE_HOOKS;
+    try {
+      mkdirSync(join(root, ".hearth"), { recursive: true });
+      writeFileSync(join(root, ".hearth", "hooks.json"), JSON.stringify({
+        hooks: [{ event: "PreToolUse", command: "node hook.mjs" }]
+      }), "utf8");
+      process.env.HEARTH_TRUST_WORKSPACE_HOOKS = "1";
+      const prepared = { root, outDir: join(root, "out"), inputs: [] };
+      expect(workspaceHooksFor({ prepared, workspaceHooksEnabled: false }).hooks).toEqual([]);
+      expect(workspaceHooksFor({ prepared, workspaceHooksEnabled: true }).hooks).toHaveLength(1);
+    } finally {
+      if (previous === undefined) delete process.env.HEARTH_TRUST_WORKSPACE_HOOKS;
+      else process.env.HEARTH_TRUST_WORKSPACE_HOOKS = previous;
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it("uses the pinned plugin catalog as the only builtin source in plugin mode", () => {
+    const providerRead = {
+      definition: {
+        name: "read_file",
+        description: "generation-pinned read provider",
+        parameters: { type: "object" },
+        effect: "read" as const
+      },
+      execute: async () => ({ content: "plugin provider" })
+    } as AgentTool;
+    const pluginCatalog = nativeToolCatalog({ pluginMode: true, extraTools: [providerRead] });
+    expect(pluginCatalog.filter((tool) => tool.definition.name === "read_file")).toHaveLength(1);
+    expect(pluginCatalog.find((tool) => tool.definition.name === "read_file")?.definition.description)
+      .toBe("generation-pinned read provider");
+    const legacyCatalog = nativeToolCatalog({ pluginMode: false, extraTools: [providerRead] });
+    expect(legacyCatalog.filter((tool) => tool.definition.name === "read_file")).toHaveLength(1);
+    expect(legacyCatalog.find((tool) => tool.definition.name === "read_file")?.definition.description)
+      .not.toBe("generation-pinned read provider");
   });
 
   it("dedupes tool definitions so upstream providers never receive duplicate finish_task entries", () => {

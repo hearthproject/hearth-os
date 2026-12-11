@@ -37,11 +37,11 @@ import type {
   TaskStatus,
   TaskVerificationSpec
 } from "@hearth/core";
-import { assertTransition, defaultConversationSettings, EXECUTOR_IDS, TASK_STATUS_LABELS, TASK_STATUSES } from "@hearth/core";
+import { assertTransition, defaultConversationSettings, TASK_STATUS_LABELS, TASK_STATUSES } from "@hearth/core";
 import { HearthStore, type PageOptions } from "@hearth/eventlog";
 import { resolveRepoPath } from "./config.ts";
 import { EventBus } from "./events.ts";
-import { executorName, resolveExecutorFromEnabled, resolveExecutorLocked } from "./executors.ts";
+import { executorName, listExecutors, resolveExecutorFromEnabled, resolveExecutorLocked } from "./executors.ts";
 import { buildTaskResultAnswer, buildTaskStatusMessage, selectPrimaryAnswerArtifact, summaryLooksLikePointer, TASK_ANSWER_FILE_BYTES_LIMIT } from "./task-status-messages.ts";
 import { GITHUB_NETWORK_HOSTS, wantsGithubAccess, wantsPublicWebResearch } from "./task-intent.ts";
 import { approvalView } from "./approval-display.ts";
@@ -64,6 +64,8 @@ export interface CreateTaskInput {
   networkHosts?: string[];
   conversationId?: string;
   executorId?: ExecutorId;
+  /** Defaults to the host generation active when the task is created. */
+  generationId?: string | null;
   taskKind?: TaskKind;
   expectedOutputs?: string[];
   /** Optional acceptance spec. Invalid specs are rejected before a task is created. */
@@ -148,6 +150,7 @@ export class HearthService {
   readonly store: HearthStore;
   readonly bus = new EventBus();
   private contextSink: ((message: ChatMessageRecord) => void) | null = null;
+  private generationIdProvider: (() => string | null) | null = null;
 
   constructor(store: HearthStore) {
     this.store = store;
@@ -155,6 +158,10 @@ export class HearthService {
 
   setContextSink(sink: ((message: ChatMessageRecord) => void) | null): void {
     this.contextSink = sink;
+  }
+
+  setGenerationIdProvider(provider: (() => string | null) | null): void {
+    this.generationIdProvider = provider;
   }
 
   createTask(input: CreateTaskInput): TaskRecord {
@@ -291,6 +298,7 @@ export class HearthService {
       resultSummary: null,
       conversationId: input.conversationId ?? null,
       executorId,
+      generationId: input.generationId === undefined ? this.generationIdProvider?.() ?? null : input.generationId,
       taskKind,
       expectedOutputs,
       ...(verification ? { verification } : {}),
@@ -1019,8 +1027,8 @@ export function visibleDeliverables(artifacts: ArtifactRecord[], expectedOutputs
 
 function defaultExecutorAvailability(): Record<ExecutorId, boolean> {
   const available = {} as Record<ExecutorId, boolean>;
-  for (const id of EXECUTOR_IDS) {
-    available[id] = id === "native" || id === "codex";
+  for (const executor of listExecutors()) {
+    available[executor.id] = executor.id === "native" || executor.id === "codex";
   }
   return available;
 }

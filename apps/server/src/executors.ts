@@ -1,4 +1,5 @@
-import { EXECUTOR_IDS, type ExecutorId, type TaskRecord } from "@hearth/core";
+import { EXECUTOR_IDS, type ExecutorId, type ModelProtocol, type TaskRecord } from "@hearth/core";
+import type { HearthGenerationV1 } from "@hearth/plugin-api";
 import type { ExecutionCapability } from "./chat.ts";
 
 export interface ExecutorDescriptor {
@@ -9,6 +10,8 @@ export interface ExecutorDescriptor {
   provider?: string;
   experimental?: boolean;
   supportsResume?: boolean;
+  modelProtocols?: ModelProtocol[];
+  generationId?: string;
 }
 
 export const EXECUTORS: ExecutorDescriptor[] = [
@@ -34,12 +37,65 @@ export const EXECUTORS: ExecutorDescriptor[] = [
   }
 ];
 
+let generationExecutors: ExecutorDescriptor[] = [];
+
+/**
+ * Replace the executor contributions from the active immutable generation.
+ * Legacy descriptors remain available as a permanent compatibility surface.
+ */
+export function syncExecutorContributions(generation: HearthGenerationV1 | null): void {
+  if (!generation) {
+    generationExecutors = [];
+    return;
+  }
+  generationExecutors = generation.contributions.executors
+    .filter((contribution) => !EXECUTOR_IDS.includes(contribution.id as never))
+    .map((contribution) => {
+      const entry = generation.entries.find((candidate) => candidate.pluginId === contribution.id)
+        ?? generation.entries.find((candidate) => candidate.manifest.contributions.executors.some((item) => item.id === contribution.id));
+      const declaredProtocols = contribution.protocols ?? [];
+      const modelProtocols = declaredProtocols.filter((protocol): protocol is ModelProtocol => (
+        protocol === "openai-chat"
+        || protocol === "openai-responses"
+        || protocol === "anthropic-messages"
+        || protocol === "gemini"
+      ));
+      return {
+        id: contribution.id,
+        name: contribution.displayName,
+        description: contribution.description,
+        capabilities: contribution.capabilities,
+        supportsResume: contribution.supportsResume,
+        generationId: generation.generationId,
+        ...(entry ? { provider: entry.manifest.name } : {}),
+        ...(modelProtocols.length ? { modelProtocols } : {})
+      };
+    });
+}
+
+export function listExecutors(): ExecutorDescriptor[] {
+  return [...EXECUTORS, ...generationExecutors];
+}
+
+export function isRegisteredExecutorId(id: unknown): id is ExecutorId {
+  return typeof id === "string" && listExecutors().some((executor) => executor.id === id);
+}
+
+export function executorFallbackOrder(): ExecutorId[] {
+  const dynamic = generationExecutors.map((executor) => executor.id).filter((id) => !EXECUTOR_FALLBACK_ORDER.includes(id));
+  return [...EXECUTOR_FALLBACK_ORDER, ...dynamic];
+}
+
 export function resolveExecutorId(task: TaskRecord): ExecutorId {
   return task.executorId ?? "native";
 }
 
 export function executorName(id: ExecutorId): string {
-  return EXECUTORS.find((executor) => executor.id === id)?.name ?? id;
+  return listExecutors().find((executor) => executor.id === id)?.name ?? id;
+}
+
+export function executorModelProtocols(id: ExecutorId): ModelProtocol[] | null {
+  return listExecutors().find((executor) => executor.id === id)?.modelProtocols ?? null;
 }
 
 const CAPABILITY_SUPPORT: Record<ExecutionCapability, ExecutorId[]> = {
@@ -54,7 +110,9 @@ export const EXECUTOR_FALLBACK_ORDER: ExecutorId[] = [
 ];
 
 function executorSupportsCapability(id: ExecutorId, capability?: ExecutionCapability): boolean {
-  return !capability || CAPABILITY_SUPPORT[capability].includes(id);
+  if (!capability) return true;
+  const declared = listExecutors().find((executor) => executor.id === id)?.capabilities ?? [];
+  return CAPABILITY_SUPPORT[capability].includes(id) || declared.includes(capability);
 }
 
 function capabilityLabel(capability: ExecutionCapability): string {
@@ -66,7 +124,7 @@ export function resolveExecutorFromEnabled(
   enabled: Record<ExecutorId, boolean>,
   available: Record<ExecutorId, boolean> = defaultExecutorAvailability(),
   capability?: ExecutionCapability,
-  fallbackOrder: ExecutorId[] = [...EXECUTOR_IDS]
+  fallbackOrder: ExecutorId[] = executorFallbackOrder()
 ): { executorId: ExecutorId | null; reroutedFrom: ExecutorId | null; reason: string | null } {
   if (enabled[preferred] && available[preferred] && executorSupportsCapability(preferred, capability)) {
     return { executorId: preferred, reroutedFrom: null, reason: null };
@@ -112,7 +170,7 @@ export function resolveExecutorLocked(
 
 function defaultExecutorAvailability(): Record<ExecutorId, boolean> {
   const available = {} as Record<ExecutorId, boolean>;
-  for (const id of EXECUTOR_IDS) available[id] = id === "native";
+  for (const executor of listExecutors()) available[executor.id] = executor.id === "native";
   return available;
 }
 

@@ -7,8 +7,8 @@ import { basename, dirname, extname, isAbsolute, join, resolve } from "node:path
 import { fileURLToPath } from "node:url";
 import fastifyStatic from "@fastify/static";
 import Fastify, { LogController, type FastifyReply } from "fastify";
-import type { EventEnvelope, ExecutorHealth, ExecutorId, ExecutorModelBindingView, ExecutorView, TaskRecord } from "@hearth/core";
-import { APPROVAL_MODES, APPROVAL_STATUSES, AUTONOMY_LEVELS, DELEGATION_WORKSPACE_POLICIES, DEVICE_CAPABILITY_KINDS, EFFECT_STATUSES, EXECUTOR_IDS, MCP_TRANSPORTS, MEMORY_CONFIDENCES, MEMORY_KINDS, MEMORY_ORIGINS, MEMORY_RETENTIONS, MEMORY_SENSITIVITIES, MEMORY_TAINT_STATES, MEMORY_TIERS, MEMORY_TRUST_LEVELS, RECONCILE_STATUSES, RUN_STATUSES, SOURCE_KINDS, TRIGGER_KINDS, resolveTaskPermissions } from "@hearth/core";
+import type { EventEnvelope, ExecutorCatalogResponse, ExecutorHealth, ExecutorId, ExecutorModelBindingView, ExecutorView, LegacyExecutorId, TaskRecord } from "@hearth/core";
+import { APPROVAL_MODES, APPROVAL_STATUSES, AUTONOMY_LEVELS, DELEGATION_WORKSPACE_POLICIES, DEVICE_CAPABILITY_KINDS, EFFECT_STATUSES, MCP_TRANSPORTS, MEMORY_CONFIDENCES, MEMORY_KINDS, MEMORY_ORIGINS, MEMORY_RETENTIONS, MEMORY_SENSITIVITIES, MEMORY_TAINT_STATES, MEMORY_TIERS, MEMORY_TRUST_LEVELS, RECONCILE_STATUSES, RUN_STATUSES, SOURCE_KINDS, TRIGGER_KINDS, resolveTaskPermissions } from "@hearth/core";
 import { HearthStore, type PageOptions } from "@hearth/eventlog";
 import { installBackgroundTaskRegistry } from "../background-tasks.ts";
 import { loadCodexProfile, runCodex } from "@hearth/codex-executor";
@@ -28,7 +28,7 @@ import { clearExecutorHealthCache, executorHealth as readExecutorHealth, executo
 import { findCodexBinary, installDshTeamRuntime, installExecutorRuntime, type ExecutorInstallProgress } from "../executor-installer.ts";
 import { clearTeamCapabilityCache, teamCapabilityFor } from "../team-capability.ts";
 import { applyExecutorModelReadiness } from "../executor-readiness.ts";
-import { EXECUTORS } from "../executors.ts";
+import { isRegisteredExecutorId, listExecutors } from "../executors.ts";
 import { ScheduleError, ScheduleService } from "../schedules.ts";
 import { chatModelConfigured, viewModelSettings } from "../model-settings.ts";
 import { completeChat } from "../model-client.ts";
@@ -103,7 +103,7 @@ import { createTaskSchema, createProjectSchema, updateProjectSchema, mcpEnvSchem
 import { LOOPBACK_HOSTS, sendDelegationFailure, parseAfterSeq, pageOptions, invalidQuery, sendReconcileError, sendSourceError, sendScheduleError, definedObject, sendMemoryError, sendProjectError, sendWorktreeError, sendDesktopError, sendModelRegistryError, sendMcpServerError, bearerToken, headerValue, isLoopbackOrigin, isPathInside, dedupeTrashSelection, findStoredAttachment, removeManagedTaskPaths, readStoragePruneReport } from "./helpers.ts";
 
 export async function registerRoutesA(app: FastifyInstance, ctx: RouteContext): Promise<void> {
-  const { options, ownsStore, store, backgroundTasks, serverStartedAt, service, observability, metrics, tenants, workers, logger, nativeRun, worktrees, taskGit, context, ontology, mentions, contextBroker, ontologyWriter, secretBox, sources, effectExecutor, memory, library, mcpRegistry, mcpServers, skills, libraryMcp, projects, dossiers, workstyle, supervision, security, leases, delegations, backups, reconcile, approvals, backgroundTools, desktop, modelSettingsPath, executorSettingsPath, executorSettingsStore, modelRegistry, webSearch, settingsMigrations, modelSettingsForExecutor, selectedExecutorId, selectedExecutorModel, conversationContext, codexProfile, codexEnv, attachmentRoot, im, executorHealth, verifyModelBinding, harnessBinding, onboarding, goals, plans, evidenceDataDir, evidenceStore, pricing, evalRepoPath, evidence, replayService, scheduler, schedules, maintenance, health, diagnostics, systemStatus, restore, sendBackupFailure, taskOverviews } = ctx;
+  const { options, ownsStore, store, backgroundTasks, serverStartedAt, service, observability, metrics, tenants, workers, logger, nativeRun, worktrees, taskGit, context, ontology, mentions, contextBroker, ontologyWriter, secretBox, sources, effectExecutor, memory, library, mcpRegistry, mcpServers, skills, libraryMcp, projects, dossiers, workstyle, supervision, security, leases, delegations, backups, reconcile, approvals, backgroundTools, desktop, modelSettingsPath, executorSettingsPath, executorSettingsStore, modelRegistry, webSearch, settingsMigrations, modelSettingsForExecutor, selectedExecutorId, selectedExecutorModel, conversationContext, codexProfile, codexEnv, attachmentRoot, im, executorHealth, verifyModelBinding, harnessBinding, onboarding, goals, plans, evidenceDataDir, evidenceStore, pricing, evalRepoPath, evidence, replayService, scheduler, schedules, maintenance, health, diagnostics, systemStatus, restore, sendBackupFailure, taskOverviews, pluginHost } = ctx;
   app.get("/api/ready", async (_request, reply) => {
     const host = options.hostKernel?.snapshot();
     if (!host) return { ok: true, name: "Hearth" };
@@ -748,7 +748,7 @@ export async function registerRoutesA(app: FastifyInstance, ctx: RouteContext): 
 
   app.put<{ Params: { id: string } }>("/api/executors/:id/model-binding", async (request, reply) => {
     const id = request.params.id;
-    if (!(EXECUTOR_IDS as readonly string[]).includes(id)) {
+    if (!isRegisteredExecutorId(id)) {
       return reply.code(404).send({ error: "EXECUTOR_NOT_FOUND", message: "执行器不存在" });
     }
     const parsed = executorModelBindingSchema.safeParse(request.body ?? {});
@@ -764,7 +764,7 @@ export async function registerRoutesA(app: FastifyInstance, ctx: RouteContext): 
 
   app.post<{ Params: { id: string } }>("/api/executors/:id/model-binding/auto", async (request, reply) => {
     const id = request.params.id;
-    if (!(EXECUTOR_IDS as readonly string[]).includes(id)) {
+    if (!isRegisteredExecutorId(id)) {
       return reply.code(404).send({ error: "EXECUTOR_NOT_FOUND", message: "执行器不存在" });
     }
     try {
@@ -817,7 +817,7 @@ export async function registerRoutesA(app: FastifyInstance, ctx: RouteContext): 
 
   app.post<{ Params: { id: string } }>("/api/executors/:id/bootstrap", async (request, reply) => {
     const id = request.params.id;
-    if (!(EXECUTOR_IDS as readonly string[]).includes(id)) {
+    if (!isRegisteredExecutorId(id)) {
       return reply.code(404).send({ error: "EXECUTOR_NOT_FOUND", message: "执行器不存在" });
     }
     try {
@@ -832,7 +832,7 @@ export async function registerRoutesA(app: FastifyInstance, ctx: RouteContext): 
 
   app.post<{ Params: { id: string } }>("/api/executors/:id/bootstrap/stream", async (request, reply) => {
     const id = request.params.id;
-    if (!(EXECUTOR_IDS as readonly string[]).includes(id)) {
+    if (!isRegisteredExecutorId(id)) {
       return reply.code(404).send({ error: "EXECUTOR_NOT_FOUND", message: "执行器不存在" });
     }
 
@@ -915,7 +915,7 @@ export async function registerRoutesA(app: FastifyInstance, ctx: RouteContext): 
   app.get("/api/executors", async () => {
     const settings = executorSettingsStore.load();
     const modelBindings = modelRegistry.bindingViews();
-    const executors: ExecutorView[] = EXECUTORS.map((descriptor) => {
+    const executors: ExecutorView[] = listExecutors().map((descriptor) => {
       const model = modelSettingsForExecutor(descriptor.id);
       const runtime = executorRuntimeSettings(settings, descriptor.id);
       return {
@@ -927,16 +927,26 @@ export async function registerRoutesA(app: FastifyInstance, ctx: RouteContext): 
         teamCapability: teamCapabilityFor(descriptor.id, executorSettingsPath, runtime)
       };
     });
-    return {
+    const byId = Object.fromEntries(executors.map((executor) => [executor.id, executor])) as Record<ExecutorId, ExecutorView>;
+    const legacyExecutorIds: LegacyExecutorId[] = ["native", "codex", "deepseek-harness"];
+    const response: ExecutorCatalogResponse = {
       executors,
+      executorCatalog: {
+        schemaVersion: 1,
+        generationId: pluginHost.generationId,
+        entries: executors,
+        byId
+      },
+      legacyExecutorIds,
       preferredExecutorId: settings.preferredExecutorId,
       updatedAt: executorSettingsStore.view().updatedAt
     };
+    return response;
   });
 
   app.post<{ Params: { id: string } }>("/api/executors/:id/probe", async (request, reply) => {
     const id = request.params.id;
-    if (!(EXECUTOR_IDS as readonly string[]).includes(id)) {
+    if (!isRegisteredExecutorId(id)) {
       return reply.code(404).send({ error: "EXECUTOR_NOT_FOUND", message: "执行器不存在" });
     }
     const settings = executorSettingsStore.load();

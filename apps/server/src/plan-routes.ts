@@ -1,11 +1,13 @@
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { z } from "zod";
-import { EXECUTOR_IDS, PlanStateError, TASK_KINDS } from "@hearth/core";
+import { isExecutorId, PlanStateError, TASK_KINDS } from "@hearth/core";
 import type { GoalService } from "./goals.ts";
 import type { PlanService } from "./plans.ts";
 
+const executorIdSchema = z.string().trim().min(1).max(128).refine(isExecutorId, { message: "执行器 ID 格式不正确" });
+
 const executionSchema = z.object({
-  executorId: z.enum(EXECUTOR_IDS).default("native"),
+  executorId: executorIdSchema.default("native"),
   taskKind: z.enum(TASK_KINDS).default("general"),
   projectId: z.string().trim().min(1).max(120).nullable().optional(),
   workspacePath: z.string().trim().min(1).max(4_000).nullable().optional(),
@@ -19,7 +21,7 @@ const createPlanSchema = z.object({
   title: z.string().trim().min(1).max(200).optional(),
   objective: z.string().trim().min(1).max(20_000),
   textInput: z.string().max(100_000).optional(),
-  planningExecutorId: z.enum(EXECUTOR_IDS).optional(),
+  planningExecutorId: executorIdSchema.optional(),
   execution: executionSchema.optional(),
   start: z.boolean().optional()
 }).strict();
@@ -29,7 +31,7 @@ const actionSchema = z.object({
   expectedRevision: z.number().int().min(0).optional(),
   note: z.string().trim().max(4_000).optional(),
   planMarkdown: z.string().max(200_000).optional(),
-  executorId: z.enum(EXECUTOR_IDS).optional()
+  executorId: executorIdSchema.optional()
 }).strict();
 
 export function registerPlanRoutes(

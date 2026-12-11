@@ -218,13 +218,14 @@ export async function scheduleAvailable(host: SchedulerHost): Promise<number> {
       }
       const active = host.activeByExecutor.get(executorId) ?? new Set<string>();
       const health = host.executorHealth(executorId, settings);
-      const adapterCheck = host.adapters[executorId].canRun({
+      const adapter = host.adapters[executorId];
+      const adapterCheck = adapter?.canRun({
         task,
         prepared: null,
         settings: host.context.settings(),
         executorSettings: settings,
         modelSettings: host.modelSettingsForExecutor(executorId)
-      });
+      }) ?? { ok: false, reason: `执行器插件未提供运行适配器：${executorId}` };
       if (!health.canRun || !adapterCheck.ok) {
         host.markExecutorUnavailable(task, executorId, [
           ...health.issues,

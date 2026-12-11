@@ -27,6 +27,7 @@ import { api } from "../lib/api.ts";
 import { LibraryHandoffPanel } from "../components/LibraryHandoffPanel.tsx";
 import { DossierPanel } from "../components/DossierPanel.tsx";
 import { MemoryPanel } from "../components/MemoryPanel.tsx";
+import { PluginSlot } from "../lib/plugin-contributions.tsx";
 
 type LibraryView = "files" | "dossier" | "memory";
 
@@ -277,6 +278,7 @@ export function LibraryPage() {
         </div>
       )}
 
+      <PluginSlot slot="library.views" className="library-plugin-views" context={{ view }} />
       {handoff ? <LibraryHandoffPanel
         onSaved={(nodeId) => {
           setParams({});

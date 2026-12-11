@@ -357,13 +357,14 @@ export function decideNextAction(host: SchedulerHost, input: {
     const settings = host.executorSettings();
     const health = host.executorHealth(targetExecutor, settings);
     const targetEnabled = host.executorEnabledForTask(input.task, targetExecutor);
-    const adapterCheck = host.adapters[targetExecutor].canRun({
+    const targetAdapter = host.adapters[targetExecutor];
+    const adapterCheck = targetAdapter?.canRun({
       task: input.task,
       prepared: null,
       settings: input.settings,
       executorSettings: settings,
       modelSettings: host.modelSettingsForExecutor(targetExecutor)
-    });
+    }) ?? { ok: false, reason: `执行器插件未提供运行适配器：${targetExecutor}` };
     const evaluation = evaluateHandoff({
       service: host.service, task: input.task, targetExecutor,
       targetAvailable: health.canRun && adapterCheck.ok, targetEnabled, settings: input.settings, taskWorkspace: input.taskRoot
@@ -824,7 +825,9 @@ export function selectHandoffTarget(host: SchedulerHost, input: {
       if (!host.executorEnabledForTask(input.task, candidate)) continue;
       const health = host.executorHealth(candidate, executorSettings);
       if (!health.canRun) continue;
-      const adapterCheck = host.adapters[candidate].canRun({
+      const candidateAdapter = host.adapters[candidate];
+      if (!candidateAdapter) continue;
+      const adapterCheck = candidateAdapter.canRun({
         task: input.task,
         prepared: null,
         settings: input.settings,

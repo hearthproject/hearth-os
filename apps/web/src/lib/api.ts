@@ -91,6 +91,15 @@ import type {
   WebSearchProvider,
   WebSearchSettingsView
 } from "@hearth/core";
+import type {
+  HearthGenerationV1,
+  JsonObject,
+  PluginChangePlanV1,
+  PluginInspectViewV1,
+  PluginOperationV1,
+  RuntimeContributionSnapshotV1,
+  UiContributionV1
+} from "@hearth/plugin-api";
 
 export interface ChatStreamBody {
   conversationId?: string;
@@ -115,6 +124,58 @@ export interface GoalSettingsInput {
   evidenceRequirements?: string[];
   criteria?: string[];
   commandsApproved?: boolean;
+}
+
+export interface PluginUiEntry {
+  pluginId: string;
+  contribution: UiContributionV1;
+}
+
+export interface PluginRuntimeView extends RuntimeContributionSnapshotV1 {
+  generationId: string;
+  uiEntries: PluginUiEntry[];
+}
+
+export interface PluginTriggerView {
+  id: string;
+  pluginId: string;
+  generationId: string;
+  triggerId: string;
+  kind: "cron" | "event" | "webhook" | "file-change" | "manual";
+  config: JsonObject;
+  enabled: boolean;
+  nextRunAt: string | null;
+  lastFiredAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PluginWorkflowRunView {
+  id: string;
+  pluginId: string;
+  generationId: string;
+  workflowId: string;
+  triggerId: string;
+  input: JsonObject;
+  status: "queued" | "running" | "completed" | "failed" | "cancelled";
+  attempt: number;
+  idempotencyKey: string;
+  taskId: string | null;
+  output: unknown;
+  error: string | null;
+  startedAt: string | null;
+  settledAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PluginInspectResponse extends PluginInspectViewV1 {
+  generationId: string;
+  runtime: PluginRuntimeView;
+  profile: Record<string, unknown>;
+  bundles: unknown[];
+  manifests: unknown[];
+  history: HearthGenerationV1[];
 }
 
 export interface ChatStreamHandlers {
@@ -430,6 +491,57 @@ export const api = {
   evidenceReplayReports: (runId?: string) => request<{ reports: Array<Record<string, unknown>> }>(`/api/replay/reports${runId ? `?runId=${encodeURIComponent(runId)}` : ""}`),
   evidenceFork: (runId: string, input: { checkpointSeq?: number; label?: string; timeoutMs?: number } = {}) =>
     request<Record<string, unknown>>(`/api/runs/${encodeURIComponent(runId)}/fork`, { method: "POST", body: JSON.stringify(input) }),
+  pluginsInspect: () => request<PluginInspectResponse>("/api/plugins/inspect"),
+  pluginsCurrentGeneration: () => request<HearthGenerationV1 | { generation: null }>("/api/plugins/generations/current"),
+  pluginOperations: (limit = 100) => request<{ operations: PluginOperationV1[]; audit: Array<Record<string, unknown>> }>(`/api/plugins/operations?limit=${limit}`),
+  pluginOperation: (id: string) => request<{ operation: PluginOperationV1; audit: Array<Record<string, unknown>> }>(`/api/plugins/operations/${encodeURIComponent(id)}`),
+  pluginTriggers: (pluginId?: string) => request<{ triggers: PluginTriggerView[] }>(`/api/plugins/triggers${pluginId ? `?pluginId=${encodeURIComponent(pluginId)}` : ""}`),
+  runPluginTrigger: (pluginId: string, triggerId: string, input: JsonObject = {}) =>
+    request<{ run: PluginWorkflowRunView }>(`/api/plugins/${encodeURIComponent(pluginId)}/triggers/${encodeURIComponent(triggerId)}/run`, {
+      method: "POST",
+      body: JSON.stringify({ input })
+    }),
+  pluginWorkflowRuns: (limit = 100) => request<{ runs: PluginWorkflowRunView[] }>(`/api/plugins/workflows/runs?limit=${limit}`),
+  pluginWorkflowRun: (id: string) => request<{ run: PluginWorkflowRunView }>(`/api/plugins/workflows/runs/${encodeURIComponent(id)}`),
+  cancelPluginWorkflowRun: (id: string) => request<{ run: PluginWorkflowRunView }>(`/api/plugins/workflows/runs/${encodeURIComponent(id)}/cancel`, { method: "POST" }),
+  probePlugin: (pluginId: string, mutation: { clientRequestId: string; expectedGenerationId: string }) =>
+    request<{ pluginId: string; ok: boolean; checks: Array<{ id: string; status: string; message: string }> }>(`/api/plugins/${encodeURIComponent(pluginId)}/probe`, {
+      method: "POST",
+      body: JSON.stringify(mutation)
+    }),
+  setPluginEnabled: (pluginId: string, enabled: boolean, mutation: { clientRequestId: string; expectedGenerationId: string }) =>
+    request<Record<string, unknown>>(`/api/plugins/${encodeURIComponent(pluginId)}/${enabled ? "enable" : "disable"}`, {
+      method: "POST",
+      body: JSON.stringify(mutation)
+    }),
+  removePlugin: (pluginId: string, mutation: { clientRequestId: string; expectedGenerationId: string }) =>
+    request<Record<string, unknown>>(`/api/plugins/${encodeURIComponent(pluginId)}`, {
+      method: "DELETE",
+      body: JSON.stringify(mutation)
+    }),
+  installPlugin: (input: {
+    kind: "npm" | "git" | "tarball" | "local";
+    locator: string;
+    version?: string;
+    packageName?: string;
+    originalRequest?: string;
+    clientRequestId: string;
+    expectedGenerationId: string;
+    approvedBuilds?: string[];
+  }) => request<Record<string, unknown>>("/api/plugins/install", { method: "POST", body: JSON.stringify(input) }),
+  createPluginPlan: (plan: PluginChangePlanV1) =>
+    request<{ plan: PluginChangePlanV1; validation: { ok: boolean; diagnostics: unknown[] } }>("/api/plugins/plans", {
+      method: "POST",
+      body: JSON.stringify({ plan })
+    }),
+  rollbackPluginOperation: (operationId: string, clientRequestId: string) =>
+    request<Record<string, unknown>>(`/api/plugins/operations/${encodeURIComponent(operationId)}/rollback`, {
+      method: "POST",
+      body: JSON.stringify({ clientRequestId })
+    }),
+  cancelPluginOperation: (operationId: string) =>
+    request<{ operation: PluginOperationV1 }>(`/api/plugins/operations/${encodeURIComponent(operationId)}/cancel`, { method: "POST" }),
+
   onboarding: () => request<OnboardingSnapshot>("/api/onboarding"),
   completeOnboarding: (skipped = false) => request<OnboardingSnapshot>("/api/onboarding/complete", {
     method: "POST",

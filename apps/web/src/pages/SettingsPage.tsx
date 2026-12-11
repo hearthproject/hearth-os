@@ -27,8 +27,17 @@ import { ExecutorSettingsPanel } from "../components/ExecutorSettingsPanel.tsx";
 import { DataSettingsPanel } from "../components/DataSettingsPanel.tsx";
 import { AppearanceSettingsPanel } from "../components/AppearanceSettingsPanel.tsx";
 import { DiagnosticsPanel } from "../components/DiagnosticsPanel.tsx";
+import { PluginContribution, PluginSlot, usePluginUi } from "../lib/plugin-contributions.tsx";
 
-type SettingsTab = "appearance" | "executors" | "models" | "data" | "diagnostics";
+type StaticSettingsTab = "appearance" | "executors" | "models" | "data" | "diagnostics";
+type SettingsTab = StaticSettingsTab | `plugin:${string}`;
+
+interface PluginSettingsTabView {
+  id: SettingsTab;
+  label: string;
+  pluginId: string;
+  contribution: ReturnType<typeof usePluginUi>[number]["contribution"];
+}
 
 interface ProfileDraft {
   name: string;
@@ -42,7 +51,7 @@ interface ProfileDraft {
   apiKey: string;
 }
 
-const TABS: Array<{ id: SettingsTab; label: string }> = [
+const TABS: Array<{ id: StaticSettingsTab; label: string }> = [
   { id: "appearance", label: "外观" },
   { id: "executors", label: "执行器" },
   { id: "models", label: "模型" },
@@ -50,8 +59,30 @@ const TABS: Array<{ id: SettingsTab; label: string }> = [
   { id: "diagnostics", label: "诊断" }
 ];
 
-function isSettingsTab(value: string | null): value is SettingsTab {
+function isStaticSettingsTab(value: string | null): value is StaticSettingsTab {
   return TABS.some((tab) => tab.id === value);
+}
+
+export function pluginSettingsTabs(entries: ReturnType<typeof usePluginUi>): PluginSettingsTabView[] {
+  const seen = new Set<string>(TABS.map((tab) => tab.id));
+  return entries.flatMap(({ pluginId, contribution }) => {
+    const explicit = typeof contribution.props.tab === "string"
+      ? contribution.props.tab
+      : typeof contribution.props.section === "string" ? contribution.props.section : null;
+    const requested = explicit ?? contribution.id;
+    const slug = requested.trim().toLowerCase().replace(/[^a-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "");
+    if (!slug) return [];
+    const id = `plugin:${slug}` as SettingsTab;
+    if (seen.has(id)) return [];
+    seen.add(id);
+    const label = typeof contribution.props.label === "string"
+      ? contribution.props.label
+      : contribution.title;
+    return [{ id, label, pluginId, contribution }];
+  }).sort((left, right) => (
+    right.contribution.priority - left.contribution.priority
+    || left.label.localeCompare(right.label, "zh-CN")
+  ));
 }
 
 const PROTOCOLS: Array<{ id: ModelProtocol; label: string }> = [
@@ -77,7 +108,10 @@ export function SettingsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const requestedTab = searchParams.get("tab");
-  const [tab, setTab] = useState<SettingsTab>(isSettingsTab(requestedTab) ? requestedTab : "executors");
+  const pluginTabEntries = usePluginUi("settings.tabs");
+  const pluginTabs = pluginSettingsTabs(pluginTabEntries);
+  const [tab, setTab] = useState<SettingsTab>(isStaticSettingsTab(requestedTab) ? requestedTab : "executors");
+  const activePluginTab = tab.startsWith("plugin:") ? pluginTabs.find((item) => item.id === tab) : undefined;
 
   useEffect(() => {
     // 档案已经并入资料库；旧书签继续落到新的入口。
@@ -85,8 +119,20 @@ export function SettingsPage() {
       navigate("/library?view=dossier", { replace: true });
       return;
     }
-    if (isSettingsTab(requestedTab)) setTab(requestedTab);
-  }, [requestedTab, navigate]);
+    if (isStaticSettingsTab(requestedTab)) {
+      setTab(requestedTab);
+      return;
+    }
+    const pluginTab = pluginTabs.find((item) => item.id === requestedTab);
+    if (pluginTab) setTab(pluginTab.id);
+  }, [requestedTab, navigate, pluginTabs]);
+
+  useEffect(() => {
+    if (!tab.startsWith("plugin:")) return;
+    if (activePluginTab) return;
+    setTab("executors");
+    setSearchParams({ tab: "executors" }, { replace: true });
+  }, [activePluginTab, setSearchParams, tab]);
 
   function selectTab(next: SettingsTab) {
     setTab(next);
@@ -111,6 +157,17 @@ export function SettingsPage() {
               <strong>{item.label}</strong>
             </button>
           ))}
+          {pluginTabs.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className={`settings-tab ${tab === item.id ? "active" : ""}`}
+              onClick={() => selectTab(item.id)}
+              data-plugin-id={item.pluginId}
+            >
+              <strong>{item.label}</strong>
+            </button>
+          ))}
         </nav>
 
         <div className="settings-content">
@@ -119,6 +176,13 @@ export function SettingsPage() {
           {tab === "models" && <ModelsTab />}
           {tab === "data" && <DataSettingsPanel />}
           {tab === "diagnostics" && <DiagnosticsPanel />}
+          {activePluginTab && (
+            <PluginContribution
+              pluginId={activePluginTab.pluginId}
+              contribution={activePluginTab.contribution}
+            />
+          )}
+          <PluginSlot slot="settings.sections" className="settings-plugin-sections" context={{ tab }} />
         </div>
       </div>
     </div>

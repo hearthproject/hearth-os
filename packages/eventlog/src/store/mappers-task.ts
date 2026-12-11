@@ -161,6 +161,7 @@ export function rowToTask(row: DbRow): TaskRecord {
     ...(inferWaitingKind(row)),
     conversationId: row.conversation_id == null ? null : String(row.conversation_id),
     executorId: (row.executor_id == null ? "codex" : String(row.executor_id)) as NonNullable<TaskRecord["executorId"]>,
+    generationId: row.generation_id == null ? null : String(row.generation_id),
     taskKind: (row.task_kind == null ? "general" : String(row.task_kind)) as NonNullable<TaskRecord["taskKind"]>,
     expectedOutputs: row.expected_outputs_json == null ? [] : JSON.parse(String(row.expected_outputs_json)),
     verification: row.verification_json == null ? null : JSON.parse(String(row.verification_json)),

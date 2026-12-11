@@ -11,7 +11,7 @@ import type {
   TaskPermissions,
   TaskRecord
 } from "@hearth/core";
-import { EXECUTOR_IDS } from "@hearth/core";
+import { isExecutorId } from "@hearth/core";
 import { redactSecrets } from "./context.ts";
 import { WORKSPACE_DIR } from "./config.ts";
 import type { HearthService } from "./service.ts";
@@ -98,7 +98,7 @@ export class DelegationService {
       if (error instanceof TaskGraphError) throw new DelegationError(error.code, error.message);
       throw error;
     }
-    if (!EXECUTOR_IDS.includes(input.targetExecutor)) {
+    if (!isExecutorId(input.targetExecutor)) {
       throw new DelegationError("DELEGATION_EXECUTOR_INVALID", `未知执行器：${input.targetExecutor}`, 400);
     }
     const goalSlice = input.goalSlice.trim();

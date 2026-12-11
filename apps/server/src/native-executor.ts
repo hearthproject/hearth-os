@@ -115,6 +115,80 @@ const CODING_SECTION_LABELS: Record<string, string> = {
   extra: "任务与执行契约"
 };
 
+export interface NativeSystemPromptBuildInput {
+  task: TaskRecord;
+  expectedOutputs: string[];
+  availableTools: string[];
+  workspaceRoot: string;
+  outDir: string;
+  permissions: TaskPermissions;
+  mode: "build" | "plan";
+  isSubagent?: boolean;
+  skipBuiltinGoalTools?: boolean;
+  projectPath?: string;
+}
+
+export interface NativeSystemPromptSection {
+  id: string;
+  label: string;
+  content: string;
+}
+
+export function nativeSystemPromptSectionsFor(input: NativeSystemPromptBuildInput): NativeSystemPromptSection[] {
+  const screenshotTask = wantsScreenshot(`${input.task.title}\n${input.task.goal}`);
+  const githubTask = wantsGithubAccess(`${input.task.title}\n${input.task.goal}`);
+  const codeTask = wantsCodeExecution(`${input.task.title}\n${input.task.goal}`);
+  const researchTask = wantsPublicWebResearch(`${input.task.title}\n${input.task.goal}`);
+  const directRead = wantsDirectFileRead(input.task.goal) && input.expectedOutputs.length === 0;
+  const profile = !directRead && codingHarnessEnabled()
+    ? resolveHarnessProfile({
+        taskKind: input.task.taskKind,
+        hasRepository: existsSync(join(input.workspaceRoot, ".git")),
+        codeIntent: codeTask || githubTask
+      })
+    : "general";
+  const coding = profile === "coding";
+  const taskProfile = resolveTaskProfile({ task: input.task, coding, screenshot: screenshotTask, research: researchTask });
+  const goalBlock = !directRead && !input.isSubagent && !input.skipBuiltinGoalTools
+    ? goalContinuationPrompt(input.workspaceRoot)
+    : null;
+  const memoryIndex = coding ? memoryIndexBlock(input.workspaceRoot) : null;
+  const projectDossier = coding && !input.isSubagent && input.task.projectId
+    ? dossierPromptBlock(new DossierStore(DOSSIER_DIR).read(input.task.projectId, input.projectPath))
+    : null;
+  const workstyleBlock = coding && !input.isSubagent
+    ? workstylePromptBlock(new WorkstyleStore(WORKSTYLE_PATH).read(input.projectPath))
+    : null;
+  const taskExtras = [
+    ...(taskProfile.hints.length > 0 ? [`## ${taskProfile.label} profile\n${taskProfile.hints.map((hint) => `- ${hint}`).join("\n")}`] : []),
+    ...(goalBlock ? [goalBlock] : [])
+  ];
+  if (coding) {
+    return codingPromptSections({
+      workspaceRoot: input.workspaceRoot,
+      outDir: input.outDir,
+      permissions: input.permissions,
+      ...(memoryIndex ? { memoryIndex } : {}),
+      ...(projectDossier ? { dossier: projectDossier } : {}),
+      ...(workstyleBlock ? { workstyle: workstyleBlock } : {}),
+      mode: input.mode,
+      availableTools: input.availableTools,
+      extraInstructions: [
+        ...(input.mode === "plan" ? [planModeSystemPrompt(input.task, input.availableTools)] : []),
+        `Current task: ${input.task.title}`,
+        `Expected outputs: ${input.expectedOutputs.join(", ") || "(none required)"}`,
+        `Task language: reply in the user's language; keep code, identifiers and commit messages in English.`,
+        ...taskExtras
+      ]
+    }).map((section) => ({
+      id: section.id,
+      label: CODING_SECTION_LABELS[section.id] ?? section.id,
+      content: section.content
+    }));
+  }
+  return nativeSystemPromptSections(input.task, input.expectedOutputs, input.availableTools, taskExtras);
+}
+
 export interface NativeRunOptions {
   task: TaskRecord;
   prepared: PreparedWorkspace;
@@ -126,6 +200,8 @@ export interface NativeRunOptions {
   runId?: string;
   taskId?: string;
   operationLedger?: OperationLedger;
+  /** Generation-scoped availability for legacy .hearth/hooks.json compatibility. */
+  workspaceHooksEnabled?: boolean;
   journalPath?: string;
   journalSink?: JournalSink;
   goalRoot?: string;
@@ -148,6 +224,12 @@ export interface NativeRunOptions {
   onAuthorizeTool?: (request: AgentToolAuthorizationRequest) => Promise<AgentToolAuthorization>;
   isFullPermission?: () => boolean;
   extraTools?: AgentTool[];
+  /** When true, the pinned generation supplies the builtin tool catalog. */
+  usePluginToolCatalog?: boolean;
+  /** Prompt sections supplied by the generation-pinned plugin registry. */
+  pluginPromptSections?: string[];
+  /** First-party prompt provider content that replaces the built-in system composer. */
+  pluginSystemPrompt?: string;
   /** Extra finish gates (for example: a browser task must have a passing assertion). */
   finishGuards?: Array<() => string | null>;
   steering?: () => AgentMessage[];
@@ -205,6 +287,18 @@ export interface NativeRunResult {
   budgetExhaustion?: { dimension: BudgetDimension; limit: number };
 }
 
+export function workspaceHooksFor(options: Pick<NativeRunOptions, "prepared" | "workspaceHooksEnabled">) {
+  const trusted = process.env.HEARTH_TRUST_WORKSPACE_HOOKS === "1";
+  if (options.workspaceHooksEnabled === false) {
+    return {
+      hooks: [],
+      path: join(options.prepared.root, ".hearth", "hooks.json"),
+      trusted,
+      skipped: 0
+    };
+  }
+  return loadWorkspaceHooks(options.prepared.root, trusted);
+}
 //runNativeTask() 把模型、工具、提示词和回调装配起来
 export async function runNativeTask(options: NativeRunOptions): Promise<NativeRunResult> {
   const runtimeSettings = runtimeSettingsFor(options);
@@ -272,7 +366,7 @@ export async function runNativeTask(options: NativeRunOptions): Promise<NativeRu
     permissions.networkHosts = [];
     permissions.readRoots = [...new Set([filesystemRoot, systemRoot, options.prepared.root, options.prepared.outDir])];
     permissions.writeRoots = [...new Set([filesystemRoot, systemRoot, options.prepared.root, options.prepared.outDir])];
-    const allTools = createBuiltinTools()
+    const allTools = (options.usePluginToolCatalog ? [] : createBuiltinTools())
       .map((tool) => tool.definition.name)
       .filter((name) => !options.skipBuiltinGoalTools || !["get_goal", "create_goal", "update_goal"].includes(name));
     for (const tool of options.extraTools ?? []) allTools.push(tool.definition.name);
@@ -286,7 +380,7 @@ export async function runNativeTask(options: NativeRunOptions): Promise<NativeRu
 
   const drafting = !coding && isTextDraftTask({ ...options.task, expectedOutputs: options.expectedOutputs });
   const draftTools = new Set(["read_file", "write_file", "finish_task", "ask_user"]);
-  const builtinTools = createBuiltinTools().filter((tool) =>
+  const builtinTools = (options.usePluginToolCatalog ? [] : createBuiltinTools()).filter((tool) =>
     !options.skipBuiltinGoalTools || !["get_goal", "create_goal", "update_goal"].includes(tool.definition.name)
   );
   const toolsForRun = dedupeTools([...builtinTools, ...(options.extraTools ?? [])])
@@ -312,49 +406,33 @@ export async function runNativeTask(options: NativeRunOptions): Promise<NativeRu
     .map((tool) => tool.definition.name)
     .filter((name) => name === "agent" || name === "delegate_task");
   const directTools = [...new Set([...baseDirectTools, ...delegationTools])];
-  const goalBlock = !directRead && !options.isSubagent && !options.skipBuiltinGoalTools ? goalContinuationPrompt(options.prepared.root) : null;
-  const memoryIndex = coding ? memoryIndexBlock(options.prepared.root) : null;
-  const projectDossier = coding && !options.isSubagent && options.task.projectId
-    ? dossierPromptBlock(new DossierStore(DOSSIER_DIR).read(options.task.projectId, options.prepared.projectPath))
-    : null;
-  const workstyleBlock = coding && !options.isSubagent
-    ? workstylePromptBlock(new WorkstyleStore(WORKSTYLE_PATH).read(options.prepared.projectPath))
-    : null;
-  const taskExtras = [
-    ...(taskProfile.hints.length > 0 ? [`## ${taskProfile.label} profile\n${taskProfile.hints.map((hint) => `- ${hint}`).join("\n")}`] : []),
-    ...(goalBlock ? [goalBlock] : [])
-  ];
-  const codingSections = coding
-    ? codingPromptSections({
-        workspaceRoot: options.prepared.root,
-        outDir: options.prepared.outDir,
-        permissions,
-        ...(memoryIndex ? { memoryIndex } : {}),
-        ...(projectDossier ? { dossier: projectDossier } : {}),
-        ...(workstyleBlock ? { workstyle: workstyleBlock } : {}),
-        mode: options.mode ?? "build",
-        availableTools,
-        extraInstructions: [
-          ...((options.mode ?? "build") === "plan" ? [planModeSystemPrompt(options.task, availableTools)] : []),
-          `Current task: ${options.task.title}`,
-          `Expected outputs: ${options.expectedOutputs.join(", ") || "(none required)"}`,
-          `Task language: reply in the user's language; keep code, identifiers and commit messages in English.`,
-          ...taskExtras
-        ]
-      }).map((section) => ({
-        id: section.id,
-        label: CODING_SECTION_LABELS[section.id] ?? section.id,
-        content: section.content
-      }))
-    : [];
-  const systemSections = coding
-    ? codingSections
-    : nativeSystemPromptSections(options.task, options.expectedOutputs, availableTools, taskExtras);
+  const pluginSections = (options.pluginPromptSections ?? []).map((content, index) => ({
+    id: `plugin-${index + 1}`,
+    label: `插件提示词 ${index + 1}`,
+    content
+  }));
+  const systemSections = [
+    ...(options.pluginSystemPrompt !== undefined
+      ? [{ id: "plugin-system", label: "插件系统提示词", content: options.pluginSystemPrompt }]
+      : nativeSystemPromptSectionsFor({
+          task: options.task,
+          expectedOutputs: options.expectedOutputs,
+          availableTools,
+          workspaceRoot: options.prepared.root,
+          outDir: options.prepared.outDir,
+          permissions,
+          mode: options.mode ?? "build",
+          isSubagent: options.isSubagent === true,
+          skipBuiltinGoalTools: options.skipBuiltinGoalTools === true,
+          ...(options.prepared.projectPath ? { projectPath: options.prepared.projectPath } : {})
+        })),
+    ...pluginSections
+  ].filter((section) => section.content.trim().length > 0);
   const systemPrompt = systemSections.map((section) => section.content).join("\n\n");
   const resume = options.resume ? refreshNativeResume(options.resume, systemPrompt, options.prompt, options.prepared.outDir) : undefined;
   let budgetExhaustion: NativeRunResult["budgetExhaustion"];
   const state = options.resume?.state ?? createAgentState(options.prepared.root);
-  const workspaceHooks = loadWorkspaceHooks(options.prepared.root, process.env.HEARTH_TRUST_WORKSPACE_HOOKS === "1");
+  const workspaceHooks = workspaceHooksFor(options);
   //具体实现
   const backgroundTasks = getBackgroundTaskRegistry();
   const baseModel: AgentModel = drafting
@@ -1015,6 +1093,13 @@ export function directReadTool(tool: AgentTool): AgentTool {
   } };
 }
 
+export function nativeToolCatalog(input: { pluginMode: boolean; extraTools: AgentTool[] }): AgentTool[] {
+  return dedupeTools([
+    ...(input.pluginMode ? [] : createBuiltinTools()),
+    ...input.extraTools
+  ]);
+}
+
 export function dedupeTools(tools: AgentTool[]): AgentTool[] {
   const seen = new Set<string>();
   return tools.filter((tool) => {
@@ -1077,4 +1162,3 @@ function draftModelAdapter(settings: ModelSettings, outputPath: string): AgentMo
     return { content: "", toolCalls: [{ id: "save-draft", name: "write_file", arguments: args, rawArguments: JSON.stringify(args) }], usage: response.usage, finishReason: "tool_calls" };
   };
 }
-

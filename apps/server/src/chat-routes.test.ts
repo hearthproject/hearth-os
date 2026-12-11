@@ -431,6 +431,10 @@ describe("unified harness API", () => {
       ]);
       expect(listed.json().executors.every((executor: { health: unknown }) => Boolean(executor.health))).toBe(true);
       expect(listed.json().preferredExecutorId).toBe("native");
+      expect(listed.json().legacyExecutorIds).toEqual(["native", "codex", "deepseek-harness"]);
+      expect(listed.json().executorCatalog).toMatchObject({ schemaVersion: 1 });
+      expect(listed.json().executorCatalog.byId.native.id).toBe("native");
+      expect(listed.json().executorCatalog.entries).toHaveLength(3);
       const native = listed.json().executors.find((executor: { id: string }) => executor.id === "native");
       expect(native.health.canRun).toBe(false);
       expect(native.health.issues.join(" ")).toContain("尚未绑定模型");

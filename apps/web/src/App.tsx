@@ -5,6 +5,7 @@ import { AppShell } from "./components/AppShell.tsx";
 import { NotificationCenter } from "./components/NotificationCenter.tsx";
 import { TempDirModal } from "./components/TempDirModal.tsx";
 import { api, subscribeToEvents } from "./lib/api.ts";
+import { PluginUiProvider } from "./lib/plugin-contributions.tsx";
 import { pageLoaders } from "./lib/route-loaders.ts";
 import type { EventEnvelope, TaskView } from "./lib/types.ts";
 import { ChatPage } from "./pages/ChatPage.tsx";
@@ -15,6 +16,8 @@ const OnboardingPage = lazy(() => pageLoaders.onboarding().then((module) => ({ d
 const SettingsPage = lazy(() => pageLoaders.settings().then((module) => ({ default: module.SettingsPage })));
 const SchedulesPage = lazy(() => pageLoaders.schedules().then((module) => ({ default: module.SchedulesPage })));
 const EvidencePage = lazy(() => pageLoaders.evidence().then((module) => ({ default: module.EvidencePage })));
+const PluginsPage = lazy(() => pageLoaders.plugins().then((module) => ({ default: module.PluginsPage })));
+const PluginExtensionPage = lazy(() => pageLoaders.plugins().then((module) => ({ default: module.PluginExtensionPage })));
 
 export default function App() {
   return (
@@ -22,6 +25,7 @@ export default function App() {
       <EventBridge />
       <NotificationCenter />
       <TempDirModal />
+      <PluginUiProvider>
       <FirstRunGate>
         <Routes>
           <Route path="welcome" element={<Suspended><OnboardingPage /></Suspended>} />
@@ -35,6 +39,8 @@ export default function App() {
             <Route path="dossier" element={<Navigate to="/library?view=dossier" replace />} />
             <Route path="schedules" element={<Suspended><SchedulesPage /></Suspended>} />
             <Route path="evidence" element={<Suspended><EvidencePage /></Suspended>} />
+            <Route path="plugins" element={<Suspended><PluginsPage /></Suspended>} />
+            <Route path="ext/*" element={<Suspended><PluginExtensionPage /></Suspended>} />
             <Route path="observability" element={<Navigate to="/settings?tab=diagnostics" replace />} />
             <Route path="connections" element={<Suspended><ConnectionsPage /></Suspended>} />
             <Route path="settings" element={<Suspended><SettingsPage /></Suspended>} />
@@ -42,6 +48,7 @@ export default function App() {
           </Route>
         </Routes>
       </FirstRunGate>
+      </PluginUiProvider>
     </>
   );
 }
@@ -202,6 +209,10 @@ function EventBridge() {
       if (event.startsWith("device.") || event.startsWith("desktop.")) {
         void queryClient.invalidateQueries({ queryKey: ["devices"] });
         void queryClient.invalidateQueries({ queryKey: ["desktop"] });
+        return;
+      }
+      if (event.startsWith("plugin.")) {
+        void queryClient.invalidateQueries({ queryKey: ["plugins"] });
         return;
       }
       if (event.startsWith("execution.")) {

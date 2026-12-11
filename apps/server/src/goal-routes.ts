@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { z } from "zod";
-import { GoalStateError, EXECUTOR_IDS, TASK_KINDS } from "@hearth/core";
+import { GoalStateError, isExecutorId, TASK_KINDS } from "@hearth/core";
 import type { GoalContractPatch } from "@hearth/core";
 import type { HearthService } from "./service.ts";
 import type { GoalService } from "./goals.ts";
@@ -22,8 +22,10 @@ const budgetSchema = z.object({
   maxHumanMinutes: z.number().int().min(0).optional()
 }).strict();
 
+const executorIdSchema = z.string().trim().min(1).max(128).refine(isExecutorId, { message: "执行器 ID 格式不正确" });
+
 const executionSchema = z.object({
-  executorId: z.enum(EXECUTOR_IDS).default("native"),
+  executorId: executorIdSchema.default("native"),
   taskKind: z.enum(TASK_KINDS).default("general"),
   expectedOutputs: z.array(z.string().trim().min(1).max(200)).max(20).default([]),
   projectId: z.string().trim().min(1).max(120).nullable().optional(),

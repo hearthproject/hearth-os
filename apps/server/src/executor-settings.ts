@@ -11,7 +11,7 @@ import type {
   SubagentStallSettings,
   TaskFollowUpMode
 } from "@hearth/core";
-import { EXECUTOR_IDS } from "@hearth/core";
+import { isExecutorId } from "@hearth/core";
 import type { HearthStore } from "@hearth/eventlog";
 
 const SETTINGS_KEY = "executor.settings";
@@ -149,9 +149,8 @@ function mergeExecutorRuntimeSettings(
   patch: Partial<Record<ExecutorId, ExecutorRuntimeSettings>> | undefined
 ): Partial<Record<ExecutorId, ExecutorRuntimeSettings>> {
   const merged: Partial<Record<ExecutorId, ExecutorRuntimeSettings>> = { ...current };
-  for (const id of EXECUTOR_IDS) {
-    const next = patch?.[id];
-    if (!next) continue;
+  for (const [id, next] of Object.entries(patch ?? {})) {
+    if (!isExecutorId(id) || !next) continue;
     const defined = Object.fromEntries(
       Object.entries(next).filter(([, value]) => value !== undefined)
     ) as ExecutorRuntimeSettings;
@@ -182,16 +181,16 @@ function normalizeExecutorSettings(input: {
 }
 
 function normalizeExecutorId(value: unknown): ExecutorId | null {
-  if (typeof value === "string" && (EXECUTOR_IDS as readonly string[]).includes(value)) return value as ExecutorId;
+  if (value === null) return null;
+  if (isExecutorId(value)) return value;
   return "native";
 }
 
 function normalizeExecutors(input: Partial<Record<ExecutorId, ExecutorRuntimeSettings>> | undefined): Partial<Record<ExecutorId, ExecutorRuntimeSettings>> {
   const output: Partial<Record<ExecutorId, ExecutorRuntimeSettings>> = {};
   if (!input || typeof input !== "object") return output;
-  for (const id of EXECUTOR_IDS) {
-    const raw = input[id];
-    if (!raw || typeof raw !== "object") continue;
+  for (const [id, raw] of Object.entries(input)) {
+    if (!isExecutorId(id) || !raw || typeof raw !== "object") continue;
     const runtime: ExecutorRuntimeSettings = {};
     if (typeof raw.command === "string" && raw.command.trim()) runtime.command = raw.command.trim();
     if (typeof raw.executablePath === "string" && raw.executablePath.trim()) runtime.executablePath = raw.executablePath.trim();

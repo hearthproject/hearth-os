@@ -12,7 +12,8 @@ import type {
   ModelProtocol,
   ModelRegistryView
 } from "@hearth/core";
-import { EXECUTOR_IDS, resolveContextWindowPolicy, suggestContextWindowTokens } from "@hearth/core";
+import { resolveContextWindowPolicy, suggestContextWindowTokens } from "@hearth/core";
+import { executorModelProtocols as catalogExecutorModelProtocols, executorName, listExecutors } from "./executors.ts";
 import { DEFAULT_CONTEXT_WINDOW_TOKENS } from "./model-settings.ts";
 import type { CodexProfile } from "@hearth/codex-executor";
 import type { HearthStore } from "@hearth/eventlog";
@@ -26,11 +27,16 @@ const CONTEXT_DEFAULTS_MIGRATION_KEY = "model.contextDefaults.v1";
 const CONTEXT_WINDOWS_MIGRATION_KEY = "model.contextWindows.v2";
 const ALL_PROTOCOLS: ModelProtocol[] = ["openai-chat", "openai-responses", "anthropic-messages", "gemini"];
 
-const EXECUTOR_MODEL_PROTOCOLS: Record<ExecutorId, ModelProtocol[]> = {
+const LEGACY_EXECUTOR_MODEL_PROTOCOLS: Partial<Record<ExecutorId, ModelProtocol[]>> = {
   native: ALL_PROTOCOLS,
   codex: ["openai-responses"],
   "deepseek-harness": ["openai-chat", "openai-responses", "anthropic-messages"]
 };
+
+/** Plugin executors declare model protocols through their contribution catalog. */
+function executorModelProtocols(executorId: ExecutorId): ModelProtocol[] {
+  return catalogExecutorModelProtocols(executorId) ?? LEGACY_EXECUTOR_MODEL_PROTOCOLS[executorId] ?? [];
+}
 
 export class ModelRegistryError extends Error {
   readonly code: string;
@@ -238,7 +244,7 @@ export class ModelRegistry {
 
   bindingViews(profiles = this.listProfiles()): ExecutorModelBindingView[] {
     const bindings = new Map(this.bindings().map((binding) => [binding.executorId, binding]));
-    return EXECUTOR_IDS.map((executorId) => {
+    return [...new Set([...listExecutors().map((executor) => executor.id), ...bindings.keys()])].map((executorId) => {
       const binding = bindings.get(executorId) ?? {
         executorId,
         profileId: null,
@@ -247,7 +253,7 @@ export class ModelRegistry {
         updatedAt: null
       };
       const profile = binding.profileId ? profiles.find((item) => item.id === binding.profileId) ?? null : null;
-      const allowedProtocols = EXECUTOR_MODEL_PROTOCOLS[executorId];
+      const allowedProtocols = executorModelProtocols(executorId);
       const effectiveProtocol = profile ? binding.protocolOverride ?? profile.protocol : null;
       const effectiveModel = profile ? binding.modelOverride ?? profile.model : null;
       const localEndpoint = Boolean(profile && isLocalModelEndpoint(profile.baseUrl));
@@ -281,12 +287,12 @@ export class ModelRegistry {
     const protocolOverride = patch.protocolOverride !== undefined
       ? patch.protocolOverride
       : current?.protocolOverride ?? null;
-    if (protocolOverride && !EXECUTOR_MODEL_PROTOCOLS[executorId].includes(protocolOverride)) {
+    if (protocolOverride && !executorModelProtocols(executorId).includes(protocolOverride)) {
       throw new ModelRegistryError("PROTOCOL_NOT_SUPPORTED", `${executorName(executorId)} 不支持 ${protocolOverride} 协议`);
     }
     const effectiveProtocol = protocolOverride ?? profile?.protocol ?? null;
-    if (profile && effectiveProtocol && !EXECUTOR_MODEL_PROTOCOLS[executorId].includes(effectiveProtocol)) {
-      throw new ModelRegistryError("PROTOCOL_NOT_SUPPORTED", `${executorName(executorId)} 只支持 ${EXECUTOR_MODEL_PROTOCOLS[executorId].join(" / ")}`);
+    if (profile && effectiveProtocol && !executorModelProtocols(executorId).includes(effectiveProtocol)) {
+      throw new ModelRegistryError("PROTOCOL_NOT_SUPPORTED", `${executorName(executorId)} 只支持 ${executorModelProtocols(executorId).join(" / ")}`);
     }
     this.store.setExecutorModelBinding({
       executorId,
@@ -300,7 +306,7 @@ export class ModelRegistry {
   }
 
   autoBind(executorId: ExecutorId): ExecutorModelBindingView {
-    const allowed = EXECUTOR_MODEL_PROTOCOLS[executorId];
+    const allowed = executorModelProtocols(executorId);
     const current = this.bindingViews().find((binding) => binding.executorId === executorId);
     if (current?.available) return current;
     const profiles = this.listProfiles().filter((profile) => (profile.hasApiKey || isLocalModelEndpoint(profile.baseUrl)) && !profile.isLocal);
@@ -541,10 +547,4 @@ function tokenLimit(value: unknown, fallback: number, min: number, max: number):
 
 function tomlString(value: string): string {
   return JSON.stringify(value);
-}
-
-function executorName(id: ExecutorId): string {
-  if (id === "deepseek-harness") return "DeepSeek Harness";
-  if (id === "native") return "Hearth 原生执行器";
-  return id.charAt(0).toUpperCase() + id.slice(1);
 }

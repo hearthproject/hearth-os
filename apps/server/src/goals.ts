@@ -28,6 +28,7 @@ import type {
 } from "@hearth/core";
 import {
   EXECUTOR_IDS,
+  isExecutorId,
   TASK_KINDS,
   GoalStateError,
   assertGoalAction,
@@ -1396,7 +1397,7 @@ function observedActions(service: HearthService, taskId: string, runId: string):
 }
 
 function normalizeExecutionProfile(execution: GoalExecutionProfile): GoalExecutionProfile {
-  if (!EXECUTOR_IDS.includes(execution.executorId as (typeof EXECUTOR_IDS)[number])) {
+  if (!isExecutorId(execution.executorId)) {
     throw new GoalStateError("GOAL_CONTRACT_INVALID", "执行器无效");
   }
   if (!TASK_KINDS.includes(execution.taskKind as (typeof TASK_KINDS)[number])) {
