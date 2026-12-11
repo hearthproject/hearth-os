@@ -54,7 +54,8 @@ import { SqlitePluginSecretStore } from "./plugin-secrets.ts";
 import { SecretBox } from "./secrets.ts";
 import { preparePluginPlan, type PreparedPluginPlan } from "./plugin-plan.ts";
 import { DOMAIN_SERVICES_PLUGIN_ID, KERNEL_SERVICES_PLUGIN_ID, createDomainServicesComponent, createKernelServicesComponent, ensureKernelServices, type KernelServiceSources } from "./plugin-kernel-services.ts";
-import { buildGenerationCapabilitySnapshot, compareShadow, type ShadowComparisonV1 } from "./plugin-shadow.ts";
+import { compareCapabilityView, type ShadowComparisonV1 } from "./plugin-shadow.ts";
+import { recordShutdownDiagnostic } from "./shutdown.ts";
 import { BUILTIN_TOOLS_PLUGIN_ID, createBuiltinToolsComponent, ensureBuiltinToolsPlugin } from "./plugin-builtin-tools.ts";
 import {
   FIRST_PARTY_HOOKS_PLUGIN_ID,
@@ -1148,26 +1149,7 @@ export class PluginHost {
    * In `strict` mode a missing capability blocks the legacy retirement path.
    */
   shadowReport(generationId: string | null = this.generationId): ShadowComparisonV1 {
-    return this.shadowForCapability(this.capabilitiesFor(generationId), generationId ?? "");
-  }
-
-  private shadowForMounted(mounted: MountedGeneration): ShadowComparisonV1 {
-    return this.shadowForCapability(this.capabilityView(mounted), mounted.generation.generationId);
-  }
-
-  private shadowForCapability(capability: PluginCapabilityView, generationId: string): ShadowComparisonV1 {
-    const snapshot = buildGenerationCapabilitySnapshot({
-      generationId,
-      tools: capability.tools.map((item) => item.descriptor.name),
-      executors: capability.executors.map((item) => String(item.id)),
-      prompts: capability.prompts.map((item) => item.id),
-      routes: capability.routes.map((item) => `${item.method} ${item.path}`),
-      ui: capability.ui.map((item) => item.id),
-      triggers: capability.triggers.map((item) => item.id),
-      workflows: capability.workflows.map((item) => item.id),
-      services: capability.providers.map((item) => `${item.definitionId}:${item.providerId}`)
-    });
-    return compareShadow({ generation: snapshot });
+    return compareCapabilityView(this.capabilitiesFor(generationId), generationId ?? "");
   }
 
   onDiagnostic(listener: (diagnostic: PluginDiagnosticV1) => void): () => void {
@@ -1177,23 +1159,7 @@ export class PluginHost {
 
   /** Record a shutdown-phase diagnostic so the UI can explain an incomplete teardown. */
   recordShutdownDiagnostic(event: { code: string; phase: string; message: string }): void {
-    const diagnostic = pluginDiagnostic({
-      code: event.code,
-      severity: "error",
-      pluginId: null,
-      generationId: this.generationId,
-      stage: "shutdown",
-      message: event.message,
-      details: { phase: event.phase },
-      repairAction: null,
-      nextStep: "查看关闭阶段日志；未完成的工作会在下次启动时按恢复流程对账"
-    });
-    this.audit.record({
-      eventType: "plugin.shutdown.diagnostic",
-      pluginId: null,
-      payload: { code: event.code, phase: event.phase, message: event.message }
-    });
-    for (const listener of this.runtimeDiagnosticListeners) listener(diagnostic);
+    recordShutdownDiagnostic({ generationId: this.generationId ?? "", audit: { record: (input) => this.audit.record(input) }, listeners: this.runtimeDiagnosticListeners }, event);
   }
 
   async close(): Promise<void> {
@@ -1309,7 +1275,7 @@ export class PluginHost {
   private async stageGeneration(generation: HearthGenerationV1, signal: AbortSignal): Promise<void> {
     if (this.pending) await this.disposeMounted(this.pending);
     const staged = await this.mountGeneration(generation, signal);
-    const shadow = this.shadowForMounted(staged);
+    const shadow = compareCapabilityView(this.capabilityView(staged), staged.generation.generationId);
     if (shadow.policy === "strict" && !shadow.ok) {
       await this.disposeMounted(staged);
       const missing = Object.entries(shadow.diff.missingFromGeneration)

@@ -1,6 +1,7 @@
+import { pluginDiagnostic } from "@hearth/plugin-api";
+
 /**
- * Ordered application shutdown.
- *
+ * Ordered application shutdown. *
  * The host must stop admitting work before it stops doing work: otherwise a
  * request that arrives while triggers are frozen can create a task that nobody
  * will ever run. The phases below are therefore strictly ordered and each one
@@ -168,4 +169,36 @@ declare module "fastify" {
   interface FastifyInstance {
     shutdown: ShutdownCoordinator;
   }
+}
+
+export interface ShutdownDiagnosticSinkV1 {
+  generationId: string;
+  audit: {
+    record(input: { eventType: string; pluginId: string | null; payload: Record<string, unknown> }): void;
+  };
+  listeners: Iterable<(diagnostic: import("@hearth/plugin-api").PluginDiagnosticV1) => void>;
+}
+
+/** Record a shutdown-phase diagnostic so the UI can explain an incomplete teardown. */
+export function recordShutdownDiagnostic(
+  sink: ShutdownDiagnosticSinkV1,
+  event: { code: string; phase: string; message: string }
+): void {
+  const diagnostic = pluginDiagnostic({
+    code: event.code,
+    severity: "error",
+    pluginId: null,
+    generationId: sink.generationId,
+    stage: "shutdown",
+    message: event.message,
+    details: { phase: event.phase },
+    repairAction: null,
+    nextStep: "查看关闭阶段日志；未完成的工作会在下次启动时按恢复流程对账"
+  });
+  sink.audit.record({
+    eventType: "plugin.shutdown.diagnostic",
+    pluginId: null,
+    payload: { code: event.code, phase: event.phase, message: event.message }
+  });
+  for (const listener of sink.listeners) listener(diagnostic);
 }

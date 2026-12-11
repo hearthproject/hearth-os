@@ -43,22 +43,25 @@ flowchart LR
 |---|---|---|---|
 | 公共插件契约 | `implemented` | `packages/plugin-api` | 统一导出 manifest、context、generation、operation、diagnostic、route、UI、trigger 和 workflow 类型 |
 | Cordis 生命周期适配 | `implemented` | `packages/plugin-runtime/src/runtime.ts` | 直接使用 `cordis@4.0.0-rc.15`。公开投影只暴露 Hearth 契约 |
+| 生命周期投影 | `implemented` | `packages/plugin-runtime/src/runtime.ts` | `isolate(serviceId)` 提供私有服务域，`intercept(serviceId, wrapper)` 提供类型化读取包装；不交出原始 Cordis 对象。handle 暴露有序 `states`、清理失败聚合和清理超时 |
 | 异步激活完成判定 | `implemented` | `packages/plugin-runtime/src/runtime.ts` | `ready` 同时等待 Cordis Fiber 和异步组件函数完成 |
 | profile、bundle 和 patch | `implemented` | `packages/plugin-manager/src/generation.ts` | 支持四类 patch。`replace` 完整替换 `config` |
 | 不可变 generation | `implemented` | `packages/plugin-manager/src/generation.ts` | profile 名、entry、依赖图、Provider、贡献、来源层和内容哈希组成快照 |
 | operation、审计和 generation 持久化 | `implemented` | `packages/plugin-manager/src/sqlite-repository.ts`、`packages/eventlog/src/migrations/runtime.ts` | SQLite schema 48 保存 generation、operation、state、secret、trigger、workflow run 和 audit |
 | 任务 generation 固定 | `implemented` | `apps/server/src/scheduler/run-attempt.ts`、`apps/server/src/plugin-host.ts` | 任务创建时写入 generation。旧 generation 在引用归零前保持可解析和可运行 |
-| 动态 executor ID | `implemented` | `apps/server/src/executors.ts`、`apps/server/src/executor-settings.ts` | 永久兼容 `native`、`codex`、`deepseek-harness`，新 ID 通过 registry 校验 |
+| 动态 executor ID | `implemented` | `apps/server/src/executors.ts`、`apps/server/src/app/routes-a.ts` | `ExecutorId` 为字符串；能力支持完全来自 generation 声明的 `capabilities`，已删除静态 `CAPABILITY_SUPPORT` 映射。`/api/executors` 同时返回 `executorCatalog` |
+| 关闭生命周期 | `implemented` | `apps/server/src/shutdown.ts`、`apps/server/src/app.ts` | 停止接收工作 → 冻结 trigger → 排空任务 → 释放 generation → 关资源；每阶段超时记为 unknown，不无限挂起 |
+| Shadow 比较器 | `implemented` | `apps/server/src/plugin-shadow.ts`、`packages/plugin-api/src/snapshot.ts` | 静态装配与 generation 的工具、执行器、提示词等能力做结构化 diff；`HEARTH_PLUGIN_SHADOW_POLICY=strict` 时缺项阻断提交。静态装配本身尚未删除 |
 | 工具、模型、提示词和执行器贡献 | `implemented` | `apps/server/src/plugin-tools.ts`、`apps/server/src/plugin-first-party-runtime.ts` | 第一方和插件贡献走同一运行时集合 |
 | 动态执行器工具边界 | `implemented` | `apps/server/src/executor-tool-gateway.ts` | 受控执行器调用经过 prepare、dispatch、settle 账本 |
 | 插件路由网关 | `implemented` | `apps/server/src/plugin-routes.ts` | 固定 Fastify 分发入口解析活动 generation 的贡献 |
 | UI contribution | `implemented` | `apps/web/src/lib/plugin-contributions.tsx` | 十个固定 slot。宿主解释本地 renderer 和第一方白名单组件 |
 | 插件中心 | `implemented` | `apps/web/src/pages/PluginsPage.tsx` | 展示插件、generation、诊断、operation、权限和回滚入口 |
-| 自然语言管理工具 | `implemented` | `apps/server/src/plugin-tools.ts` | `plugin_inspect` 和 `plugin_manager` 已提供结构化动作 |
-| Trigger 与 workflow 核心 | `partial` | `apps/server/src/plugin-automations.ts` | cron、event、webhook、file-change、manual 和持久 run 已在服务层实现。真实外部源与全部 step 类型仍缺少端到端覆盖 |
-| npm、Git、tarball 和本地安装 | `implemented` | `apps/server/src/plugin-installer.ts` | staging、哈希、lockfile、构建审批、超时和 Windows 进程树终止存在。真实网络 registry 失败矩阵仍属于验收缺口 |
+| 自然语言管理工具 | `partial` | `apps/server/src/plugin-tools.ts` | `plugin_inspect` 与 `plugin_manager` 提供 inspect、plan、apply、probe、rollback 原子动作，计划带 `baseGenerationId` 与 `rollbackPoint.generationId`。尚未实现“应用失败后自动诊断修复最多两次”的编排，`rollbackPoint.packageSnapshot` / `lockfileSnapshot` 仍为 null，凭据/签名校验只覆盖生成代码哈希 |
+| Trigger 与 workflow 核心 | `partial` | `apps/server/src/plugin-automations.ts`、`packages/plugin-api/src/workflow.ts` | cron、event、webhook、file-change、manual、七种 step、`runOn`、`concurrencyKey` 串行、step 级 `idempotencyKey`、`missedRun` 的 skip/run-once 和持久 run 已实现；真实外部源与全部场景端到端覆盖仍缺 |
+| npm、Git、tarball 和本地安装 | `implemented` | `apps/server/src/plugin-installer.ts` | staging、哈希、lockfile、构建审批、超时和 Windows 进程树终止存在；安装 marker 在崩溃后恢复备份目录并重算哈希。rollback 目前只恢复 generation，不恢复 lockfile 与历史 package 快照（`restoredLockfile=false`） |
 | Worker 生命周期隔离 | `implemented` | `apps/server/src/plugin-worker-runtime.ts`、`apps/server/src/plugin-worker-sandbox.ts` | 独立线程、RPC、内存限制、崩溃撤权、优雅退出和强制终止已有测试 |
-| 领域服务 Provider 化 | `partial` | `apps/server/src/plugin-first-party-runtime.ts`、`apps/server/src/plugin-kernel-services.ts` | Browser、Memory、Library、Jobs、MCP、Skills 和 Subagents 多数仍由静态内核对象执行 |
+| 领域服务 Provider 化 | `partial` | `apps/server/src/plugin-kernel-services.ts`、`apps/server/src/plugin-first-party-runtime.ts` | `hearth.context`、`hearth.memory`、`hearth.skills`、`hearth.mcp` 已从内核总线拆到 `hearth.domain-services` 第一方 Provider，定义 `kernelOwned=false`。调度器仍直接构造 Browser、Library、Jobs、Subagents 等任务级工具，pinned ToolCatalog 迁移未完成 |
 | 自然语言真实验收 | `design intent` | `apps/server/src/plugin-tools.ts` | 操作协议和测试夹具存在。真实模型 smoke 与三个中文场景尚未执行 |
 | 恶意代码安全沙箱 | `design intent` | `apps/server/src/plugin-worker-runtime.ts` | Node Worker 只提供故障与生命周期隔离，不能宣称是完整安全边界 |
 
@@ -72,6 +75,7 @@ flowchart LR
 |---|---|
 | `effect` | 将监听器、贡献和清理函数绑定到 Cordis Fiber |
 | `inject`、`provide`、`use` | 等待服务、提供类型化 Provider、挂载子组件 |
+| `isolate`、`intercept` | 在私有服务域内提供 Provider，或为本子树包装服务读取 |
 | `on`、`emit`、`parallel`、`serial`、`bail`、`waterfall` | 使用 Cordis 事件语义 |
 | `tools`、`models`、`executors`、`prompts` | 注册可撤销能力贡献 |
 | `routes`、`ui`、`triggers`、`workflows` | 注册宿主解释的扩展入口 |
@@ -109,7 +113,25 @@ generation 的 manifest 快照保持不可变。实时 capability 视图来自�
 
 `provide()` 创建 Cordis Service binding，并记录 Provider ID、插件 ID、generation ID、Service 定义、版本、优先级和健康状态。同一 generation 出现两个同 Service Provider 时，generation 构建阶段产生 `DUPLICATE_SERVICE_PROVIDER`，运行时注册也以 `SERVICE_PROVIDER_CONFLICT` 阻断。
 
-Cordis 的 isolate 和 intercept 语义由底层运行时提供。当前 Hearth 公共投影尚未暴露这两个动作，公开 API 使用 manifest required Service 和 `use()` 子组件表达隔离与组合。该差异在兼容性层仍列为 `partial`。
+`isolate(serviceId)` 返回一个子上下文，其服务读取和 `provide()` 只落在该私有域内；同一插件可以在私有域中提供与宿主同 ID 的 Provider，而根域解析结果不受影响。`intercept(serviceId, wrapper)` 返回的子上下文会让 `inject()` 以及通过 `use()` 挂载的子组件读取到包装后的实现。两者都校验 `isHearthServiceId`，插件仍拿不到原始 Cordis、Fastify、HearthStore 或调度器对象。
+
+清理失败不会中断同一插件的其余 effect。每个 effect 包装 disposer，异常被收集为 `PLUGIN_DISPOSE_FAILED` 诊断；`handle.dispose()` 是幂等的，并在 `disposeTimeoutMs` 后记录 `PLUGIN_DISPOSE_TIMEOUT` 后继续关闭其余插件。
+
+### 3.4 关闭顺序
+
+`ShutdownCoordinator` 严格按阶段执行，`beginShutdown()` 幂等：
+
+1. `stop-accepting-work`：`acceptsWork()` 变为 false，Fastify `onRequest` 对非 GET 的 `/api` 请求返回 `503 SHUTTING_DOWN`。
+2. `freeze-triggers`：`PluginAutomationService.stop()` 设置 `frozen`，tick、事件与文件监听不再产生新 run。
+3. `drain-task-generations`：`HearthScheduler.stop()` 中止并等待在途 run。
+4. `dispose-generations`：`PluginHost.close()` 逆序释放 generation。
+5. `closed`：关闭数据库等终端资源。
+
+任一阶段超时只记录 `SHUTDOWN_PHASE_TIMEOUT` 并把该阶段放入 `unknownWork`，不会让进程无限等待；失败则聚合进 `failures` 并继续后续阶段。
+
+### 3.5 Shadow 比较
+
+`PluginHost.shadowReport()` 用 `buildStaticCapabilitySnapshot()`（内置工具、固定 executor、原生提示词）与活动 generation 的 capability 视图做 diff。`HEARTH_PLUGIN_SHADOW_POLICY` 默认 `quiet`，只观察；设为 `strict` 时，`stageGeneration()` 在提交前发现静态能力缺失会释放候选 generation 并抛 `PLUGIN_SHADOW_MISMATCH`。静态装配本身尚未删除，因此该行保持 `implemented`（比较器）而不是“退役完成”。
 
 ## 4. Generation 的组成与发布
 
@@ -198,7 +220,7 @@ package 操作先持久化 `started`。进程在外部副作用窗口崩溃后�
 | 提示词 | prompt provider 按优先级和 scope 组合。原生 executor 从固定 generation 读取 section |
 | 路由 | 固定 Fastify 网关按 `/api/ext/<pluginId>/*` 解析 contribution。卸载后活动 generation 返回 404 语义 |
 | UI | Web 宿主读取 contribution snapshot，只解释固定 renderer、固定 slot 和本地组件白名单 |
-| 自动化 | trigger 和 workflow 记录持久化到 SQLite。插件禁用后新触发停止进入队列，已启动 run 固定旧 generation |
+| 自动化 | trigger 和 workflow 记录持久化到 SQLite。插件禁用后新触发停止进入队列，已启动 run 固定旧 generation。`runOn` 决定哪个触发器类型可以启动 workflow；同一 `concurrencyKey` 的 step 串行；`idempotencyKey` 在 `plugin_workflow_step_keys` 中复用已结算输出；`missedRun` 只接受 `skip` / `run-once` |
 | 诊断 | runtime、generation、operation 和 package 层产生稳定 code、severity、nextStep 与修复动作 |
 
 执行器不能直接执行插件工具。`executeExecutorTool()` 在宿主内完成工具查找、参数哈希、operation ID、prepare、dispatch、settle、外部写回执检查和 unknown 阻断。
@@ -211,7 +233,7 @@ Customizer 的有效流程由五个阶段组成。
 2. 计划。生成 `PluginChangePlanV1`，包含目标、base generation、manifest、patch、workflow、trigger、UI、代码文件、依赖、权限、secret、验证步骤、副作用和回滚点。
 3. 预检。Manager 检查 schema、依赖、环、平台、版本、Provider 冲突、来源、构建脚本、权限和风险。stale generation 直接拒绝。
 4. 应用。先写 operation，再 stage package、构建候选 generation、启动候选 Provider 或 Worker、执行真实 probe，最后提交活动 generation。
-5. 修复或回滚。失败后最多进行两次诊断修复。无法修复时恢复旧 package、lockfile 和 generation，并把失败 probe、候选 diff、错误和 nextStep 返回 Agent。
+5. 修复或回滚。当前实现停在“失败即回滚 generation”：Manager 会把失败 probe、候选 diff 和 nextStep 返回 Agent，由 Agent 发起下一次显式计划；宿主不会自动重试两次。回滚恢复旧 generation，但 `restoredLockfile=false`，package 目录由安装 marker 的备份恢复。自动修复编排与 package/lockfile 快照回滚仍是验收缺口。
 
 低风险声明式变更可以自动应用。第三方代码、构建脚本、新增文件系统或网络权限、secret 访问、兼容豁免和宿主代码需要插件专用审批。自然语言重新表述不会绕过审批或任务权限。
 

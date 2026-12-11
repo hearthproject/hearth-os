@@ -88,3 +88,33 @@ export function compareShadow(input: {
     ok: policy === "strict" ? Object.values(diff.missingFromGeneration).every((items) => items.length === 0) : true
   };
 }
+
+/** Build and compare a generation snapshot from a live capability view. */
+export function compareCapabilityView(
+  capability: {
+    tools: ReadonlyArray<{ descriptor: { name: string } }>;
+    executors: ReadonlyArray<{ id: unknown }>;
+    prompts: ReadonlyArray<{ id: string }>;
+    routes: ReadonlyArray<{ method: string; path: string }>;
+    ui: ReadonlyArray<{ id: string }>;
+    triggers: ReadonlyArray<{ id: string }>;
+    workflows: ReadonlyArray<{ id: string }>;
+    providers: ReadonlyArray<{ definitionId: string; providerId: string }>;
+  },
+  generationId: string,
+  options: { policy?: ShadowPolicy; now?: Date } = {}
+): ShadowComparisonV1 {
+  const generation = buildGenerationCapabilitySnapshot({
+    generationId,
+    tools: capability.tools.map((item) => item.descriptor.name),
+    executors: capability.executors.map((item) => String(item.id)),
+    prompts: capability.prompts.map((item) => item.id),
+    routes: capability.routes.map((item) => `${item.method} ${item.path}`),
+    ui: capability.ui.map((item) => item.id),
+    triggers: capability.triggers.map((item) => item.id),
+    workflows: capability.workflows.map((item) => item.id),
+    services: capability.providers.map((item) => `${item.definitionId}:${item.providerId}`),
+    ...(options.now ? { now: options.now } : {})
+  });
+  return compareShadow({ generation, ...(options.policy ? { policy: options.policy } : {}) });
+}
