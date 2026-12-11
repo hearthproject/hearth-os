@@ -14,7 +14,7 @@ import {
   statSync,
   writeFileSync
 } from "node:fs";
-import { basename, isAbsolute, join, relative, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import {
   validatePluginManifestV1,
   type HearthPluginManifestV1,
@@ -383,8 +383,7 @@ export class PluginPackageInstaller {
       writeFileSync(packageJsonPath, `${JSON.stringify(packageJson, null, 2)}\n`, "utf8");
       writeFileSync(join(sourceRoot, "hearth.plugin.json"), `${JSON.stringify(input.manifest, null, 2)}\n`, "utf8");
       if (Object.keys(dependencies).length > 0) {
-        await runProcess(
-          npmExecutable(),
+        await runNpm(
           ["install", "--ignore-scripts", "--no-audit", "--no-fund", "--no-save"],
           input.signal,
           sourceRoot
@@ -415,7 +414,7 @@ export class PluginPackageInstaller {
       const script = build.slice(build.lastIndexOf(":") + 1);
       if (!/^[A-Za-z0-9._:-]+$/.test(script))
         throw new PluginPackageError("BUILD_SCRIPT_INVALID", `插件构建脚本名称无效：${script}`);
-      await runProcess(npmExecutable(), ["run", script, "--silent"], signal, target);
+      await runNpm(["run", script, "--silent"], signal, target);
     }
   }
 
@@ -575,8 +574,7 @@ export class PluginPackageInstaller {
     }
     const spec =
       input.kind === "npm" ? `${input.locator}${input.version ? `@${input.version}` : ""}` : resolve(input.locator);
-    await runProcess(
-      npmExecutable(),
+    await runNpm(
       ["install", "--prefix", staging, "--ignore-scripts", "--no-audit", "--no-fund", "--no-save", spec],
       input.signal,
       staging
@@ -589,8 +587,7 @@ export class PluginPackageInstaller {
     if (input.kind === "npm") {
       try {
         const info = JSON.parse(
-          await runProcess(
-            npmExecutable(),
+          await runNpm(
             ["view", `${input.locator}@${input.version ?? "latest"}`, "dist.integrity", "--json"],
             input.signal
           )
@@ -638,6 +635,22 @@ export class PluginPackageInstaller {
     if (missing.length)
       throw new PluginPackageError("BUILD_NOT_APPROVED", "插件构建脚本尚未批准", { pendingBuilds: missing });
   }
+}
+
+async function runNpm(args: string[], signal?: AbortSignal, cwd?: string): Promise<string> {
+  return await runProcess(process.execPath, [npmCliPath(), ...args], signal, cwd);
+}
+
+function npmCliPath(): string {
+  const candidates = [
+    process.env.npm_execpath,
+    join(dirname(process.execPath), "node_modules", "npm", "bin", "npm-cli.js")
+  ].filter((value): value is string => Boolean(value));
+  const cli = candidates.find((value) => value.endsWith("npm-cli.js") && existsSync(value));
+  if (!cli) {
+    throw new PluginPackageError("PACKAGE_COMMAND_FAILED", "找不到 npm CLI", { candidates });
+  }
+  return cli;
 }
 
 export async function runProcess(file: string, args: string[], signal?: AbortSignal, cwd?: string): Promise<string> {
@@ -698,9 +711,6 @@ function terminate(pid: number | undefined): void {
   }
 }
 
-function npmExecutable(): string {
-  return process.platform === "win32" ? "npm.cmd" : "npm";
-}
 
 function sanitizePathPart(value: string): string {
   return (

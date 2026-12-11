@@ -426,7 +426,7 @@ describe("PluginHost package installs", () => {
       expectedGenerationId: beforeFailed ?? "",
       approvedBuilds: ["test.package-failed@1.0.0:build"],
       actor: { kind: "user", id: "test" }
-    })).rejects.toMatchObject({ code: "PACKAGE_INSTALL_FAILED" });
+    })).rejects.toMatchObject({ code: "PACKAGE_COMMAND_FAILED" });
     expect(host.generationId).toBe(beforeFailed);
     expect(host.currentRequest.profile.entries.some((entry) => entry.pluginId === "test.package-failed")).toBe(false);
     expect(existsSync(join(root, "plugins", "installed", "test.package-failed@1.0.0"))).toBe(false);
