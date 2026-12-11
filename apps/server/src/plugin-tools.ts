@@ -313,6 +313,99 @@ export function createPluginManagerTool(host: PluginHost, generationId: string |
   };
 }
 
+export function createPluginCustomizerTool(host: PluginHost, generationId: string | null): AgentTool {
+  return {
+    definition: {
+      name: "plugin_customize",
+      description: "把插件变更计划的“应用→真实 probe”合成一次可审计操作：probe 未通过时自动回滚到应用前的 generation，并返回每个插件的检查结果与回滚结果。修复重试由调用方根据诊断再次提交计划（最多两次）。",
+      parameters: {
+        type: "object",
+        properties: {
+          action: { type: "string", enum: ["apply_and_probe"] },
+          plan: { type: "object" },
+          planId: { type: "string" },
+          pluginIds: { type: "array", items: { type: "string" } },
+          clientRequestId: { type: "string" },
+          expectedGenerationId: { type: "string" },
+          approvedBuilds: { type: "array", items: { type: "string" } }
+        },
+        required: ["action"],
+        additionalProperties: false
+      },
+      executionMode: "sequential",
+      effect: "external_write",
+      idempotency: "non-idempotent",
+      resources: ["task"],
+      approval: "on-write",
+      audited: true
+    },
+    async execute(input, context): Promise<AgentToolResult> {
+      try {
+        const args = objectInput(input);
+        if (String(args.action ?? "") !== "apply_and_probe") throw new Error(`未知 plugin_customize 动作：${String(args.action ?? "")}`);
+        const expected = expectedGenerationId(host, args, generationId);
+        if (expected !== (host.generationId ?? "")) throw new StaleGenerationError(expected, host.generationId);
+        const plan = args.plan ? planFrom(args.plan) : args.planId ? await host.plans.get(String(args.planId)) : null;
+        if (!plan) throw new Error("apply_and_probe 需要 plan 或 planId");
+        const approvedBuilds = Array.isArray(args.approvedBuilds) ? args.approvedBuilds.filter((item): item is string => typeof item === "string") : [];
+        const requestId = clientRequestId(context, args);
+        const actor = { kind: "agent" as const, id: "customizer" };
+        const applied = await host.applyPlan(plan, {
+          clientRequestId: requestId,
+          expectedGenerationId: expected,
+          approvedBuilds,
+          actor
+        });
+        if (!applied.generation) {
+          return jsonResult({
+            ok: false,
+            stage: "apply",
+            operation: applied.operation,
+            probes: [],
+            rollback: null,
+            nextStep: "读取 operation.error 与 diagnostics，修正计划后重新提交；本次未激活新 generation。"
+          }, true);
+        }
+        const targets = Array.isArray(args.pluginIds)
+          ? args.pluginIds.filter((item): item is string => typeof item === "string" && item.length > 0)
+          : [plan.manifest?.id ?? (applied.operation.target.kind === "plugin" ? applied.operation.target.id : null)].filter((item): item is string => Boolean(item));
+        const probes: Array<{ pluginId: string; ok: boolean; checks: unknown[]; error?: string }> = [];
+        for (const pluginId of targets) {
+          try {
+            const probe = await host.probe(pluginId);
+            probes.push({ pluginId, ok: probe.ok, checks: probe.checks });
+          } catch (error) {
+            probes.push({ pluginId, ok: false, checks: [], error: error instanceof Error ? error.message : String(error) });
+          }
+        }
+        const failed = probes.filter((probe) => !probe.ok);
+        if (failed.length === 0) {
+          return jsonResult({
+            ok: true,
+            stage: "probe",
+            generationId: applied.generation.generationId,
+            operation: applied.operation,
+            probes,
+            rollback: null
+          });
+        }
+        const rollback = await host.rollback(applied.operation.operationId, `${requestId}:probe-rollback`);
+        return jsonResult({
+          ok: false,
+          stage: "probe",
+          generationId: applied.generation.generationId,
+          operation: applied.operation,
+          probes,
+          rollback,
+          nextStep: "probe 未通过，已回滚到应用前的 generation；根据 failed 插件的 checks 调整计划后重试，最多两次。"
+        }, true);
+      } catch (error) {
+        return failure(error);
+      }
+    }
+  };
+}
+
 function agentEffect(descriptor: ToolDescriptorV1): AgentToolEffect {
   if (descriptor.effect === "read" || descriptor.effect === "none") return "read";
   if (descriptor.effect === "write") return "local_write";
@@ -392,6 +485,7 @@ export function createPluginAgentTools(host: PluginHost, taskGenerationId?: stri
   return [
     createPluginInspectTool(host, generationId),
     createPluginManagerTool(host, generationId),
+    createPluginCustomizerTool(host, generationId),
     ...capability.toolEntries.map(({ pluginId, contribution }) => runtimeAgentTool(pluginId, contribution, generationId ?? contribution.descriptor.name))
   ];
 }

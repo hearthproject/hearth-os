@@ -57,7 +57,7 @@ flowchart LR
 | 插件路由网关 | `implemented` | `apps/server/src/plugin-routes.ts` | 固定 Fastify 分发入口解析活动 generation 的贡献 |
 | UI contribution | `implemented` | `apps/web/src/lib/plugin-contributions.tsx` | 十个固定 slot。宿主解释本地 renderer 和第一方白名单组件 |
 | 插件中心 | `implemented` | `apps/web/src/pages/PluginsPage.tsx` | 展示插件、generation、诊断、operation、权限和回滚入口 |
-| 自然语言管理工具 | `partial` | `apps/server/src/plugin-tools.ts` | `plugin_inspect` 与 `plugin_manager` 提供 inspect、plan、apply、probe、rollback 原子动作，计划带 `baseGenerationId` 与 `rollbackPoint.generationId`。尚未实现“应用失败后自动诊断修复最多两次”的编排，`rollbackPoint.packageSnapshot` / `lockfileSnapshot` 仍为 null，凭据/签名校验只覆盖生成代码哈希 |
+| 自然语言管理工具 | `partial` | `apps/server/src/plugin-tools.ts` | `plugin_inspect`、`plugin_manager` 提供 inspect、plan、apply、probe、rollback 原子动作；`plugin_customize` 把 apply→probe 合成一次操作并在 probe 失败时自动回滚。计划带 `baseGenerationId` 与 `rollbackPoint.generationId`。修复重试由 Agent 显式发起（最多两次）。`rollbackPoint.packageSnapshot` / `lockfileSnapshot` 仍为 null，凭据/签名校验只覆盖生成代码哈希 |
 | Trigger 与 workflow 核心 | `partial` | `apps/server/src/plugin-automations.ts`、`packages/plugin-api/src/workflow.ts` | cron、event、webhook、file-change、manual、七种 step、`runOn`、`concurrencyKey` 串行、step 级 `idempotencyKey`、`missedRun` 的 skip/run-once 和持久 run 已实现；真实外部源与全部场景端到端覆盖仍缺 |
 | npm、Git、tarball 和本地安装 | `implemented` | `apps/server/src/plugin-installer.ts` | staging、哈希、lockfile、构建审批、超时和 Windows 进程树终止存在；安装 marker 在崩溃后恢复备份目录并重算哈希。rollback 目前只恢复 generation，不恢复 lockfile 与历史 package 快照（`restoredLockfile=false`） |
 | Worker 生命周期隔离 | `implemented` | `apps/server/src/plugin-worker-runtime.ts`、`apps/server/src/plugin-worker-sandbox.ts` | 独立线程、RPC、内存限制、崩溃撤权、优雅退出和强制终止已有测试 |
@@ -233,7 +233,7 @@ Customizer 的有效流程由五个阶段组成。
 2. 计划。生成 `PluginChangePlanV1`，包含目标、base generation、manifest、patch、workflow、trigger、UI、代码文件、依赖、权限、secret、验证步骤、副作用和回滚点。
 3. 预检。Manager 检查 schema、依赖、环、平台、版本、Provider 冲突、来源、构建脚本、权限和风险。stale generation 直接拒绝。
 4. 应用。先写 operation，再 stage package、构建候选 generation、启动候选 Provider 或 Worker、执行真实 probe，最后提交活动 generation。
-5. 修复或回滚。当前实现停在“失败即回滚 generation”：Manager 会把失败 probe、候选 diff 和 nextStep 返回 Agent，由 Agent 发起下一次显式计划；宿主不会自动重试两次。回滚恢复旧 generation，但 `restoredLockfile=false`，package 目录由安装 marker 的备份恢复。自动修复编排与 package/lockfile 快照回滚仍是验收缺口。
+5. 修复或回滚。`plugin_customize.apply_and_probe` 把“应用→真实 probe”合成一次可审计操作：probe 未通过时立即回滚到应用前的 generation，并返回每个插件的检查结果与回滚结果；修复重试由 Agent 根据诊断再次提交计划，宿主最多接受两次显式重试，不做隐式自动修复。回滚恢复旧 generation，但 `restoredLockfile=false`，package 目录由安装 marker 的备份恢复。package/lockfile 快照回滚仍是验收缺口。
 
 低风险声明式变更可以自动应用。第三方代码、构建脚本、新增文件系统或网络权限、secret 访问、兼容豁免和宿主代码需要插件专用审批。自然语言重新表述不会绕过审批或任务权限。
 
