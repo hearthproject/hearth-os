@@ -53,7 +53,8 @@ import {
 import { SqlitePluginSecretStore } from "./plugin-secrets.ts";
 import { SecretBox } from "./secrets.ts";
 import { preparePluginPlan, type PreparedPluginPlan } from "./plugin-plan.ts";
-import { KERNEL_SERVICES_PLUGIN_ID, createKernelServicesComponent, ensureKernelServices, type KernelServiceSources } from "./plugin-kernel-services.ts";
+import { DOMAIN_SERVICES_PLUGIN_ID, KERNEL_SERVICES_PLUGIN_ID, createDomainServicesComponent, createKernelServicesComponent, ensureKernelServices, type KernelServiceSources } from "./plugin-kernel-services.ts";
+import { buildGenerationCapabilitySnapshot, compareShadow, type ShadowComparisonV1 } from "./plugin-shadow.ts";
 import { BUILTIN_TOOLS_PLUGIN_ID, createBuiltinToolsComponent, ensureBuiltinToolsPlugin } from "./plugin-builtin-tools.ts";
 import {
   FIRST_PARTY_HOOKS_PLUGIN_ID,
@@ -484,7 +485,7 @@ export class PluginHost {
     this.request = ensureKernelServices(ensureBuiltinToolsPlugin(ensureFirstPartyRuntimePlugins(
       this.hydrateRequestPatchFiles(loadedRequest)
     )));
-    const hasKernelServices = this.manager.generation?.entries.some((entry) => entry.pluginId === KERNEL_SERVICES_PLUGIN_ID && entry.enabled && entry.activation !== "rejected");
+    const hasKernelServices = this.manager.generation?.entries.some((entry) => (entry.pluginId === KERNEL_SERVICES_PLUGIN_ID || entry.pluginId === DOMAIN_SERVICES_PLUGIN_ID) && entry.enabled && entry.activation !== "rejected");
     if (!this.manager.generation || !hasKernelServices) {
       const applied = await this.manager.apply({
         request: this.request,
@@ -740,7 +741,7 @@ export class PluginHost {
   }
 
   async remove(pluginId: string, input: { clientRequestId: string; expectedGenerationId: string }): Promise<ApplyPluginResultV1> {
-    if (pluginId === KERNEL_SERVICES_PLUGIN_ID) throw new PluginHostError("KERNEL_SERVICES_PROTECTED", "内核能力总线不能由插件管理器移除", { pluginId });
+    if (pluginId === KERNEL_SERVICES_PLUGIN_ID || pluginId === DOMAIN_SERVICES_PLUGIN_ID) throw new PluginHostError("KERNEL_SERVICES_PROTECTED", "内核与领域能力总线不能由插件管理器移除", { pluginId });
     const request = structuredClone(this.request);
     const before = request.profile.entries.length;
     request.profile.entries = request.profile.entries.filter((item) => item.pluginId !== pluginId && item.id !== pluginId);
@@ -1142,9 +1143,57 @@ export class PluginHost {
     return () => this.operationListeners.delete(listener);
   }
 
+  /**
+   * Compare the statically assembled capability set with the active generation.
+   * In `strict` mode a missing capability blocks the legacy retirement path.
+   */
+  shadowReport(generationId: string | null = this.generationId): ShadowComparisonV1 {
+    return this.shadowForCapability(this.capabilitiesFor(generationId), generationId ?? "");
+  }
+
+  private shadowForMounted(mounted: MountedGeneration): ShadowComparisonV1 {
+    return this.shadowForCapability(this.capabilityView(mounted), mounted.generation.generationId);
+  }
+
+  private shadowForCapability(capability: PluginCapabilityView, generationId: string): ShadowComparisonV1 {
+    const snapshot = buildGenerationCapabilitySnapshot({
+      generationId,
+      tools: capability.tools.map((item) => item.descriptor.name),
+      executors: capability.executors.map((item) => String(item.id)),
+      prompts: capability.prompts.map((item) => item.id),
+      routes: capability.routes.map((item) => `${item.method} ${item.path}`),
+      ui: capability.ui.map((item) => item.id),
+      triggers: capability.triggers.map((item) => item.id),
+      workflows: capability.workflows.map((item) => item.id),
+      services: capability.providers.map((item) => `${item.definitionId}:${item.providerId}`)
+    });
+    return compareShadow({ generation: snapshot });
+  }
+
   onDiagnostic(listener: (diagnostic: PluginDiagnosticV1) => void): () => void {
     this.runtimeDiagnosticListeners.add(listener);
     return () => this.runtimeDiagnosticListeners.delete(listener);
+  }
+
+  /** Record a shutdown-phase diagnostic so the UI can explain an incomplete teardown. */
+  recordShutdownDiagnostic(event: { code: string; phase: string; message: string }): void {
+    const diagnostic = pluginDiagnostic({
+      code: event.code,
+      severity: "error",
+      pluginId: null,
+      generationId: this.generationId,
+      stage: "shutdown",
+      message: event.message,
+      details: { phase: event.phase },
+      repairAction: null,
+      nextStep: "查看关闭阶段日志；未完成的工作会在下次启动时按恢复流程对账"
+    });
+    this.audit.record({
+      eventType: "plugin.shutdown.diagnostic",
+      pluginId: null,
+      payload: { code: event.code, phase: event.phase, message: event.message }
+    });
+    for (const listener of this.runtimeDiagnosticListeners) listener(diagnostic);
   }
 
   async close(): Promise<void> {
@@ -1259,7 +1308,28 @@ export class PluginHost {
 
   private async stageGeneration(generation: HearthGenerationV1, signal: AbortSignal): Promise<void> {
     if (this.pending) await this.disposeMounted(this.pending);
-    this.pending = await this.mountGeneration(generation, signal);
+    const staged = await this.mountGeneration(generation, signal);
+    const shadow = this.shadowForMounted(staged);
+    if (shadow.policy === "strict" && !shadow.ok) {
+      await this.disposeMounted(staged);
+      const missing = Object.entries(shadow.diff.missingFromGeneration)
+        .filter(([, items]) => items.length > 0)
+        .map(([kind, items]) => `${kind}: ${items.join(", ")}`)
+        .join("; ");
+      const diagnostic = pluginDiagnostic({
+        code: "PLUGIN_SHADOW_MISMATCH",
+        severity: "error",
+        pluginId: null,
+        generationId: generation.generationId,
+        stage: "verification",
+        message: `静态装配中的能力在 generation 中缺失：${missing}`,
+        details: { missing: shadow.diff.missingFromGeneration },
+        nextStep: "补齐缺失的第一方贡献，或把 HEARTH_PLUGIN_SHADOW_POLICY 切回 quiet 后观察差异"
+      });
+      for (const listener of this.runtimeDiagnosticListeners) listener(diagnostic);
+      throw new PluginHostError("PLUGIN_SHADOW_MISMATCH", diagnostic.message, { generationId: generation.generationId });
+    }
+    this.pending = staged;
   }
 
   private async replaceActiveGeneration(generation: HearthGenerationV1): Promise<void> {
@@ -1362,6 +1432,8 @@ export class PluginHost {
           ? createBuiltinToolsComponent()
           : entry.pluginId === KERNEL_SERVICES_PLUGIN_ID
           ? createKernelServicesComponent({ host: this, runtime, sources: this.kernelServices })
+          : entry.pluginId === DOMAIN_SERVICES_PLUGIN_ID
+          ? createDomainServicesComponent({ host: this, runtime, sources: this.kernelServices })
           : executorIdForFirstPartyPlugin(entry.pluginId)
             || entry.pluginId === FIRST_PARTY_MODELS_PLUGIN_ID
             || entry.pluginId === FIRST_PARTY_PROMPTS_PLUGIN_ID

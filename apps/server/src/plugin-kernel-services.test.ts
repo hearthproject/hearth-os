@@ -1,7 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import { HearthPluginRuntime } from "@hearth/plugin-runtime";
 import type { PluginCapabilityView, PluginHost } from "./plugin-host.ts";
-import { createKernelServicesComponent, kernelServicesManifest } from "./plugin-kernel-services.ts";
+import {
+  DOMAIN_SERVICE_IDS,
+  createDomainServicesComponent,
+  createKernelServicesComponent,
+  domainServicesManifest,
+  kernelServicesManifest
+} from "./plugin-kernel-services.ts";
 
 function capability(generationId: string): PluginCapabilityView {
   return {
@@ -44,6 +50,35 @@ describe("kernel service generation pinning", () => {
       expect(capabilitiesFor.mock.calls.every(([generationId]) => generationId === "gen_old")).toBe(true);
     } finally {
       await handle.dispose();
+      await runtime.dispose();
+    }
+  });
+
+  it("keeps domain capabilities out of the kernel service bus", async () => {
+    const runtime = new HearthPluginRuntime();
+    const host = { capabilitiesFor: () => capability("gen_kernel") } as unknown as PluginHost;
+    const kernelManifest = kernelServicesManifest();
+    expect(kernelManifest.services.provides.map((item) => item.definitionId)).not.toEqual(
+      expect.arrayContaining([...DOMAIN_SERVICE_IDS])
+    );
+    const kernel = runtime.mount(kernelManifest, createKernelServicesComponent({ host, runtime, sources: {} }));
+    try {
+      await kernel.ready;
+      expect(() => runtime.resolveService("hearth.memory")).toThrow(/服务不可用/);
+    } finally {
+      await kernel.dispose();
+    }
+
+    const domainManifest = domainServicesManifest();
+    const domain = runtime.mount(domainManifest, createDomainServicesComponent({ host, runtime, sources: {} }));
+    try {
+      await domain.ready;
+      const provided = runtime.serviceProviders().map((provider) => provider.definitionId);
+      expect(provided).toEqual(expect.arrayContaining([...DOMAIN_SERVICE_IDS]));
+      const definition = runtime.serviceDefinitions().find((item) => item.id === "hearth.memory");
+      expect(definition?.kernelOwned).toBe(false);
+    } finally {
+      await domain.dispose();
       await runtime.dispose();
     }
   });

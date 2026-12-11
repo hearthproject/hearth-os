@@ -5,13 +5,15 @@ import { Cron } from "croner";
 import type { AgentToolEffect, OperationLedger } from "@hearth/agent-runtime";
 import type { EventEnvelope, ExecutorId, TaskRecord } from "@hearth/core";
 import type { HearthStore } from "@hearth/eventlog";
-import type {
-  HearthGenerationV1,
-  JsonObject,
-  JsonValue,
-  TriggerContributionV1,
-  WorkflowContributionV1,
-  WorkflowStepV1
+import {
+  WorkflowKeyedLockV1,
+  topologicalWorkflowSteps,
+  type HearthGenerationV1,
+  type JsonObject,
+  type JsonValue,
+  type TriggerContributionV1,
+  type WorkflowContributionV1,
+  type WorkflowStepV1
 } from "@hearth/plugin-api";
 import type { HearthService } from "./service.ts";
 import type { PluginHost } from "./plugin-host.ts";
@@ -213,21 +215,7 @@ function configuredTrigger(config: JsonObject, triggerId: string): JsonObject {
 }
 
 function executeTopological(workflow: WorkflowContributionV1): WorkflowStepV1[] {
-  const remaining = new Map(workflow.steps.map((step) => [step.id, step]));
-  const completed = new Set<string>();
-  const result: WorkflowStepV1[] = [];
-  while (remaining.size > 0) {
-    const ready = [...remaining.values()]
-      .filter((step) => step.dependsOn.every((dependency) => completed.has(dependency)))
-      .sort((left, right) => left.id.localeCompare(right.id));
-    if (ready.length === 0) throw new Error(`workflow ${workflow.id} 存在循环或缺失依赖`);
-    for (const step of ready) {
-      result.push(step);
-      completed.add(step.id);
-      remaining.delete(step.id);
-    }
-  }
-  return result;
+  return topologicalWorkflowSteps(workflow.steps);
 }
 
 function templateValue(value: unknown, outputs: ReadonlyMap<string, JsonValue>): unknown {
@@ -276,7 +264,9 @@ export class PluginAutomationService {
   private readonly watchers = new Map<string, FSWatcher>();
   private readonly controllers = new Map<string, AbortController>();
   private readonly running = new Set<Promise<void>>();
+  private readonly stepLock = new WorkflowKeyedLockV1();
   private ticking = false;
+  private frozen = true;
 
   constructor(input: {
     host: PluginHost;
@@ -290,10 +280,19 @@ export class PluginAutomationService {
     this.ledger = new SqliteOperationLedger(this.store);
     this.now = input.now ?? (() => new Date());
     this.tickMs = Math.max(1_000, input.tickMs ?? 15_000);
+    this.store.db.prepare(`CREATE TABLE IF NOT EXISTS plugin_workflow_step_keys (
+      key TEXT PRIMARY KEY,
+      run_id TEXT NOT NULL,
+      step_id TEXT NOT NULL,
+      status TEXT NOT NULL,
+      output_json TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    )`).run();
   }
 
   start(): void {
     if (this.timer) return;
+    this.frozen = false;
     this.unsubscribes.push(this.host.onOperation((event) => {
       if (event.type !== "plugin.generation.changed") return;
       void this.syncActiveGeneration().catch((error) => this.audit("plugin.trigger.sync-failed", null, {
@@ -309,6 +308,7 @@ export class PluginAutomationService {
   }
 
   async stop(): Promise<void> {
+    this.frozen = true;
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
     for (const unsubscribe of this.unsubscribes.splice(0)) unsubscribe();
@@ -342,7 +342,23 @@ export class PluginAutomationService {
       if (!entry) continue;
       const config = configuredTrigger(entry.config, contribution.id);
       const rowId = `${pluginId}:${contribution.id}`;
-      const enabled = config.enabled !== false;
+      const declaredWorkflowId = typeof config.workflowId === "string" ? config.workflowId : null;
+      const workflowEntry = declaredWorkflowId
+        ? capability.workflowEntries.find((candidate) => (
+            candidate.contribution.id === declaredWorkflowId
+            || `${candidate.pluginId}:${candidate.contribution.id}` === declaredWorkflowId
+          ))
+        : undefined;
+      const runOn = workflowEntry?.contribution.runOn;
+      const kindAllowed = !runOn || runOn.includes(contribution.kind);
+      if (!kindAllowed) {
+        this.audit("plugin.trigger.workflow-runon-blocked", pluginId, {
+          triggerId: contribution.id,
+          kind: contribution.kind,
+          workflowId: declaredWorkflowId
+        });
+      }
+      const enabled = config.enabled !== false && kindAllowed;
       active.add(rowId);
       let nextRunAt: string | null = null;
       if (enabled && contribution.kind === "cron") {
@@ -390,7 +406,7 @@ export class PluginAutomationService {
   }
 
   async tick(): Promise<void> {
-    if (this.ticking) return;
+    if (this.frozen || this.ticking) return;
     this.ticking = true;
     try {
       const now = this.now();
@@ -408,7 +424,14 @@ export class PluginAutomationService {
         if (lagMs > 5 * 60_000 && missedRun === "skip") {
           this.audit("plugin.trigger.missed-skipped", trigger.pluginId, { triggerId: trigger.triggerId, scheduledFor });
         } else {
-          this.fire(trigger, { scheduledFor }, `cron:${trigger.id}:${scheduledFor}`);
+          try {
+            this.fire(trigger, { scheduledFor }, `cron:${trigger.id}:${scheduledFor}`);
+          } catch (error) {
+            this.audit("plugin.trigger.fire-failed", trigger.pluginId, {
+              triggerId: trigger.triggerId,
+              message: error instanceof Error ? error.message : String(error)
+            });
+          }
         }
         this.store.db.prepare("UPDATE plugin_triggers SET next_run_at = ?, last_fired_at = ?, updated_at = ? WHERE id = ?")
           .run(next, now.toISOString(), now.toISOString(), row.id);
@@ -466,6 +489,18 @@ export class PluginAutomationService {
     const workflowId = typeof trigger.config.workflowId === "string"
       ? trigger.config.workflowId
       : `${trigger.pluginId}:${trigger.config.workflowId ?? "default"}`;
+    const workflowEntry = this.host.capabilitiesFor(trigger.generationId).workflowEntries.find((entry) => (
+      entry.contribution.id === workflowId
+      || `${entry.pluginId}:${entry.contribution.id}` === workflowId
+      || (entry.pluginId === trigger.pluginId && workflowId === `${entry.pluginId}:default`)
+    ));
+    if (workflowEntry?.contribution.runOn && !workflowEntry.contribution.runOn.includes(trigger.kind)) {
+      throw new PluginAutomationError(
+        "TRIGGER_KIND_MISMATCH",
+        `工作流 ${workflowId} 不允许由 ${trigger.kind} 触发器启动`,
+        422
+      );
+    }
     const id = `pwr_${randomUUID()}`;
     const now = this.now().toISOString();
     const result = this.store.db.prepare(`INSERT OR IGNORE INTO plugin_workflow_runs
@@ -549,7 +584,7 @@ export class PluginAutomationService {
           VALUES (?, ?, 'running', ?, NULL, NULL, ?, NULL, ?)`)
           .run(run.id, step.id, attempts, now, now);
         try {
-          result = await this.executeStep(step, outputs, run, signal);
+          result = await this.executeStepWithPolicy(step, outputs, run, signal);
           lastError = null;
           this.store.db.prepare(`UPDATE plugin_workflow_step_runs SET status = ?, output_json = ?, error = NULL,
             settled_at = ?, updated_at = ? WHERE run_id = ? AND step_id = ?`)
@@ -568,6 +603,40 @@ export class PluginAutomationService {
       outputs.set(step.id, result.output);
     }
     return Object.fromEntries(outputs);
+  }
+
+  /**
+   * Apply step-level policy before touching the effect:
+   * - `idempotencyKey` reuses a previously settled output across runs.
+   * - `concurrencyKey` serializes steps that would otherwise race.
+   */
+  private async executeStepWithPolicy(
+    step: WorkflowStepV1,
+    outputs: ReadonlyMap<string, JsonValue>,
+    run: PluginWorkflowRunRecord,
+    signal: AbortSignal
+  ): Promise<StepResult> {
+    const evaluatedKey = step.idempotencyKey
+      ? `${run.workflowId}:${String(templateValue(step.idempotencyKey, outputs))}`
+      : null;
+    if (evaluatedKey) {
+      const row = this.store.db.prepare("SELECT status, output_json FROM plugin_workflow_step_keys WHERE key = ?")
+        .get(evaluatedKey) as { status: StepResult["status"]; output_json: string } | undefined;
+      if (row) {
+        this.audit("plugin.workflow.step-idempotent", run.pluginId, { runId: run.id, stepId: step.id, key: evaluatedKey });
+        return { status: row.status, output: jsonValue(JSON.parse(row.output_json)) };
+      }
+    }
+    const work = () => this.executeStep(step, outputs, run, signal);
+    const result = step.concurrencyKey
+      ? await this.stepLock.run(`${run.workflowId}:${step.concurrencyKey}`, work)
+      : await work();
+    if (evaluatedKey && result.status !== "failed" && result.status !== "skipped") {
+      this.store.db.prepare(`INSERT OR REPLACE INTO plugin_workflow_step_keys
+        (key, run_id, step_id, status, output_json, created_at) VALUES (?, ?, ?, ?, ?, ?)`)
+        .run(evaluatedKey, run.id, step.id, result.status, JSON.stringify(result.output), this.now().toISOString());
+    }
+    return result;
   }
 
   private async executeStep(
@@ -740,13 +809,24 @@ export class PluginAutomationService {
   }
 
   private onEvent(event: EventEnvelope): void {
-    if (!event.type.startsWith("plugin.trigger.event.") && event.type.startsWith("plugin.workflow.")) return;
+    if (this.frozen) return;
+    // Internal workflow bookkeeping must never retrigger automations, except the
+    // explicit notification event a workflow may emit for its own subscribers.
+    if (event.type.startsWith("plugin.workflow.") && event.type !== "plugin.workflow.notification") return;
     const rows = this.store.db.prepare("SELECT * FROM plugin_triggers WHERE enabled = 1 AND kind = 'event'").all() as unknown as TriggerRow[];
     for (const row of rows) {
       const trigger = triggerFromRow(row);
       const eventType = typeof trigger.config.eventType === "string" ? trigger.config.eventType : "";
       if (!eventType || (eventType !== "*" && eventType !== event.type)) continue;
-      this.fire(trigger, jsonObject(event.payload), `event:${trigger.id}:${event.seq}`);
+      if (event.type === "plugin.workflow.notification" && trigger.config.allowWorkflowEvents !== true) continue;
+      try {
+        this.fire(trigger, jsonObject(event.payload), `event:${trigger.id}:${event.seq}`);
+      } catch (error) {
+        this.audit("plugin.trigger.fire-failed", trigger.pluginId, {
+          triggerId: trigger.triggerId,
+          message: error instanceof Error ? error.message : String(error)
+        });
+      }
     }
   }
 

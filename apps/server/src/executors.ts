@@ -19,19 +19,19 @@ export const EXECUTORS: ExecutorDescriptor[] = [
     id: "native",
     name: "Hearth 原生执行器",
     description: "使用当前配置的模型和任务授权工具直接完成工作；工作区或仓库任务会自动启用编码 profile，支持仓库分析、编辑、测试、计划和验证闭环。",
-    capabilities: ["文件", "搜索", "网页", "通用交付", "代码", "仓库", "测试", "计划"]
+    capabilities: ["文件", "搜索", "网页", "通用交付", "代码", "仓库", "测试", "计划", "github", "desktop-capture"]
   },
   {
     id: "codex",
     name: "Codex 执行器",
     description: "在隔离仓库中改代码、运行测试和构建，适合工程任务。",
-    capabilities: ["代码", "仓库", "测试", "GitHub"]
+    capabilities: ["代码", "仓库", "测试", "github"]
   },
   {
     id: "deepseek-harness",
     name: "DeepSeek Harness",
     description: "通过官方 SDK/JSON-RPC 驱动完整 DeepSeek Harness 运行时，支持原生工具、会话恢复和完整事件流。",
-    capabilities: ["代码", "仓库", "测试", "工具", "会话恢复", "GitHub"],
+    capabilities: ["代码", "仓库", "测试", "工具", "会话恢复", "github"],
     provider: "DeepSeek",
     supportsResume: true
   }
@@ -48,9 +48,7 @@ export function syncExecutorContributions(generation: HearthGenerationV1 | null)
     generationExecutors = [];
     return;
   }
-  generationExecutors = generation.contributions.executors
-    .filter((contribution) => !EXECUTOR_IDS.includes(contribution.id as never))
-    .map((contribution) => {
+  generationExecutors = generation.contributions.executors.map((contribution) => {
       const entry = generation.entries.find((candidate) => candidate.pluginId === contribution.id)
         ?? generation.entries.find((candidate) => candidate.manifest.contributions.executors.some((item) => item.id === contribution.id));
       const declaredProtocols = contribution.protocols ?? [];
@@ -74,7 +72,9 @@ export function syncExecutorContributions(generation: HearthGenerationV1 | null)
 }
 
 export function listExecutors(): ExecutorDescriptor[] {
-  return [...EXECUTORS, ...generationExecutors];
+  const catalog = new Map(EXECUTORS.map((executor) => [executor.id, executor]));
+  for (const executor of generationExecutors) catalog.set(executor.id, executor);
+  return [...catalog.values()];
 }
 
 export function isRegisteredExecutorId(id: unknown): id is ExecutorId {
@@ -98,11 +98,6 @@ export function executorModelProtocols(id: ExecutorId): ModelProtocol[] | null {
   return listExecutors().find((executor) => executor.id === id)?.modelProtocols ?? null;
 }
 
-const CAPABILITY_SUPPORT: Record<ExecutionCapability, ExecutorId[]> = {
-  github: ["native", "codex", "deepseek-harness"],
-  "desktop-capture": ["native"]
-};
-
 export const EXECUTOR_FALLBACK_ORDER: ExecutorId[] = [
   "deepseek-harness",
   "codex",
@@ -112,7 +107,7 @@ export const EXECUTOR_FALLBACK_ORDER: ExecutorId[] = [
 function executorSupportsCapability(id: ExecutorId, capability?: ExecutionCapability): boolean {
   if (!capability) return true;
   const declared = listExecutors().find((executor) => executor.id === id)?.capabilities ?? [];
-  return CAPABILITY_SUPPORT[capability].includes(id) || declared.includes(capability);
+  return declared.includes(capability);
 }
 
 function capabilityLabel(capability: ExecutionCapability): string {

@@ -16,6 +16,20 @@ import type { PluginHost } from "./plugin-host.ts";
 import { builtinPluginManifest } from "./plugin-tools.ts";
 
 export const KERNEL_SERVICES_PLUGIN_ID = "hearth.kernel-services";
+export const DOMAIN_SERVICES_PLUGIN_ID = "hearth.domain-services";
+
+/** Domain capabilities owned by first-party providers, not by the kernel. */
+export const DOMAIN_SERVICE_IDS: readonly HearthServiceId[] = [
+  "hearth.context",
+  "hearth.memory",
+  "hearth.skills",
+  "hearth.mcp"
+];
+
+/** Kernel-owned service bus. Domain services are intentionally excluded. */
+export const KERNEL_SERVICE_IDS: readonly HearthServiceId[] = HEARTH_SERVICE_IDS.filter(
+  (id) => !DOMAIN_SERVICE_IDS.includes(id)
+);
 
 export interface KernelServiceSources {
   service?: HearthService;
@@ -29,7 +43,7 @@ function schema(properties: Record<string, unknown>, required: string[] = []): J
   return { type: "object", properties, required, additionalProperties: true };
 }
 
-function definition(id: HearthServiceId): ServiceDefinitionV1 {
+function definition(id: HearthServiceId, kernelOwned = true): ServiceDefinitionV1 {
   return {
     id,
     displayName: id.replace("hearth.", "Hearth "),
@@ -43,28 +57,29 @@ function definition(id: HearthServiceId): ServiceDefinitionV1 {
     defaultTimeoutMs: 30_000,
     cancellation: "abort-signal",
     compatibility: { minApiVersion: "hearth.plugin/v1", deprecatedSince: null },
-    kernelOwned: true
+    kernelOwned
   };
 }
 
 export function ensureKernelServices(request: import("@hearth/plugin-api").PluginGenerationRequestV1): import("@hearth/plugin-api").PluginGenerationRequestV1 {
   const next = structuredClone(request);
-  const manifest = kernelServicesManifest();
-  const existingManifestIndex = next.manifests.findIndex((item) => item.id === KERNEL_SERVICES_PLUGIN_ID);
-  if (existingManifestIndex >= 0) next.manifests[existingManifestIndex] = manifest;
-  else next.manifests.push(manifest);
-  const existingEntry = next.profile.entries.find((entry) => entry.pluginId === KERNEL_SERVICES_PLUGIN_ID);
-  if (!existingEntry) {
-    next.profile.entries.unshift({
-      id: KERNEL_SERVICES_PLUGIN_ID,
-      pluginId: KERNEL_SERVICES_PLUGIN_ID,
-      version: manifest.version,
-      enabled: true,
-      required: true,
-      source: manifest.source,
-      config: {},
-      patchOrigin: "kernel"
-    });
+  for (const manifest of [kernelServicesManifest(), domainServicesManifest()]) {
+    const existingManifestIndex = next.manifests.findIndex((item) => item.id === manifest.id);
+    if (existingManifestIndex >= 0) next.manifests[existingManifestIndex] = manifest;
+    else next.manifests.push(manifest);
+    const existingEntry = next.profile.entries.find((entry) => entry.pluginId === manifest.id);
+    if (!existingEntry) {
+      next.profile.entries.unshift({
+        id: manifest.id,
+        pluginId: manifest.id,
+        version: manifest.version,
+        enabled: true,
+        required: true,
+        source: manifest.source,
+        config: {},
+        patchOrigin: "kernel"
+      });
+    }
   }
   return next;
 }
@@ -75,7 +90,18 @@ export function kernelServicesManifest(): HearthPluginManifestV1 {
   manifest.description = "Host-owned typed service bus for tools, models, executors, prompts, context, memory, skills, MCP, triggers, workflows, routes, UI and diagnostics.";
   manifest.permissions.hostCode = true;
   manifest.riskLevel = "critical";
-  manifest.services.provides = HEARTH_SERVICE_IDS.map((id) => ({ definitionId: id, version: "1.0.0", priority: 1000 }));
+  manifest.services.provides = KERNEL_SERVICE_IDS.map((id) => ({ definitionId: id, version: "1.0.0", priority: 1000 }));
+  manifest.configSchema = { type: "object", additionalProperties: false };
+  return manifest;
+}
+
+export function domainServicesManifest(): HearthPluginManifestV1 {
+  const manifest = builtinPluginManifest(DOMAIN_SERVICES_PLUGIN_ID, "Hearth Domain Services");
+  manifest.pluginType = "host";
+  manifest.description = "First-party providers for context, memory, skills and MCP. These capabilities are not kernel-owned; disabling a provider removes the service for its dependents.";
+  manifest.permissions.hostCode = true;
+  manifest.riskLevel = "critical";
+  manifest.services.provides = DOMAIN_SERVICE_IDS.map((id) => ({ definitionId: id, version: "1.0.0", priority: 1000 }));
   manifest.configSchema = { type: "object", additionalProperties: false };
   return manifest;
 }
@@ -223,7 +249,7 @@ export function createKernelServicesComponent(input: {
   sources: KernelServiceSources;
 }) {
   return (context: HearthPluginContext): void => {
-    for (const id of HEARTH_SERVICE_IDS) {
+    for (const id of KERNEL_SERVICE_IDS) {
       context.provide<unknown>({
         definition: definition(id),
         providerId: `kernel:${id}`,
@@ -237,6 +263,33 @@ export function createKernelServicesComponent(input: {
             checkedAt: new Date().toISOString(),
             latencyMs: Math.round(performance.now() - started),
             message: `kernel service ${id} ready`
+          };
+        }
+      });
+    }
+  };
+}
+
+export function createDomainServicesComponent(input: {
+  host: PluginHost;
+  runtime: HearthPluginRuntime;
+  sources: KernelServiceSources;
+}) {
+  return (context: HearthPluginContext): void => {
+    for (const id of DOMAIN_SERVICE_IDS) {
+      context.provide<unknown>({
+        definition: definition(id, false),
+        providerId: `domain:${id}`,
+        priority: 1000,
+        implementation: implementation(id, input.host, input.runtime, input.sources, context.generationId),
+        async healthCheck() {
+          const started = performance.now();
+          const value = implementation(id, input.host, input.runtime, input.sources, context.generationId);
+          return {
+            status: value.ready === false ? "degraded" : "healthy",
+            checkedAt: new Date().toISOString(),
+            latencyMs: Math.round(performance.now() - started),
+            message: `domain service ${id} ready`
           };
         }
       });

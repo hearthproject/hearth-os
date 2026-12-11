@@ -58,7 +58,7 @@ const EXECUTOR_DESCRIPTORS: Record<LegacyExecutorId, ExecutorDescriptor> = {
     displayName: "Hearth 原生执行器",
     description: "使用当前模型和 generation 固定工具目录直接完成工作。",
     supportsResume: true,
-    capabilities: ["文件", "搜索", "网页", "通用交付", "代码", "仓库", "测试", "计划", "desktop-capture"],
+    capabilities: ["文件", "搜索", "网页", "通用交付", "代码", "仓库", "测试", "计划", "github", "desktop-capture"],
     protocols: ["openai-chat", "openai-responses", "anthropic-messages", "gemini"]
   },
   codex: {
@@ -66,7 +66,7 @@ const EXECUTOR_DESCRIPTORS: Record<LegacyExecutorId, ExecutorDescriptor> = {
     displayName: "Codex 执行器",
     description: "在隔离工作区中修改代码、运行测试和构建。",
     supportsResume: true,
-    capabilities: ["代码", "仓库", "测试", "GitHub"],
+    capabilities: ["代码", "仓库", "测试", "github"],
     protocols: ["openai-responses"]
   },
   "deepseek-harness": {
@@ -74,7 +74,7 @@ const EXECUTOR_DESCRIPTORS: Record<LegacyExecutorId, ExecutorDescriptor> = {
     displayName: "DeepSeek Harness",
     description: "通过官方运行时驱动 DeepSeek Harness 的本地执行、工具与会话。",
     supportsResume: true,
-    capabilities: ["代码", "仓库", "测试", "工具", "会话恢复", "GitHub"],
+    capabilities: ["代码", "仓库", "测试", "工具", "会话恢复", "github"],
     protocols: ["openai-chat", "openai-responses", "anthropic-messages"]
   }
 };
@@ -283,7 +283,7 @@ function arrayValue(value: string): unknown[] {
   }
 }
 
-function nativeSystemPromptContribution(): PromptSectionContributionV1 {
+export function nativeSystemPromptContribution(): PromptSectionContributionV1 {
   return {
     id: NATIVE_SYSTEM_PROMPT_ID,
     title: "Native System Prompt",

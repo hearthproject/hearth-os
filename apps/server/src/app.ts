@@ -43,6 +43,7 @@ import { BackupError, BackupService } from "./backups.ts";
 import { DelegationError, DelegationService, type CreateDelegationInput } from "./delegation.ts";
 import { executeEffect } from "./effects.ts";
 import { HearthScheduler, RecoveryReconcileRequiredError, resolveToolAction } from "./scheduler.ts";
+import { ShutdownCoordinator } from "./shutdown.ts";
 import { runNativeTask, type NativeRunOptions, type NativeRunResult } from "./native-executor.ts";
 import { ObservabilityService } from "./observability/tracing.ts";
 import { MetricsRegistry } from "./observability/metrics.ts";
@@ -116,6 +117,8 @@ export interface BuildServerOptions {
   serveWeb?: boolean;
   startScheduler?: boolean;
   startMaintenance?: boolean;
+  /** Per-phase budget for the ordered shutdown pipeline. */
+  shutdownTimeoutMs?: number;
   effectExecutor?: EffectExecutor;
   sourceContentRoot?: string;
   deviceFrameRoot?: string;
@@ -748,13 +751,37 @@ export async function buildServer(options: BuildServerOptions = {}) {
 
   app.decorate("pluginHost", pluginHost);
   app.decorate("pluginAutomations", pluginAutomations);
+
+  const shutdown = new ShutdownCoordinator({
+    ...(options.shutdownTimeoutMs === undefined ? {} : { phaseTimeoutMs: options.shutdownTimeoutMs }),
+    hooks: {
+      freezeTriggers: () => pluginAutomations.stop(),
+      drainTaskGenerations: () => scheduler?.stop() ?? Promise.resolve(),
+      disposeGenerations: () => pluginHost.close(),
+      closeResources: () => {
+        if (ownsStore) store.close();
+      }
+    },
+    onDiagnostic: (diagnostic) => {
+      pluginHost.recordShutdownDiagnostic(diagnostic);
+    }
+  });
+  app.decorate("shutdown", shutdown);
+
+  app.addHook("onRequest", async (request, reply) => {
+    if (shutdown.acceptsWork()) return;
+    if (request.method === "GET" || request.method === "HEAD" || request.method === "OPTIONS") return;
+    if (!request.url.startsWith("/api/")) return;
+    return reply.code(503).send({
+      error: "SHUTTING_DOWN",
+      message: "Hearth 正在关闭，新的工作已停止接收"
+    });
+  });
+
   app.addHook("onClose", async () => {
     unsubscribePluginOperations();
     unsubscribePluginDiagnostics();
-    await pluginAutomations.stop();
-    await scheduler?.stop();
-    await pluginHost.close();
-    if (ownsStore) store.close();
+    await shutdown.beginShutdown("server-close");
   });
 
   app.setNotFoundHandler((request, reply) => {
