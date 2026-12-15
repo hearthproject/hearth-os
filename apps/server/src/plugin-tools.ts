@@ -511,6 +511,7 @@ export function builtinPluginManifest(id: string, name: string, contribution: Pa
     },
     contributions: {
       tools: [],
+      runTools: [],
       models: [],
       executors: [],
       prompts: [],

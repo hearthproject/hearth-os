@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### 运行期域工具改为 runTools 贡献
+
+- 新增 `runTools` 贡献类型：插件注册工厂，manifest 只声明工厂 id，调度器在 run 开始时按任务生成工具。`goals`、`mcp`、`jobs` 三个域迁移到该机制，调度器不再内联拼装目标工具、MCP 工具与后台作业工具。
+- 工厂输入包含任务 JSON、输出目录、目标、模式、执行器、团队模式、MCP 选择与取消信号；任务选择的 MCP 服务器仍然只暴露被选中的工具。
+- 单个工厂失败只产生一条 notice（`plugin:run-tools:<domain>:<runId>`），其它域继续提供工具，不会让整次运行失败。
+- 调度器把 team 模式下的子 Agent 管理器挂到 `PluginRunScope`，jobs 域据此提供 `job_*` 工具；子 Agent 委派工具本身仍由调度器组装。
+
 ### 域工具改为 generation 固定贡献
 
 - `personal`、`memory`、`context`、`webSearch`、`browser`、`library`、`skills` 七个域的工具不再由调度器内联拼装，而是由对应 `hearth.domain.*` 插件在挂载时注册为 generation 贡献；禁用某个域插件后，新 generation 不再出现其工具，固定旧 generation 的任务仍可用。

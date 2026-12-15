@@ -23,6 +23,7 @@ import {
   createDomainToolsComponent,
   type DomainToolSources
 } from "./plugin-domain-tools.ts";
+import { RUN_TOOL_DOMAINS, createDomainRunToolsComponent, isRunToolDomain } from "./plugin-domain-run-tools.ts";
 
 export type GenerationEntryView = HearthGenerationV1["entries"][number];
 
@@ -95,13 +96,31 @@ export function createDefaultFirstPartyComponentRegistry(input: {
           }
     ]);
   }
+  for (const domain of RUN_TOOL_DOMAINS) {
+    factories.push([
+      FIRST_PARTY_DOMAIN_PLUGIN_IDS[domain],
+      domainSources
+        ? () => createDomainRunToolsComponent(domain, domainSources)
+        : () => (context) => {
+            context.diagnostics.report({
+              code: "DOMAIN_SOURCES_UNAVAILABLE",
+              severity: "warning",
+              stage: "activation",
+              message: `领域 ${domain} 未接入宿主工具源，本次 generation 不提供其运行期工具`,
+              details: { domain },
+              repairAction: null,
+              nextStep: "在 PluginHostOptions.domainSources 注入领域服务"
+            });
+          }
+    ]);
+  }
   const runtimePluginIds = [
     FIRST_PARTY_MODELS_PLUGIN_ID,
     FIRST_PARTY_PROMPTS_PLUGIN_ID,
     FIRST_PARTY_HOOKS_PLUGIN_ID,
     ...firstPartyExecutorPluginIds(),
     ...(Object.keys(FIRST_PARTY_DOMAIN_PLUGIN_IDS) as Array<keyof typeof FIRST_PARTY_DOMAIN_PLUGIN_IDS>)
-      .filter((domain) => !isGenerationToolDomain(domain))
+      .filter((domain) => !isGenerationToolDomain(domain) && !isRunToolDomain(domain))
       .map((domain) => FIRST_PARTY_DOMAIN_PLUGIN_IDS[domain])
   ];
   for (const pluginId of runtimePluginIds) {

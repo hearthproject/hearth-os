@@ -12,6 +12,7 @@ import {
   type PluginDiagnosticV1,
   type PromptSectionContributionV1,
   type RouteContributionV1,
+  type RunToolContributionV1,
   type RuntimePluginComponentV1,
   type ServiceProviderRecordV1,
   type TriggerContributionV1,
@@ -41,6 +42,7 @@ export interface PluginCapabilityView {
   generationId: string;
   tools: ReturnType<HearthPluginRuntime["toolsSnapshot"]>;
   toolEntries: ReturnType<HearthPluginRuntime["toolEntriesSnapshot"]>;
+  runToolEntries: Array<{ pluginId: string; contribution: RunToolContributionV1 }>;
   models: ReturnType<HearthPluginRuntime["modelsSnapshot"]>;
   modelEntries: ReturnType<HearthPluginRuntime["modelEntriesSnapshot"]>;
   executors: ReturnType<HearthPluginRuntime["executorsSnapshot"]>;
@@ -291,6 +293,7 @@ export function capabilityView(mounted: MountedGeneration): PluginCapabilityView
     generationId: generation.generationId,
     tools: runtime.toolsSnapshot(),
     toolEntries: runtime.toolEntriesSnapshot(),
+    runToolEntries: runtime.runToolEntriesSnapshot(),
     models: runtime.modelsSnapshot(),
     modelEntries: runtime.modelEntriesSnapshot(),
     executors: runtime.executorsSnapshot(),
@@ -318,6 +321,7 @@ export function emptyCapabilityView(
     generationId,
     tools: [],
     toolEntries: [],
+    runToolEntries: [],
     models: [],
     modelEntries: [],
     executors: [],

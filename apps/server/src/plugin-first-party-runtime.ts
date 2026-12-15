@@ -18,6 +18,7 @@ import {
   type DomainToolSources,
   type GenerationToolDomain
 } from "./plugin-domain-tools.ts";
+import { isRunToolDomain, domainRunToolDescriptor } from "./plugin-domain-run-tools.ts";
 import {
   nativeSystemPromptSectionsFor,
   type NativeSystemPromptBuildInput
@@ -198,6 +199,7 @@ export function firstPartyDomainManifest(domain: FirstPartyDomain, sources?: Dom
   if (sources && isGenerationToolDomain(domain)) {
     manifest.contributions.tools = domainToolDescriptors(domain, sources);
   }
+  if (isRunToolDomain(domain)) manifest.contributions.runTools = [domainRunToolDescriptor(domain)];
   return manifest;
 }
 

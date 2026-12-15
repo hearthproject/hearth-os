@@ -300,6 +300,40 @@ export interface RuntimeToolContributionV1 {
   probe?(context: ContributionProbeContextV1): Promise<ContributionProbeResultV1>;
 }
 
+/** JSON facts handed to a run-scoped tool factory. */
+export interface RunToolFactoryContextV1 {
+  generationId: string;
+  runId: string;
+  taskId: string;
+  task: JsonObject;
+  outDir: string;
+  goalId: string | null;
+  mode: "build" | "plan";
+  executorId: string;
+  agentMode: "single" | "team";
+  mcpServerIds: string[];
+  signal: AbortSignal;
+}
+
+/**
+ * Contribution whose tool set depends on the run rather than the generation.
+ *
+ * Used for capabilities whose availability is decided per task (goal tools,
+ * task-selected MCP servers, background jobs). The manifest only declares the
+ * factory id; the host materializes tools at run start.
+ */
+export interface RunToolContributionV1 {
+  id: string;
+  description: string;
+  create(context: RunToolFactoryContextV1): RuntimeToolContributionV1[] | Promise<RuntimeToolContributionV1[]>;
+}
+
+/** JSON-safe manifest declaration for a run-scoped tool factory. */
+export interface RunToolDescriptorV1 {
+  id: string;
+  description: string;
+}
+
 export interface ModelContributionV1 {
   id: string;
   provider: string;
@@ -507,6 +541,7 @@ export interface KernelServiceImplementationV1 {
 
 export interface PluginContributionDescriptorsV1 {
   tools: ToolDescriptorV1[];
+  runTools: RunToolDescriptorV1[];
   models: ModelContributionV1[];
   executors: ExecutorContributionV1[];
   prompts: Array<Omit<PromptSectionContributionV1, "compose">>;
@@ -594,6 +629,7 @@ export interface HearthPluginContext {
   };
   logger: PluginLoggerV1;
   tools: { register(contribution: RuntimeToolContributionV1): HearthDisposable };
+  runTools: { register(contribution: RunToolContributionV1): HearthDisposable };
   models: { register(contribution: ModelContributionV1): HearthDisposable };
   executors: { register(contribution: ExecutorContributionV1): HearthDisposable };
   prompts: { register(contribution: PromptSectionContributionV1): HearthDisposable };
@@ -621,6 +657,7 @@ export interface HearthPluginHandleV1 {
 
 export interface RuntimeContributionSnapshotV1 {
   tools: ToolDescriptorV1[];
+  runTools: RunToolDescriptorV1[];
   models: ModelContributionV1[];
   executors: ExecutorContributionV1[];
   prompts: Array<Omit<PromptSectionContributionV1, "compose">>;

@@ -12,6 +12,9 @@ import { GoalService } from "./goals.ts";
 import { PlanService } from "./plans.ts";
 import { HearthScheduler, type CodexRunner, type ExecutorHealthProvider, type NativeRunner } from "./scheduler.ts";
 import { HearthService } from "./service.ts";
+import { MemoryService } from "./memory.ts";
+import { OntologyService } from "./ontology.ts";
+import { PluginHost } from "./plugin-host.ts";
 
 const EXECUTORS = ["native", "codex", "deepseek-harness"] as const satisfies readonly ExecutorId[];
 const AGENT_MODES = ["single", "team"] as const;
@@ -190,6 +193,34 @@ describe("executor × agent mode × workflow runtime matrix", () => {
 
     const goals = new GoalService({ service, executorHealth: goalHealth, tickMs: 0, review: null });
     const plans = new PlanService({ service, planRoot: join(root, "plans") });
+    const pluginHost = new PluginHost({
+      store,
+      dataDir: join(root, "plugins"),
+      mode: "plugin",
+      hearthVersion: "0.9.1",
+      domainSources: {
+        service,
+        ontology: new OntologyService(service),
+        memory: new MemoryService(service),
+        goals,
+        mcpServers: null,
+        background: null,
+        library: null,
+        skills: null,
+        webSearch: null,
+        browserSessions: null,
+        browserEvidence: null,
+        browserRecipesDir: join(root, "browser-recipes"),
+        expandRefTool: () => ({
+          definition: { name: "expand_ref", description: "matrix fixture", parameters: { type: "object" } },
+          async execute() {
+            return { content: "matrix fixture" };
+          }
+        }),
+        emitEvent: () => undefined
+      }
+    });
+    await pluginHost.initialize();
     const scheduler = new HearthScheduler({
       service,
       nativeRunner,
@@ -218,7 +249,8 @@ describe("executor × agent mode × workflow runtime matrix", () => {
         log: ""
       }),
       goals,
-      plans
+      plans,
+      pluginHost
     });
     goals.attachScheduler(scheduler);
     plans.attachScheduler(scheduler);
@@ -329,6 +361,7 @@ describe("executor × agent mode × workflow runtime matrix", () => {
       }
     } finally {
       await scheduler.stop();
+      await pluginHost.close();
       store.close();
     }
   }, 30_000);

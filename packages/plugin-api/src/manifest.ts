@@ -221,6 +221,7 @@ export function validatePluginManifestV1(manifest: HearthPluginManifestV1): Mani
 function collectContributionIds(contributions: PluginContributionDescriptorsV1): string[] {
   return [
     ...contributions.tools.map((item) => item.name),
+    ...contributions.runTools.map((item) => item.id),
     ...contributions.models.map((item) => item.id),
     ...contributions.executors.map((item) => item.id),
     ...contributions.prompts.map((item) => item.id),
@@ -263,6 +264,7 @@ export function createEmptyManifest(id: string, name = id): HearthPluginManifest
     },
     contributions: {
       tools: [],
+      runTools: [],
       models: [],
       executors: [],
       prompts: [],

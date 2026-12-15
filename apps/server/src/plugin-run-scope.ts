@@ -1,4 +1,5 @@
 import type { TaskRecord } from "@hearth/core";
+import type { SubagentTaskManager } from "./subagent-manager.ts";
 
 /**
  * Host data that only exists while one run is executing.
@@ -18,6 +19,8 @@ export interface PluginRunScopeV1 {
   contextPackId: string | null;
   mcpServerIds: string[];
   allowWebResearch: boolean;
+  /** Per-run delegation manager, registered after the scheduler builds it. */
+  subagents: SubagentTaskManager | null;
   registeredAt: number;
 }
 
@@ -68,11 +71,18 @@ export function registerPluginRunScope(input: PluginRunScopeInputV1): () => void
     contextPackId: input.contextPackId ?? null,
     mcpServerIds: [...(input.mcpServerIds ?? [])],
     allowWebResearch: input.allowWebResearch === true,
+    subagents: null,
     registeredAt: now
   };
   scopes.set(scope.runId, scope);
   latestByTask.set(scope.taskId, scope.runId);
   return () => releasePluginRunScope(scope.runId);
+}
+
+/** Attach the run's delegation manager so job tools can control subagents. */
+export function setPluginRunScopeSubagents(runId: string, subagents: SubagentTaskManager | null): void {
+  const scope = scopes.get(runId);
+  if (scope) scope.subagents = subagents;
 }
 
 export function releasePluginRunScope(runId: string | null | undefined): void {

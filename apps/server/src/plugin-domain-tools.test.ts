@@ -45,6 +45,9 @@ function sources(): DomainToolSources {
     service: {} as HearthService,
     ontology: {} as OntologyService,
     memory: {} as MemoryService,
+    goals: null,
+    mcpServers: null,
+    background: null,
     library: {} as LibraryService,
     skills: {} as SkillService,
     webSearch: {

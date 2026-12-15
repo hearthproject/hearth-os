@@ -53,7 +53,7 @@ import { MemoryService, projectMemoryScope } from "../memory.ts";
 import { DEFAULT_LEASE_HEARTBEAT_MS, LeaseError, TaskLeaseService } from "../leases.ts";
 import { toolApprovalSummary } from "../tool-policy.ts";
 import { classifyTool } from "../action-policy.ts";
-import { createMcpTools, parseMcpToolName } from "../mcp-tools.ts";
+import { parseMcpToolName } from "../mcp-tools.ts";
 import type { McpServerService } from "../mcp-servers.ts";
 import { DEFAULT_RUN_BUDGET, NATIVE_PLAN_TOOL_NAMES, nativePermissionsFor, nativeToolCatalog, runNativeTask, withExtraToolPermissions } from "../native-executor.ts";
 import type { EvidenceService } from "../evidence/service.ts";
@@ -69,7 +69,6 @@ import { createAgentTool, createSubagentResumeHandler, createSubagentTool, MAX_S
 import { agentModePrompt, resolveAgentMode, TEAM_AGENT_TYPES, TEAM_RECEIPT_SCHEMA, type AgentModeResolution } from "../agent-mode.ts";
 import { teamCapabilityFor } from "../team-capability.ts";
 import { createAgentLifecycleTools, SubagentTaskManager } from "../subagent-manager.ts";
-import { createJobTools } from "../job-tools.ts";
 import { OntologyWriter } from "../ontology-writer.ts";
 import { chatModelConfigured, loadModelSettings, type ModelSettings } from "../model-settings.ts";
 import { prepareTaskRuntime, type RuntimePreparation } from "../runtime.ts";
@@ -80,8 +79,8 @@ import { buildDeliveryRepairPrompt, buildTaskPrompt, prepareWorkspace, Unsupport
 import { wantsDirectFileRead, wantsPublicWebResearch, wantsScreenshot } from "../task-intent.ts";
 import type { WebSearchService } from "../web-search.ts";
 import type { SkillService } from "../skills/service.ts";
-import { registerPluginRunScope } from "../plugin-run-scope.ts";
-import { createControlGoalTools } from "../goal-tools.ts";
+import { registerPluginRunScope, setPluginRunScopeSubagents } from "../plugin-run-scope.ts";
+import { createRunToolAgentTools } from "../plugin-domain-run-tools.ts";
 import { SqliteOperationLedger } from "../sqlite-operation-ledger.ts";
 import { TaskWorktreeService } from "../worktrees.ts";
 import { getBackgroundTaskRegistry } from "../background-tasks.ts";
@@ -400,41 +399,16 @@ export async function runAttempt(host: SchedulerHost, input: {
           executorId
         }));
       }
-      if (host.backgroundTools) extraNativeTools.push(...host.backgroundTools.toolsFor(task));
-      if (domainEnabled("goals") && task.goalId && host.goals) {
-        extraNativeTools.push(...createControlGoalTools({
-          goals: host.goals,
-          goalId: task.goalId,
-          task,
-          outDir: prepared.outDir
-        }));
-      }
       let subagentManager: SubagentTaskManager | undefined;
       const observedTeamMembers = new Set<string>();
       const effectiveHarness = host.evidence?.effectiveConfigForTask(task);
       const ledgerForTask = effectiveHarness?.ledgerMode === "off" ? undefined : host.operationLedger;
-      if (domainEnabled("mcp") && host.mcpServers) {
-        try {
-          extraNativeTools.push(...createMcpTools(host.mcpServers, selectedMcpIds));
-        } catch (error) {
-          host.capture({
-            taskId,
-            conversationId: task.conversationId ?? null,
-            runId,
-            executorId,
-            kind: "notice",
-            role: "system",
-            content: `MCP 工具未注入：${errorMessage(error)}`,
-            provenance: { source: "mcp", phase: "tool-binding" },
-            executorEventId: `mcp:tool-binding:${runId}`
-          });
-        }
-      }
       if (domainEnabled("subagents") && executorId === "native" && resolvedAgentMode.effective === "team") {
         const safeTaskId = task.id.replace(/[^A-Za-z0-9._-]/g, "-") || "task";
         const stall = host.executorSettings().subagentStall;
         const manager = new SubagentTaskManager(4, join(taskRoot, ".hearth", "subagents", `${safeTaskId}.json`), MAX_TOTAL_SUBAGENTS, stall);
         subagentManager = manager;
+        setPluginRunScopeSubagents(runId, manager);
         for (const lost of manager.takeUnannouncedLost()) {
           const event = host.service.store.appendEvent({
             type: "subagent.failed",
@@ -539,13 +513,31 @@ export async function runAttempt(host: SchedulerHost, input: {
         manager.setResumeHandler(createSubagentResumeHandler(subagentOptions));
         if (remainingSubagents > 0) extraNativeTools.push(subagentTool(subagentOptions));
       }
-      if (domainEnabled("jobs") && executorId === "native" && (host.backgroundTools || subagentManager)) {
-        extraNativeTools.push(...createJobTools({
-          owner: { taskId, runId },
-          background: host.backgroundTools ?? null,
-          subagents: subagentManager ?? null
-        }));
-      }
+      extraNativeTools.push(...await createRunToolAgentTools(host.pluginHost, task.generationId ?? null, {
+        generationId: pinnedGenerationId ?? "",
+        runId,
+        taskId,
+        task: JSON.parse(JSON.stringify(task)) as import("@hearth/plugin-api").JsonObject,
+        outDir: prepared.outDir,
+        goalId: task.goalId ?? null,
+        mode: task.mode ?? "build",
+        executorId,
+        agentMode: resolvedAgentMode.effective,
+        mcpServerIds: selectedMcpIds,
+        signal: controller.signal
+      }, (error) => {
+        host.capture({
+          taskId,
+          conversationId: task.conversationId ?? null,
+          runId,
+          executorId,
+          kind: "notice",
+          role: "system",
+          content: `运行期工具未注入（${error.domain}）：${error.message}`,
+          provenance: { source: "plugin-run-tools", domain: error.domain, phase: "tool-binding" },
+          executorEventId: `plugin:run-tools:${error.domain}:${runId}`
+        });
+      }));
       const nativeToolPermissions = withExtraToolPermissions(nativePermissionsFor(task, prepared), extraNativeTools);
       const availableNativeTools: AgentTool[] = nativeToolCatalog({
         pluginMode: host.pluginHost?.mode === "plugin",

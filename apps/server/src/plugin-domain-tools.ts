@@ -16,6 +16,9 @@ import { createBrowserTools } from "./browser-tools.ts";
 import type { HearthService } from "./service.ts";
 import type { OntologyService } from "./ontology.ts";
 import type { MemoryService } from "./memory.ts";
+import type { GoalService } from "./goals.ts";
+import type { McpToolProvider } from "./mcp-tools.ts";
+import type { BackgroundToolService } from "./background-tools.ts";
 import type { LibraryService } from "./library/service.ts";
 import type { SkillService } from "./skills/service.ts";
 import type { WebSearchService } from "./web-search.ts";
@@ -55,6 +58,9 @@ export interface DomainToolSources {
   service: HearthService;
   ontology: OntologyService;
   memory: MemoryService;
+  goals: GoalService | null;
+  mcpServers: McpToolProvider | null;
+  background: BackgroundToolService | null;
   library: LibraryService | null;
   skills: SkillService | null;
   webSearch: WebSearchService | null;
@@ -80,6 +86,7 @@ const EMPTY_SCOPE: PluginRunScopeV1 = {
   contextPackId: null,
   mcpServerIds: [],
   allowWebResearch: false,
+  subagents: null,
   registeredAt: 0
 };
 
