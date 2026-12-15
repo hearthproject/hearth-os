@@ -9,6 +9,7 @@ import {
   type HearthGenerationV1,
   type HearthPluginHandleV1,
   type JsonObject,
+  type ModeContributionV1,
   type PluginDiagnosticV1,
   type PromptSectionContributionV1,
   type RouteContributionV1,
@@ -43,6 +44,7 @@ export interface PluginCapabilityView {
   tools: ReturnType<HearthPluginRuntime["toolsSnapshot"]>;
   toolEntries: ReturnType<HearthPluginRuntime["toolEntriesSnapshot"]>;
   runToolEntries: Array<{ pluginId: string; contribution: RunToolContributionV1 }>;
+  modeEntries: Array<{ pluginId: string; contribution: ModeContributionV1 }>;
   models: ReturnType<HearthPluginRuntime["modelsSnapshot"]>;
   modelEntries: ReturnType<HearthPluginRuntime["modelEntriesSnapshot"]>;
   executors: ReturnType<HearthPluginRuntime["executorsSnapshot"]>;
@@ -294,6 +296,7 @@ export function capabilityView(mounted: MountedGeneration): PluginCapabilityView
     tools: runtime.toolsSnapshot(),
     toolEntries: runtime.toolEntriesSnapshot(),
     runToolEntries: runtime.runToolEntriesSnapshot(),
+    modeEntries: runtime.modeEntriesSnapshot(),
     models: runtime.modelsSnapshot(),
     modelEntries: runtime.modelEntriesSnapshot(),
     executors: runtime.executorsSnapshot(),
@@ -322,6 +325,7 @@ export function emptyCapabilityView(
     tools: [],
     toolEntries: [],
     runToolEntries: [],
+    modeEntries: [],
     models: [],
     modelEntries: [],
     executors: [],

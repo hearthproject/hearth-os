@@ -318,6 +318,50 @@ describe("HearthPluginRuntime", () => {
     await runtime.dispose();
   });
 
+  it("registers mode contributions and keeps descriptors JSON-safe", async () => {
+    const runtime = new HearthPluginRuntime({ activationTimeoutMs: 1_000 });
+    const handle = runtime.mount(manifest("mode.plugin"), (context) => {
+      context.modes.register({
+        id: "creation-fixture",
+        displayName: "创造夹具",
+        description: "mode fixture",
+        promptSectionIds: ["prompt-alpha"],
+        toolPolicy: { include: ["alpha"], exclude: [] },
+        selfModification: true,
+        riskLevel: "medium"
+      });
+    });
+    await handle.ready;
+
+    expect(runtime.modeEntriesSnapshot().map((entry) => entry.contribution.id)).toEqual(["creation-fixture"]);
+    const snapshot = runtime.contributions();
+    expect(snapshot.modes).toEqual([{
+      id: "creation-fixture",
+      displayName: "创造夹具",
+      description: "mode fixture",
+      selfModification: true,
+      riskLevel: "medium"
+    }]);
+    expect(() => JSON.stringify(snapshot.modes)).not.toThrow();
+
+    const duplicate = runtime.mount(manifest("mode.plugin.two"), (context) => {
+      context.modes.register({
+        id: "creation-fixture",
+        displayName: "重复",
+        description: "duplicate",
+        promptSectionIds: null,
+        toolPolicy: { include: null, exclude: [] },
+        selfModification: false,
+        riskLevel: "low"
+      });
+    });
+    await expect(duplicate.ready).rejects.toMatchObject({ code: "DUPLICATE_CONTRIBUTION" });
+
+    await handle.dispose();
+    expect(runtime.contributions().modes).toHaveLength(0);
+    await runtime.dispose();
+  });
+
   it("keeps JSON-only state values", async () => {
     const store = new MemoryPluginStateStore();
     await store.set("json", { nested: [1, true, null] });

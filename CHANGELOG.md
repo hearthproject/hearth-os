@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### 模式成为插件贡献
+
+- 新增 `modes` 贡献类型：模式声明工具 include/exclude、提示词段白名单与 `selfModification`。`createPluginAgentTools` 与 prompt 组装按会话选中的模式过滤，`selfModification=false` 的模式看不到 `plugin_manager` / `plugin_customize`，`plugin_inspect` 始终保留。
+- generation 的贡献快照与 `plugin_inspect` 输出包含模式描述符（JSON 安全，不含过滤函数）；manifest 校验覆盖模式 id 冲突。
+
 ### generation 保留 patch 来源
 
 - generation 快照新增 `orderedBundles`、`patchFiles` 与每个 entry 的 `patchOrigin`：profile 文件丢失时，重启可以从 SQLite 恢复 bundle 顺序和每个 entry 最后被哪一层 patch 修改。

@@ -215,6 +215,26 @@ describe("plugin generation compiler", () => {
     expect(elapsedMs).toBeLessThanOrEqual(2_000);
   });
 
+  it("composes mode contributions and keeps bundle provenance in the snapshot", () => {
+    const pluginId = "mode.plugin";
+    const modeManifest = manifest(pluginId, {
+      contributions: {
+        ...createEmptyManifest(pluginId).contributions,
+        modes: [{ id: "fixture-mode", displayName: "Fixture", description: "mode fixture", selfModification: false, riskLevel: "low" }]
+      }
+    });
+    const built = buildGeneration(request({
+      profile: profile([entry(pluginId)], ["bundle.one"]),
+      manifests: [modeManifest],
+      bundles: [bundle("bundle.one", [])]
+    }), { platform: "win32", arch: "x64", nodeVersion: "22.23.2", now: () => new Date("2026-12-15T00:00:00.000Z") });
+
+    expect(built.generation?.contributions.modes.map((mode) => mode.id)).toEqual(["fixture-mode"]);
+    expect(built.generation?.orderedBundles).toEqual(["bundle.one"]);
+    expect(built.generation?.patchFiles).toEqual([]);
+    expect(built.generation?.entries[0]?.patchOrigin).toBeNull();
+  });
+
   it("produces stable generation hashes independent of object key order", () => {
     const left = buildGeneration(request({
       profile: profile([entry("plugin.one", { config: { label: "a", nested: { left: 1, right: 2 } } })])

@@ -222,6 +222,7 @@ function collectContributionIds(contributions: PluginContributionDescriptorsV1):
   return [
     ...contributions.tools.map((item) => item.name),
     ...contributions.runTools.map((item) => item.id),
+    ...contributions.modes.map((item) => item.id),
     ...contributions.models.map((item) => item.id),
     ...contributions.executors.map((item) => item.id),
     ...contributions.prompts.map((item) => item.id),
@@ -265,6 +266,7 @@ export function createEmptyManifest(id: string, name = id): HearthPluginManifest
     contributions: {
       tools: [],
       runTools: [],
+      modes: [],
       models: [],
       executors: [],
       prompts: [],

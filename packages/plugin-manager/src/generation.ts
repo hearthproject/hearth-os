@@ -464,6 +464,7 @@ export function buildGeneration(request: PluginGenerationRequestV1, options: Gen
   const contributions = {
     tools: states.flatMap((state) => state.activation === "rejected" ? [] : state.manifest?.contributions.tools ?? []),
     runTools: states.flatMap((state) => state.activation === "rejected" ? [] : state.manifest?.contributions.runTools ?? []),
+    modes: states.flatMap((state) => state.activation === "rejected" ? [] : state.manifest?.contributions.modes ?? []),
     models: states.flatMap((state) => state.activation === "rejected" ? [] : state.manifest?.contributions.models ?? []),
     executors: states.flatMap((state) => state.activation === "rejected" ? [] : state.manifest?.contributions.executors ?? []),
     prompts: states.flatMap((state) => state.activation === "rejected" ? [] : state.manifest?.contributions.prompts ?? []),
@@ -521,7 +522,7 @@ function missingManifest(entry: PluginEntryV1): HearthPluginManifestV1 {
       hostCode: false,
       crossVersionOverride: null
     },
-    contributions: { tools: [], runTools: [], models: [], executors: [], prompts: [], routes: [], ui: [], triggers: [], workflows: [] },
+    contributions: { tools: [], runTools: [], modes: [], models: [], executors: [], prompts: [], routes: [], ui: [], triggers: [], workflows: [] },
     stateNamespace: null,
     unloadSemantics: "restart-required",
     restartRequired: true,

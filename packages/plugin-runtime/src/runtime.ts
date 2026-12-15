@@ -27,6 +27,7 @@ import {
   type SubscriptionOptionsV1,
   type ToolDescriptorV1,
   type ModelContributionV1,
+  type ModeContributionV1,
   type ExecutorContributionV1,
   type PromptSectionContributionV1,
   type RouteContributionV1,
@@ -208,6 +209,7 @@ export class HearthPluginRuntime {
   private readonly providerScopes = new Map<string, string>();
   private readonly tools = new ContributionCollection<RuntimeToolContributionV1>();
   private readonly runTools = new ContributionCollection<RunToolContributionV1>();
+  private readonly modes = new ContributionCollection<ModeContributionV1>();
   private readonly models = new ContributionCollection<ModelContributionV1>();
   private readonly executors = new ContributionCollection<ExecutorContributionV1>();
   private readonly prompts = new ContributionCollection<PromptSectionContributionV1>();
@@ -270,6 +272,10 @@ export class HearthPluginRuntime {
     return this.runTools.entries().map(({ pluginId, value }) => ({ pluginId, contribution: value }));
   }
 
+  modeEntriesSnapshot(): Array<{ pluginId: string; contribution: ModeContributionV1 }> {
+    return this.modes.entries().map(({ pluginId, value }) => ({ pluginId, contribution: value }));
+  }
+
   modelsSnapshot(): ModelContributionV1[] {
     return this.models.snapshot();
   }
@@ -326,6 +332,9 @@ export class HearthPluginRuntime {
     return {
       tools: this.tools.snapshot().map((item) => item.descriptor),
       runTools: this.runTools.snapshot().map(({ id, description }) => ({ id, description })),
+      modes: this.modes.snapshot().map(({ id, displayName, description, selfModification, riskLevel }) => ({
+        id, displayName, description, selfModification, riskLevel
+      })),
       models: this.models.snapshot().map(({ probe: _probe, ...descriptor }) => descriptor),
       executors: this.executors.snapshot().map(({ probe: _probe, execute: _execute, resume: _resume, canRun: _canRun, ...descriptor }) => descriptor),
       prompts: this.prompts.snapshot().map(({ compose: _compose, ...descriptor }) => descriptor),
@@ -585,6 +594,7 @@ export class HearthPluginRuntime {
           contributions: {
             tools: [],
             runTools: [],
+            modes: [],
             models: [],
             executors: [],
             prompts: [],
@@ -617,6 +627,9 @@ export class HearthPluginRuntime {
       },
       runTools: {
         register: (contribution) => this.registerContribution(ctx, `run-tool:${contribution.id}`, () => this.runTools.add(manifest.id, contribution.id, contribution), manifest.id, generationId)
+      },
+      modes: {
+        register: (contribution) => this.registerContribution(ctx, `mode:${contribution.id}`, () => this.modes.add(manifest.id, contribution.id, contribution), manifest.id, generationId)
       },
       models: {
         register: (contribution) => this.registerContribution(ctx, `model:${contribution.id}`, () => this.models.add(manifest.id, contribution.id, contribution), manifest.id, generationId)

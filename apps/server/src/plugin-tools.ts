@@ -5,7 +5,9 @@ import type {
   AgentToolResult
 } from "@hearth/agent-runtime";
 import type {
+  CapabilityMode,
   HearthPluginManifestV1,
+  ModeContributionV1,
   PluginChangePlanV1,
   PluginGenerationRequestV1,
   PromptSectionContributionV1,
@@ -414,18 +416,50 @@ export function createPluginCustomizerTool(host: PluginHost, generationId: strin
 export function createPluginAgentTools(
   host: PluginHost,
   taskGenerationId?: string | null,
-  surface?: RunSurfaceV1
+  surface?: RunSurfaceV1,
+  modeId?: CapabilityMode | null
 ): AgentTool[] {
   const generationId = generationForTask(host, taskGenerationId);
   const capability = host.capabilitiesFor(generationId);
+  const mode = resolveModeContribution(capability.modeEntries, modeId);
+  const toolEntries = filterModeToolEntries(capability.toolEntries, mode);
+  const managementTools = mode && !mode.selfModification
+    ? []
+    : [
+        createPluginManagerTool(host, generationId),
+        createPluginCustomizerTool(host, generationId)
+      ];
   return [
     createPluginInspectTool(host, generationId),
-    createPluginManagerTool(host, generationId),
-    createPluginCustomizerTool(host, generationId),
-    ...capability.toolEntries
+    ...managementTools,
+    ...toolEntries
       .filter(({ contribution }) => !surface || !contribution.descriptor.enabled || contribution.descriptor.enabled(surface))
       .map(({ pluginId, contribution }) => agentToolForContribution(pluginId, contribution, generationId ?? contribution.descriptor.name))
   ];
+}
+
+/** Resolve the selected mode contribution; unknown ids fall back to no policy. */
+export function resolveModeContribution(
+  entries: Array<{ pluginId: string; contribution: ModeContributionV1 }>,
+  modeId: CapabilityMode | null | undefined
+): ModeContributionV1 | null {
+  if (!modeId) return null;
+  return entries.find((entry) => entry.contribution.id === modeId)?.contribution ?? null;
+}
+
+/** Apply a mode's tool policy to the contributed tool surface. */
+export function filterModeToolEntries<T extends { contribution: { descriptor: { name: string } } }>(
+  entries: T[],
+  mode: ModeContributionV1 | null
+): T[] {
+  if (!mode) return entries;
+  const excluded = new Set(mode.toolPolicy.exclude);
+  const included = mode.toolPolicy.include === null ? null : new Set(mode.toolPolicy.include);
+  return entries.filter((entry) => {
+    const name = entry.contribution.descriptor.name;
+    if (excluded.has(name)) return false;
+    return included === null || included.has(name);
+  });
 }
 
 export interface ComposedPluginPromptSectionV1 {
@@ -443,11 +477,19 @@ export async function composePluginPromptContributions(input: {
   conversationId: string | null;
   workspaceRoot: string | null;
   scope: PromptSectionContributionV1["scope"];
+  /** Mode whose prompt-section allowlist applies; omit for the full set. */
+  modeId?: CapabilityMode | null;
   values?: Record<string, string>;
 }): Promise<ComposedPluginPromptSectionV1[]> {
   const generationId = generationForTask(input.host, input.taskGenerationId);
   const capability = input.host.capabilitiesFor(generationId);
-  const sections = capability.prompts.filter((section) => section.scope === input.scope || section.scope === "global");
+  const mode = resolveModeContribution(capability.modeEntries, input.modeId);
+  const allowedByMode = mode?.promptSectionIds === null || mode?.promptSectionIds === undefined
+    ? null
+    : new Set(mode.promptSectionIds);
+  const sections = capability.prompts
+    .filter((section) => section.scope === input.scope || section.scope === "global")
+    .filter((section) => !allowedByMode || allowedByMode.has(section.id));
   const completed = new Map<string, string>();
   const visiting = new Set<string>();
   const compose = async (section: PromptSectionContributionV1): Promise<string> => {
@@ -512,6 +554,7 @@ export function builtinPluginManifest(id: string, name: string, contribution: Pa
     contributions: {
       tools: [],
       runTools: [],
+      modes: [],
       models: [],
       executors: [],
       prompts: [],

@@ -219,7 +219,7 @@ export class PluginManager {
         providers: generation?.providers.filter((provider) => provider.definitionId === id) ?? []
       })),
       contributions: generation?.contributions ?? {
-        tools: [], runTools: [], models: [], executors: [], prompts: [], routes: [], ui: [], triggers: [], workflows: [], providers: []
+        tools: [], runTools: [], modes: [], models: [], executors: [], prompts: [], routes: [], ui: [], triggers: [], workflows: [], providers: []
       },
       uiSlots: [...new Set((generation?.contributions.ui ?? []).map((item) => item.slot))],
       events: ["plugin.operation.started", "plugin.operation.settled", "plugin.generation.changed", "plugin.diagnostic.updated"],

@@ -34,6 +34,46 @@ export type PluginActivationResult = (typeof PLUGIN_ACTIVATION_RESULTS)[number];
 export const PLUGIN_RISK_LEVELS = ["low", "medium", "high", "critical"] as const;
 export type PluginRiskLevel = (typeof PLUGIN_RISK_LEVELS)[number];
 
+export const HEARTH_MODE_STANDARD = "standard" as const;
+export const HEARTH_MODE_CREATION = "creation" as const;
+export type BuiltinModeId = typeof HEARTH_MODE_STANDARD | typeof HEARTH_MODE_CREATION;
+/** Mode contribution id selected for a conversation; defaults to `standard`. */
+export type CapabilityMode = string;
+
+export interface ModeToolPolicyV1 {
+  /** Tool names the mode exposes; `null` means every contributed tool. */
+  include: string[] | null;
+  /** Tool names the mode hides even when included by the base surface. */
+  exclude: string[];
+}
+
+/**
+ * A capability mode (standard / creation / third-party) declared by a plugin.
+ *
+ * Modes are contributions, not host switches: the run surface and prompt
+ * sections are filtered from the mode the conversation selected.
+ */
+export interface ModeContributionV1 {
+  id: string;
+  displayName: string;
+  description: string;
+  /** Prompt section ids included for this mode; `null` means every section. */
+  promptSectionIds: string[] | null;
+  toolPolicy: ModeToolPolicyV1;
+  /** The mode allows the agent to change the plugin profile itself. */
+  selfModification: boolean;
+  riskLevel: PluginRiskLevel;
+}
+
+/** JSON-safe manifest declaration for a mode contribution. */
+export interface ModeDescriptorV1 {
+  id: string;
+  displayName: string;
+  description: string;
+  selfModification: boolean;
+  riskLevel: PluginRiskLevel;
+}
+
 export const PLUGIN_OPERATION_PHASES = ["started", "settled", "unknown"] as const;
 export type PluginOperationPhase = (typeof PLUGIN_OPERATION_PHASES)[number];
 
@@ -542,6 +582,7 @@ export interface KernelServiceImplementationV1 {
 export interface PluginContributionDescriptorsV1 {
   tools: ToolDescriptorV1[];
   runTools: RunToolDescriptorV1[];
+  modes: ModeDescriptorV1[];
   models: ModelContributionV1[];
   executors: ExecutorContributionV1[];
   prompts: Array<Omit<PromptSectionContributionV1, "compose">>;
@@ -630,6 +671,7 @@ export interface HearthPluginContext {
   logger: PluginLoggerV1;
   tools: { register(contribution: RuntimeToolContributionV1): HearthDisposable };
   runTools: { register(contribution: RunToolContributionV1): HearthDisposable };
+  modes: { register(contribution: ModeContributionV1): HearthDisposable };
   models: { register(contribution: ModelContributionV1): HearthDisposable };
   executors: { register(contribution: ExecutorContributionV1): HearthDisposable };
   prompts: { register(contribution: PromptSectionContributionV1): HearthDisposable };
@@ -658,6 +700,7 @@ export interface HearthPluginHandleV1 {
 export interface RuntimeContributionSnapshotV1 {
   tools: ToolDescriptorV1[];
   runTools: RunToolDescriptorV1[];
+  modes: ModeDescriptorV1[];
   models: ModelContributionV1[];
   executors: ExecutorContributionV1[];
   prompts: Array<Omit<PromptSectionContributionV1, "compose">>;
