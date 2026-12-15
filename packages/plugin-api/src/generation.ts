@@ -31,6 +31,8 @@ export interface GenerationEntryV1 {
   source: PluginSourceV1;
   configHash: string;
   config: JsonObject;
+  /** Patch layer that last changed this entry (`null` for the builtin profile). */
+  patchOrigin: string | null;
   manifest: HearthPluginManifestV1;
   diagnostics: PluginDiagnosticV1[];
 }
@@ -48,6 +50,9 @@ export interface HearthGenerationV1 {
   profileName: string;
   contentHash: string;
   sources: PatchSourceLayerV1[];
+  /** Bundle order and profile patch files, kept so a restart can rebuild the profile. */
+  orderedBundles: string[];
+  patchFiles: string[];
   entries: GenerationEntryV1[];
   dependencyGraph: GenerationDependencyNodeV1[];
   providers: ServiceProviderRecordV1[];

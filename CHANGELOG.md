@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### generation 保留 patch 来源
+
+- generation 快照新增 `orderedBundles`、`patchFiles` 与每个 entry 的 `patchOrigin`：profile 文件丢失时，重启可以从 SQLite 恢复 bundle 顺序和每个 entry 最后被哪一层 patch 修改。
+- 恢复过程不重新读取历史 patch 文件，避免磁盘上的 patch 与已经验证过的 generation 不一致；已应用的配置以 generation 中的最终值为准。
+
 ### 退役静态装配与 legacy/shadow 运行模式
 
 - `HEARTH_PLUGIN_RUNTIME` 与 `HEARTH_PLUGIN_SHADOW_POLICY` 移除：运行时只有「generation 固定 + 插件贡献」一条路径，设置这两个变量不再改变行为。

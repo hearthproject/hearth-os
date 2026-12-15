@@ -440,6 +440,7 @@ export function buildGeneration(request: PluginGenerationRequestV1, options: Gen
     source: state.entry.source,
     configHash: contentHash(state.entry.config),
     config: state.entry.config,
+    patchOrigin: state.entry.patchOrigin,
     manifest: state.manifest ?? missingManifest(state.entry),
     diagnostics: state.diagnostics
   }));
@@ -482,6 +483,8 @@ export function buildGeneration(request: PluginGenerationRequestV1, options: Gen
     profileName: request.profile.name,
     contentHash: hash,
     sources: compiled.sources,
+    orderedBundles: [...request.profile.orderedBundles],
+    patchFiles: [...request.profile.patchFiles],
     entries: generationEntries,
     dependencyGraph: graph,
     providers,

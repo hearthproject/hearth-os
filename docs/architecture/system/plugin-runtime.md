@@ -167,6 +167,8 @@ patch 只接受 `insert`、`replace`、`disable` 和 `remove`。`replace` 用新
 
 内容哈希覆盖 profile 名、generation entry、贡献和 Provider。generation ID 使用 `gen_` 前缀和哈希片段。相同规范化内容生成相同 ID。
 
+generation 快照同时保存 `orderedBundles`、`patchFiles` 和每个 entry 的 `patchOrigin`。重启后如果 profile 文件丢失，宿主可以从 SQLite 的 generation 恢复 bundle 顺序和每个 entry 最后被哪一层修改；已应用的 patch 文件不再重新读取，避免磁盘上的 patch 与已验证 generation 不一致。
+
 ### 4.3 激活结果
 
 | 结果 | 行为 |

@@ -118,6 +118,7 @@ function requestFromGeneration(generation: HearthGenerationV1 | null): PluginGen
   return {
     profile: {
       ...defaultPluginProfile(generation.profileName),
+      orderedBundles: [...(generation.orderedBundles ?? [])],
       entries: generation.entries.map((entry) => ({
         id: entry.id,
         pluginId: entry.pluginId,
@@ -126,7 +127,7 @@ function requestFromGeneration(generation: HearthGenerationV1 | null): PluginGen
         required: entry.required,
         source: entry.source,
         config: entry.config,
-        patchOrigin: null
+        patchOrigin: entry.patchOrigin ?? null
       }))
     },
     manifests: generation.entries.map((entry) => entry.manifest),

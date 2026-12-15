@@ -150,6 +150,63 @@ describe("profile patch overlays", () => {
 
     await expect(host.initialize()).rejects.toMatchObject({ code: "PROFILE_PATCH_OUTSIDE_ROOT" });
   });
+
+  it("restores bundle order and patch origins from a database-only generation", async () => {
+    const root = mkdtempSync(join(tmpdir(), "hearth-plugin-provenance-"));
+    const store = new HearthStore(join(root, "hearth.sqlite"));
+    const manifest = createEmptyManifest("test.provenance", "Provenance");
+    manifest.version = "1.0.0";
+    manifest.description = "Provenance fixture";
+    manifest.configSchema = { type: "object", additionalProperties: true };
+    const pluginDir = join(root, "plugins");
+    mkdirSync(pluginDir, { recursive: true });
+    writeFileSync(join(pluginDir, PLUGIN_PROFILE_FILENAME), `${JSON.stringify({
+      profile: {
+        schemaVersion: 1,
+        name: "provenance",
+        orderedBundles: ["test-bundle"],
+        entries: [{
+          id: manifest.id,
+          pluginId: manifest.id,
+          version: manifest.version,
+          enabled: true,
+          required: false,
+          source: manifest.source,
+          config: { origin: "profile-entry" },
+          patchOrigin: null
+        }],
+        patchFiles: [],
+        activationPolicy: { timeoutMs: 30_000, packageTimeoutMs: 600_000, optionalFailure: "continue", drainGraceMs: 60_000 }
+      },
+      manifests: [manifest],
+      bundles: [{
+        id: "test-bundle",
+        name: "Test Bundle",
+        version: "1.0.0",
+        source: manifest.source,
+        listedByDefault: true,
+        platforms: ["any"],
+        optional: false,
+        patches: [{ source: "test-bundle", operations: [{ op: "replace", id: manifest.id, config: { origin: "bundle" } }] }]
+      }],
+      overlays: [{ layer: "user-patch", source: "test-user-patch", operations: [{ op: "replace", id: manifest.id, config: { origin: "user" } }] }]
+    }, null, 2)}\n`, "utf8");
+
+    const first = new PluginHost({ store, dataDir: root, hearthVersion: "0.9.1" });
+    await first.initialize();
+    expect(first.generation?.orderedBundles).toContain("test-bundle");
+    expect(first.generation?.entries.find((entry) => entry.pluginId === manifest.id)?.patchOrigin).toBe("test-user-patch");
+    await first.close();
+
+    rmSync(join(pluginDir, PLUGIN_PROFILE_FILENAME), { force: true });
+    const restored = new PluginHost({ store, dataDir: root, hearthVersion: "0.9.1" });
+    roots.push({ root, store, host: restored });
+    await restored.initialize();
+
+    expect(restored.currentRequest.profile.orderedBundles).toEqual(["test-bundle"]);
+    expect(restored.currentRequest.profile.entries.find((entry) => entry.pluginId === manifest.id)?.patchOrigin).toBe("test-user-patch");
+    expect(restored.generation?.sources.map((source) => source.layer)).toEqual(expect.arrayContaining(["base-bundle", "user-patch"]));
+  });
 });
 
 describe("first-party generation providers", () => {
