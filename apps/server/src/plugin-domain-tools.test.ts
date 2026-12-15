@@ -68,7 +68,6 @@ async function setup(withSources = true) {
   const host = new PluginHost({
     store,
     dataDir: root,
-    mode: "plugin",
     hearthVersion: "0.9.1",
     ...(withSources ? { domainSources: sources() } : {})
   });

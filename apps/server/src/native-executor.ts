@@ -224,8 +224,6 @@ export interface NativeRunOptions {
   onAuthorizeTool?: (request: AgentToolAuthorizationRequest) => Promise<AgentToolAuthorization>;
   isFullPermission?: () => boolean;
   extraTools?: AgentTool[];
-  /** When true, the pinned generation supplies the builtin tool catalog. */
-  usePluginToolCatalog?: boolean;
   /** Prompt sections supplied by the generation-pinned plugin registry. */
   pluginPromptSections?: string[];
   /** First-party prompt provider content that replaces the built-in system composer. */
@@ -366,10 +364,7 @@ export async function runNativeTask(options: NativeRunOptions): Promise<NativeRu
     permissions.networkHosts = [];
     permissions.readRoots = [...new Set([filesystemRoot, systemRoot, options.prepared.root, options.prepared.outDir])];
     permissions.writeRoots = [...new Set([filesystemRoot, systemRoot, options.prepared.root, options.prepared.outDir])];
-    const allTools = (options.usePluginToolCatalog ? [] : createBuiltinTools())
-      .map((tool) => tool.definition.name)
-      .filter((name) => !options.skipBuiltinGoalTools || !["get_goal", "create_goal", "update_goal"].includes(name));
-    for (const tool of options.extraTools ?? []) allTools.push(tool.definition.name);
+    const allTools = (options.extraTools ?? []).map((tool) => tool.definition.name);
     permissions.tools = [...new Set(allTools)];
   }
   if (options.mode === "plan") {
@@ -380,10 +375,7 @@ export async function runNativeTask(options: NativeRunOptions): Promise<NativeRu
 
   const drafting = !coding && isTextDraftTask({ ...options.task, expectedOutputs: options.expectedOutputs });
   const draftTools = new Set(["read_file", "write_file", "finish_task", "ask_user"]);
-  const builtinTools = (options.usePluginToolCatalog ? [] : createBuiltinTools()).filter((tool) =>
-    !options.skipBuiltinGoalTools || !["get_goal", "create_goal", "update_goal"].includes(tool.definition.name)
-  );
-  const toolsForRun = dedupeTools([...builtinTools, ...(options.extraTools ?? [])])
+  const toolsForRun = dedupeTools([...(options.extraTools ?? [])])
     .filter((tool) => !planMode || planToolNames.has(tool.definition.name))
     .filter((tool) => !directRead || ["read_file", "read_desktop_file", "read_document", "finish_task"].includes(tool.definition.name))
     .filter((tool) => !drafting || draftTools.has(tool.definition.name))
@@ -1093,11 +1085,8 @@ export function directReadTool(tool: AgentTool): AgentTool {
   } };
 }
 
-export function nativeToolCatalog(input: { pluginMode: boolean; extraTools: AgentTool[] }): AgentTool[] {
-  return dedupeTools([
-    ...(input.pluginMode ? [] : createBuiltinTools()),
-    ...input.extraTools
-  ]);
+export function nativeToolCatalog(input: { extraTools: AgentTool[] }): AgentTool[] {
+  return dedupeTools(input.extraTools);
 }
 
 export function dedupeTools(tools: AgentTool[]): AgentTool[] {

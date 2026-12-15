@@ -71,7 +71,6 @@ async function setup(options: { mcp?: boolean } = {}) {
   const host = new PluginHost({
     store,
     dataDir: root,
-    mode: "plugin",
     hearthVersion: "0.9.1",
     domainSources: sources({ service, mcpServers: options.mcp ? mcpProvider() : null })
   });
@@ -173,7 +172,6 @@ describe("run-scoped domain tools", () => {
     const host = new PluginHost({
       store,
       dataDir: root,
-      mode: "plugin",
       hearthVersion: "0.9.1",
       domainSources: sources({ service, mcpServers: failing })
     });

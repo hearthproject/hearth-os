@@ -100,6 +100,9 @@ function approvalKindForTask(task: TaskRecord): TaskApprovalKind | null {
   return null;
 }
 
+/** Builtin goal tools replaced by the goals run-tool factory for goal tasks. */
+const GOAL_TOOL_NAMES = new Set(["get_goal", "create_goal", "update_goal"]);
+
 interface AttemptResult {
   status: "completed" | "waiting_input" | "waiting_approval" | "waiting_budget" | "paused" | "failed" | "cancelled";
   run: RunRecord;
@@ -159,9 +162,10 @@ export async function runAttempt(host: SchedulerHost, input: {
     const executorRuntimeSettings = host.executorSettings().executors[executorId] ?? null;
     const teamCapability = teamCapabilityFor(executorId, host.executorSettingsPath, executorRuntimeSettings);
     const pinnedGenerationId = task.generationId ?? host.pluginHost?.generationId ?? null;
-    const workspaceHooksEnabled = host.pluginHost?.mode === "plugin"
+    const workspaceHooksEnabled = host.pluginHost
       ? await host.pluginHost.isPluginActive(FIRST_PARTY_HOOKS_PLUGIN_ID, pinnedGenerationId)
-      : true;    const resolvedAgentMode = resolveAgentMode(requestedAgentMode, executorId, {
+      : true;
+    const resolvedAgentMode = resolveAgentMode(requestedAgentMode, executorId, {
       taskMode: task.mode ?? "build",
       capability: teamCapability
     });
@@ -361,7 +365,8 @@ export async function runAttempt(host: SchedulerHost, input: {
       prompt = `${prompt}\n\n${agentModePrompt(resolvedAgentMode)}`;
       const pinnedGenerationId = task.generationId ?? host.pluginHost?.generationId ?? null;
       const activeDomains = new Set<FirstPartyDomain>();
-      if (host.pluginHost?.mode !== "plugin") {
+      if (!host.pluginHost) {
+        // Host-less embedders (scheduler-only tests) keep every domain active.
         for (const domain of Object.keys(FIRST_PARTY_DOMAIN_PLUGIN_IDS) as FirstPartyDomain[]) activeDomains.add(domain);
       } else if (pinnedGenerationId) {
         await Promise.all((Object.keys(FIRST_PARTY_DOMAIN_PLUGIN_IDS) as FirstPartyDomain[]).map(async (domain) => {
@@ -399,6 +404,16 @@ export async function runAttempt(host: SchedulerHost, input: {
           executorId
         }));
       }
+      // A goal task owns its goal tools: the goals run-tool factory replaces the
+      // builtin get_goal/update_goal pair that ships with the builtin-tools plugin.
+      if (task.goalId) {
+        for (let index = extraNativeTools.length - 1; index >= 0; index -= 1) {
+          if (GOAL_TOOL_NAMES.has(extraNativeTools[index]!.definition.name)) extraNativeTools.splice(index, 1);
+        }
+      }
+      // Children inherit the generation tool surface but not the run-scoped
+      // extras (goal/MCP/job tools stay with the lead run).
+      const childNativeTools = [...extraNativeTools];
       let subagentManager: SubagentTaskManager | undefined;
       const observedTeamMembers = new Set<string>();
       const effectiveHarness = host.evidence?.effectiveConfigForTask(task);
@@ -444,6 +459,7 @@ export async function runAttempt(host: SchedulerHost, input: {
           worktrees: host.worktrees,
           parentWorktree: worktree,
           maxSubagents: remainingSubagents,
+          nativeTools: childNativeTools,
           manager,
           budget,
           ...(host.pricing ? {
@@ -513,7 +529,7 @@ export async function runAttempt(host: SchedulerHost, input: {
         manager.setResumeHandler(createSubagentResumeHandler(subagentOptions));
         if (remainingSubagents > 0) extraNativeTools.push(subagentTool(subagentOptions));
       }
-      extraNativeTools.push(...await createRunToolAgentTools(host.pluginHost, task.generationId ?? null, {
+      extraNativeTools.push(...await createRunToolAgentTools(host.pluginHost, pinnedGenerationId, {
         generationId: pinnedGenerationId ?? "",
         runId,
         taskId,
@@ -540,7 +556,6 @@ export async function runAttempt(host: SchedulerHost, input: {
       }));
       const nativeToolPermissions = withExtraToolPermissions(nativePermissionsFor(task, prepared), extraNativeTools);
       const availableNativeTools: AgentTool[] = nativeToolCatalog({
-        pluginMode: host.pluginHost?.mode === "plugin",
         extraTools: extraNativeTools
       }).filter((tool) => nativeToolPermissions.tools.includes(tool.definition.name))
         .filter((tool) => task.mode !== "plan" || (NATIVE_PLAN_TOOL_NAMES as readonly string[]).includes(tool.definition.name));
@@ -698,7 +713,6 @@ export async function runAttempt(host: SchedulerHost, input: {
         mode: task.mode ?? "build",
         ...(executorId === "native" && resolvedAgentMode.effective === "team" ? { maxParallelTools: 4 } : {}),
         ...(task.goalId ? { skipBuiltinGoalTools: true } : {}),
-        ...(host.pluginHost?.mode === "plugin" ? { usePluginToolCatalog: true } : {}),
         ...(extraNativeTools.length > 0 ? { extraNativeTools } : {}),
         ...(nativePluginPromptSections?.length ? { nativePromptSections: nativePluginPromptSections } : {}),
         ...(pluginSystemPrompt ? { pluginSystemPrompt } : {}),

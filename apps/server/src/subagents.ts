@@ -69,6 +69,8 @@ export interface SubagentToolOptions {
   maxSubagents?: number | undefined;
   depth?: number | undefined;
   compatibility?: boolean | undefined;
+  /** Generation-pinned tool surface the child run may use (plus delegation tools). */
+  nativeTools?: AgentTool[] | undefined;
   manager?: SubagentTaskManager | undefined;
   agentMode?: AgentMode | undefined;
   allowedTypes?: SubagentType[] | undefined;
@@ -337,7 +339,9 @@ async function executeAgentJob(input: {
     ...(options.operationLedger ? { operationLedger: options.operationLedger } : {}),
     ...(options.onAuthorizeTool ? { onAuthorizeTool: options.onAuthorizeTool } : {}),
     ...(childDelegation.length > 0 || options.agentMode === "team" ? { maxParallelTools: 4 } : {}),
-    ...(childDelegation.length > 0 ? { extraTools: childDelegation } : {}),
+    ...(childDelegation.length > 0 || (options.nativeTools?.length ?? 0) > 0
+      ? { extraTools: [...(options.nativeTools ?? []), ...childDelegation] }
+      : {}),
     ...(resume ? { resume } : {}),
     ...(options.manager ? { onProgress: () => options.manager!.progress(session.childId) } : {}),
     onCheckpoint: (checkpoint) => saveAgentCheckpoint(session.checkpointPath, checkpoint)

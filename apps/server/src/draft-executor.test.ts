@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import type { TaskRecord } from "@hearth/core";
+import { createBuiltinTools } from "@hearth/agent-runtime";
 import { runNativeTask } from "./native-executor.ts";
 import type { ModelSettings } from "./model-settings.ts";
 
@@ -15,7 +16,8 @@ function options() {
     task: { id: "draft", title: "请假信", goal: "帮我拟一封请假信并保存为 result.md", inputs: [], networkHosts: [], executionMode: "quick", expectedOutputs: ["result.md"] } as unknown as TaskRecord,
     prepared: { root, outDir, inputs: [] },
     settings: { model: "test", apiKey: "key", baseUrl: "https://example.com/v1", protocol: "openai-chat" } as ModelSettings,
-    prompt: "已有草稿：老师您好，我感冒了，明天返校。用户补充：我叫小兰。", expectedOutputs: ["result.md"], signal: new AbortController().signal
+    prompt: "已有草稿：老师您好，我感冒了，明天返校。用户补充：我叫小兰。", expectedOutputs: ["result.md"], signal: new AbortController().signal,
+    extraTools: createBuiltinTools()
   };
 }
 it("generates once and saves once to the current run with normal authorization", async () => {

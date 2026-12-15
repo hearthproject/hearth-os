@@ -196,7 +196,6 @@ describe("executor × agent mode × workflow runtime matrix", () => {
     const pluginHost = new PluginHost({
       store,
       dataDir: join(root, "plugins"),
-      mode: "plugin",
       hearthVersion: "0.9.1",
       domainSources: {
         service,

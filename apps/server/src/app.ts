@@ -88,7 +88,7 @@ import { mergeWorktree, persistReceipt, worktreeDiff } from "./merge/merge.ts";
 import { BackgroundToolError, BackgroundToolService } from "./background-tools.ts";
 import { WebSearchError, WebSearchService } from "./web-search.ts";
 import { isBackgroundToolReadOnly, requiresToolApproval, toolApprovalSummary } from "./tool-policy.ts";
-import { createBuiltinTools } from "@hearth/agent-runtime";
+import { agentToolForContribution } from "./plugin-tool-bridge.ts";
 import { SecretBox } from "./secrets.ts";
 import { LibraryService } from "./library/service.ts";
 import { registerLibraryRoutes } from "./library/routes.ts";
@@ -108,7 +108,7 @@ import { registerRoutesA } from "./app/routes-a.ts";
 import { registerRoutesB } from "./app/routes-b.ts";
 import { registerRoutesC } from "./app/routes-c.ts";
 import { registerRoutesD } from "./app/routes-d.ts";
-import { PluginHost, pluginRuntimeMode } from "./plugin-host.ts";
+import { PluginHost } from "./plugin-host.ts";
 import { PluginAutomationService } from "./plugin-automations.ts";
 import { registerPluginRoutes } from "./plugin-routes.ts";
 
@@ -252,8 +252,11 @@ export async function buildServer(options: BuildServerOptions = {}) {
   const backgroundTools = new BackgroundToolService(service, {
     runner: async (job, signal) => {
       const task = service.requireTask(job.taskId);
-      const tool = createBuiltinTools().find((candidate) => candidate.definition.name === job.toolName);
-      if (!tool) throw new Error(`后台工具不支持：${job.toolName}`);
+      const generationId = task.generationId ?? pluginHost.generationId ?? "";
+      const entry = pluginHost.capabilitiesFor(task.generationId ?? null).toolEntries
+        .find((candidate) => candidate.contribution.descriptor.name === job.toolName);
+      if (!entry) throw new Error(`后台工具不支持：${job.toolName}`);
+      const tool = agentToolForContribution(entry.pluginId, entry.contribution, generationId);
       const permissions = task.permissions ?? {
         readRoots: [task.outputDir],
         writeRoots: [],
@@ -318,7 +321,6 @@ export async function buildServer(options: BuildServerOptions = {}) {
   const pluginHost = new PluginHost({
     store,
     dataDir: options.dataDir ?? DATA_DIR,
-    mode: pluginRuntimeMode(),
     executorSettingsPath,
     secretBox,
     kernelServices: {

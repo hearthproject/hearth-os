@@ -112,7 +112,7 @@ describe("native tool assembly", () => {
       rmSync(root, { recursive: true, force: true });
     }
   });
-  it("uses the pinned plugin catalog as the only builtin source in plugin mode", () => {
+  it("uses the pinned generation catalog as the only builtin source", () => {
     const providerRead = {
       definition: {
         name: "read_file",
@@ -122,14 +122,11 @@ describe("native tool assembly", () => {
       },
       execute: async () => ({ content: "plugin provider" })
     } as AgentTool;
-    const pluginCatalog = nativeToolCatalog({ pluginMode: true, extraTools: [providerRead] });
-    expect(pluginCatalog.filter((tool) => tool.definition.name === "read_file")).toHaveLength(1);
-    expect(pluginCatalog.find((tool) => tool.definition.name === "read_file")?.definition.description)
+    const catalog = nativeToolCatalog({ extraTools: [providerRead] });
+    expect(catalog.filter((tool) => tool.definition.name === "read_file")).toHaveLength(1);
+    expect(catalog.find((tool) => tool.definition.name === "read_file")?.definition.description)
       .toBe("generation-pinned read provider");
-    const legacyCatalog = nativeToolCatalog({ pluginMode: false, extraTools: [providerRead] });
-    expect(legacyCatalog.filter((tool) => tool.definition.name === "read_file")).toHaveLength(1);
-    expect(legacyCatalog.find((tool) => tool.definition.name === "read_file")?.definition.description)
-      .not.toBe("generation-pinned read provider");
+    expect(nativeToolCatalog({ extraTools: [] })).toHaveLength(0);
   });
 
   it("dedupes tool definitions so upstream providers never receive duplicate finish_task entries", () => {

@@ -87,7 +87,6 @@ export interface ExecutorAttemptContext {
   nativePromptSections?: string[];
   pluginSystemPrompt?: string;
   skipBuiltinGoalTools?: boolean;
-  usePluginToolCatalog?: boolean;
   finishGuards?: Array<() => string | null>;
   mcpServers?: Record<string, { command: string; args?: string[]; env?: Record<string, string> }>;
   steering?: (() => AgentMessage[]) | undefined;
@@ -224,7 +223,6 @@ export class NativeExecutorAdapter implements ExecutorAdapter {
       ...(input.nativePromptSections?.length ? { pluginPromptSections: input.nativePromptSections } : {}),
       ...(input.pluginSystemPrompt !== undefined ? { pluginSystemPrompt: input.pluginSystemPrompt } : {}),
       ...(input.skipBuiltinGoalTools ? { skipBuiltinGoalTools: true } : {}),
-      ...(input.usePluginToolCatalog ? { usePluginToolCatalog: true } : {}),
       ...(input.harness ? { harness: input.harness } : {}),
       ...(input.degradation && input.degradation.step !== "none" ? { degradation: input.degradation } : {}),
       ...(input.finishGuards?.length ? { finishGuards: input.finishGuards } : {}),

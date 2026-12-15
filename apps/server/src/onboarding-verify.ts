@@ -4,6 +4,7 @@ import { join } from "node:path";
 import type { Dirent } from "node:fs";
 import type { TaskRecord } from "@hearth/core";
 import { runNativeTask, type NativeRunOptions } from "./native-executor.ts";
+import { createBuiltinTools } from "@hearth/agent-runtime";
 import type { ModelSettings } from "./model-settings.ts";
 import type { PreparedWorkspace } from "./workspace.ts";
 
@@ -75,6 +76,7 @@ export async function verifyFirstTask(
       settings,
       prompt: task.goal,
       permissions,
+      extraTools: createBuiltinTools(),
       expectedOutputs: ["answer.txt"],
       signal: controller.signal,
       mode: "build"

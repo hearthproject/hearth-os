@@ -37,7 +37,6 @@ import {
 import { SecretBox } from "./secrets.ts";
 import { preparePluginPlan } from "./plugin-plan.ts";
 import { DOMAIN_SERVICES_PLUGIN_ID, KERNEL_SERVICES_PLUGIN_ID, ensureKernelServices, type KernelServiceSources } from "./plugin-kernel-services.ts";
-import { compareCapabilityView, type ShadowComparisonV1 } from "./plugin-shadow.ts";
 import { recordShutdownDiagnostic } from "./shutdown.ts";
 import { ensureBuiltinToolsPlugin } from "./plugin-builtin-tools.ts";
 import { ensureFirstPartyRuntimePlugins } from "./plugin-first-party-runtime.ts";
@@ -78,16 +77,12 @@ declare module "fastify" {
   }
 }
 
-export const PLUGIN_RUNTIME_MODES = ["legacy", "shadow", "plugin"] as const;
-export type PluginRuntimeMode = (typeof PLUGIN_RUNTIME_MODES)[number];
-
 export const PLUGIN_PROFILE_FILENAME = "plugin-profile.json";
 
 export interface PluginHostOptions {
   store: HearthStore;
   dataDir: string;
   hearthVersion?: string;
-  mode?: PluginRuntimeMode;
   executorSettingsPath?: string;
   kernelServices?: KernelServiceSources;
   /** Host services that back the generation-pinned domain tools. */
@@ -96,11 +91,6 @@ export interface PluginHostOptions {
   firstPartyComponents?: FirstPartyComponentOverrides;
   now?: () => Date;
   secretBox?: SecretBox;
-}
-
-export function pluginRuntimeMode(value = process.env.HEARTH_PLUGIN_RUNTIME): PluginRuntimeMode {
-  if ((PLUGIN_RUNTIME_MODES as readonly string[]).includes(value ?? "")) return value as PluginRuntimeMode;
-  return "plugin";
 }
 
 export function defaultPluginProfile(name = "default"): HearthProfileV1 {
@@ -198,7 +188,6 @@ function isPathWithin(root: string, target: string): boolean {
 export class PluginHost {
   readonly store: HearthStore;
   readonly dataDir: string;
-  readonly mode: PluginRuntimeMode;
   readonly operations: SqlitePluginOperationRepository;
   readonly generations: SqlitePluginGenerationRepository;
   readonly plans: SqlitePluginChangePlanRepository;
@@ -227,7 +216,6 @@ export class PluginHost {
   constructor(options: PluginHostOptions) {
     this.store = options.store;
     this.dataDir = options.dataDir;
-    this.mode = options.mode ?? pluginRuntimeMode();
     this.now = options.now ?? (() => new Date());
     this.hearthVersion = options.hearthVersion ?? "0.9.1";
     this.executorSettingsPath = options.executorSettingsPath ?? join(options.dataDir, "executor-settings.json");
@@ -785,14 +773,6 @@ export class PluginHost {
     return () => this.operationListeners.delete(listener);
   }
 
-  /**
-   * Compare the statically assembled capability set with the active generation.
-   * In `strict` mode a missing capability blocks the legacy retirement path.
-   */
-  shadowReport(generationId: string | null = this.generationId): ShadowComparisonV1 {
-    return compareCapabilityView(this.capabilitiesFor(generationId), generationId ?? "");
-  }
-
   onDiagnostic(listener: (diagnostic: PluginDiagnosticV1) => void): () => void {
     this.runtimeDiagnosticListeners.add(listener);
     return () => this.runtimeDiagnosticListeners.delete(listener);
@@ -915,28 +895,7 @@ export class PluginHost {
 
   private async stageGeneration(generation: HearthGenerationV1, signal: AbortSignal): Promise<void> {
     if (this.pending) await disposeMounted(this.pending);
-    const staged = await mountGeneration(this.mountContext(), generation, signal);
-    const shadow = compareCapabilityView(capabilityView(staged), staged.generation.generationId);
-    if (shadow.policy === "strict" && !shadow.ok) {
-      await disposeMounted(staged);
-      const missing = Object.entries(shadow.diff.missingFromGeneration)
-        .filter(([, items]) => items.length > 0)
-        .map(([kind, items]) => `${kind}: ${items.join(", ")}`)
-        .join("; ");
-      const diagnostic = pluginDiagnostic({
-        code: "PLUGIN_SHADOW_MISMATCH",
-        severity: "error",
-        pluginId: null,
-        generationId: generation.generationId,
-        stage: "verification",
-        message: `静态装配中的能力在 generation 中缺失：${missing}`,
-        details: { missing: shadow.diff.missingFromGeneration },
-        nextStep: "补齐缺失的第一方贡献，或把 HEARTH_PLUGIN_SHADOW_POLICY 切回 quiet 后观察差异"
-      });
-      for (const listener of this.runtimeDiagnosticListeners) listener(diagnostic);
-      throw new PluginHostError("PLUGIN_SHADOW_MISMATCH", diagnostic.message, { generationId: generation.generationId });
-    }
-    this.pending = staged;
+    this.pending = await mountGeneration(this.mountContext(), generation, signal);
   }
 
   private async replaceActiveGeneration(generation: HearthGenerationV1): Promise<void> {
@@ -953,7 +912,7 @@ export class PluginHost {
     this.active = staged;
     this.pending = null;
     this.runtimes.set(generation.generationId, staged);
-    if (this.mode === "plugin") syncExecutorContributions(generation);
+    syncExecutorContributions(generation);
     // A mounted generation is an immutable execution snapshot. It remains
     // available while any task still pins it and is collected only after all
     // such tasks reach a terminal state.

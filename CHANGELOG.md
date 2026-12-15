@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### 退役静态装配与 legacy/shadow 运行模式
+
+- `HEARTH_PLUGIN_RUNTIME` 与 `HEARTH_PLUGIN_SHADOW_POLICY` 移除：运行时只有「generation 固定 + 插件贡献」一条路径，设置这两个变量不再改变行为。
+- 原生执行器不再自行注入 `createBuiltinTools()`：工具面完全由固定 generation 的贡献决定。内置工具只剩 `hearth.builtin-tools` 一个入口，后台作业与子 Agent 运行改为显式继承 generation 工具面。
+- `plugin-shadow.ts` 与运行期 shadow 比较器删除，替换为 `plugin-capability-parity.test.ts`：用冻结基线断言内置工具、域工具、执行器、提示词与 runTools 仍然可达。
+- 目标任务的 `get_goal`/`update_goal` 由 goals 域的 runTools 工厂提供，内置同名工具在目标任务中被替换而不是重复；其它任务的行为不变。
+- 性能门槛改为单一插件运行时路径的启动与初始工具 schema 预算。
+
 ### 运行期域工具改为 runTools 贡献
 
 - 新增 `runTools` 贡献类型：插件注册工厂，manifest 只声明工厂 id，调度器在 run 开始时按任务生成工具。`goals`、`mcp`、`jobs` 三个域迁移到该机制，调度器不再内联拼装目标工具、MCP 工具与后台作业工具。

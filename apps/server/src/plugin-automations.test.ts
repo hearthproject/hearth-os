@@ -105,7 +105,7 @@ async function setup() {
   const host = new PluginHost({
     store,
     dataDir: root,
-    mode: "plugin",
+    
     hearthVersion: "0.9.1",
     now: () => new Date("2026-12-11T00:00:00.000Z")
   });

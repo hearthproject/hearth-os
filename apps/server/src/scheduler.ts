@@ -308,7 +308,7 @@ export class HearthScheduler {
       settingsPath: this.executorSettingsPath
     });
     const pluginHost = options.pluginHost;
-    this.adapters = pluginHost?.mode === "plugin"
+    this.adapters = pluginHost
       ? new Proxy({} as Readonly<Partial<Record<ExecutorId, ExecutorAdapter>>>, {
           get: (_target, property) => {
             if (typeof property !== "string") return undefined;

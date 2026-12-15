@@ -139,8 +139,7 @@ export async function registerPluginRoutes(app: FastifyInstance, host: PluginHos
       profile: host.currentRequest.profile,
       bundles: host.currentRequest.bundles,
       manifests: host.currentRequest.manifests,
-      history: host.manager.generations().slice(-20),
-      shadow: host.shadowReport()
+      history: host.manager.generations().slice(-20)
     };
   });
 

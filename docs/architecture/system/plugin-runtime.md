@@ -52,7 +52,7 @@ flowchart LR
 | 任务 generation 固定 | `implemented` | `apps/server/src/scheduler/run-attempt.ts`、`apps/server/src/plugin-host.ts` | 任务创建时写入 generation。旧 generation 在引用归零前保持可解析和可运行 |
 | 动态 executor ID | `implemented` | `apps/server/src/executors.ts`、`apps/server/src/app/routes-a.ts` | `ExecutorId` 为字符串；能力支持完全来自 generation 声明的 `capabilities`，已删除静态 `CAPABILITY_SUPPORT` 映射。`/api/executors` 同时返回 `executorCatalog` |
 | 关闭生命周期 | `implemented` | `apps/server/src/shutdown.ts`、`apps/server/src/app.ts` | 停止接收工作 → 冻结 trigger → 排空任务 → 释放 generation → 关资源；每阶段超时记为 unknown，不无限挂起 |
-| Shadow 比较器 | `implemented` | `apps/server/src/plugin-shadow.ts`、`packages/plugin-api/src/snapshot.ts` | 静态装配与 generation 的工具、执行器、提示词等能力做结构化 diff；`HEARTH_PLUGIN_SHADOW_POLICY=strict` 时缺项阻断提交。静态装配本身尚未删除 |
+| 能力基线回归 | `implemented` | `apps/server/src/plugin-capability-parity.test.ts` | 用冻结的内置工具、域工具、执行器、提示词与 runTools 清单断言 generation 可达集合；静态装配与 Shadow 比较器已删除 |
 | 工具、模型、提示词和执行器贡献 | `implemented` | `apps/server/src/plugin-tools.ts`、`apps/server/src/plugin-first-party-runtime.ts` | 第一方和插件贡献走同一运行时集合 |
 | 域工具贡献 | `implemented` | `apps/server/src/plugin-domain-tools.ts`、`apps/server/src/plugin-run-scope.ts` | `personal`、`memory`、`context`、`webSearch`、`browser`、`library`、`skills` 七个域以 generation 贡献注册真实工具；运行期数据（任务、上下文包、浏览器会话）经 `PluginRunScope` 按 runId 注入 |
 | 运行期工具贡献 | `implemented` | `apps/server/src/plugin-domain-run-tools.ts` | `goals`、`mcp`、`jobs` 三个域以 `runTools` 贡献声明工厂：generation 固定工厂 id，run 开始时按任务目标、MCP 选择与子 Agent 管理器生成工具；工厂失败只影响该域并写 notice |
@@ -142,9 +142,9 @@ generation 的 manifest 快照保持不可变。实时 capability 视图来自�
 
 任一阶段超时只记录 `SHUTDOWN_PHASE_TIMEOUT` 并把该阶段放入 `unknownWork`，不会让进程无限等待；失败则聚合进 `failures` 并继续后续阶段。
 
-### 3.5 Shadow 比较
+### 3.5 能力基线回归
 
-`PluginHost.shadowReport()` 用 `buildStaticCapabilitySnapshot()`（内置工具、固定 executor、原生提示词）与活动 generation 的 capability 视图做 diff。`HEARTH_PLUGIN_SHADOW_POLICY` 默认 `quiet`，只观察；设为 `strict` 时，`stageGeneration()` 在提交前发现静态能力缺失会释放候选 generation 并抛 `PLUGIN_SHADOW_MISMATCH`。静态装配本身尚未删除，因此该行保持 `implemented`（比较器）而不是“退役完成”。
+静态装配退役后不再有运行期比较器。`plugin-capability-parity.test.ts` 冻结了改造前由静态装配提供的可达集合：全部内置工具名、域工具名、三个执行器、原生提示词 id 和 `goals`/`mcp`/`jobs` 三个 runTools 工厂。任何一次 generation 组装如果漏掉其中一项，测试直接失败。新增能力只需要更新该基线，不需要恢复旁路实现。
 
 ## 4. Generation 的组成与发布
 
@@ -275,7 +275,7 @@ flowchart TD
     Plan --> Validate[预检与风险分类]
     Validate --> Operation[持久 operation started]
     Operation --> Stage[staging 安装与构建]
-    Stage --> Shadow[影子 generation 激活]
+    Stage --> Shadow[候选 generation 挂载]
     Shadow --> Probe[真实能力 probe]
     Probe --> Commit[提交活动 generation]
     Commit --> CreateTask[新任务写入 generation_id]
@@ -302,7 +302,7 @@ flowchart TD
 
 ## 10. 兼容性与回滚
 
-`HEARTH_PLUGIN_RUNTIME=legacy|shadow|plugin` 保留运行模式。默认模式为 `plugin`。`legacy` 用于静态装配回滚。`shadow` 用于旁路比较静态贡献和插件贡献。
+运行时只有一条路径：generation 固定 + 插件贡献。`HEARTH_PLUGIN_RUNTIME` 与 `HEARTH_PLUGIN_SHADOW_POLICY` 已移除；设置它们不会改变行为。回滚依靠 generation 历史与 operation 回滚，不再依赖静态装配开关。
 
 旧 executor ID 永久兼容。`native` 仍是默认选择。旧 JSON 响应保留三个 legacy key，同时提供动态 `executorCatalog`。未知插件 executor ID 保持用户选择并显示 unavailable，插件恢复后重新可用。
 
@@ -324,4 +324,4 @@ flowchart TD
 
 当前自动测试覆盖 generation 来源顺序、完整配置替换、required 与 optional 激活、循环依赖、Provider 冲突、stale generation、动态 executor、generation 固定、Worker route、Worker tool、Worker crash、effect LIFO、异步组件激活、事件模式、状态命名空间、secret 声明、tool gateway 账本、UI renderer、插件中心和 operation 事件。
 
-最终验收必须继续检查 TypeScript、生产构建、Web 测试、long-run、lint、浏览器 E2E、Node 22 全量测试和 Tauri 打包。纯静态装配与 generation 贡献的 shadow diff 归零后，才可完成插件运行时的正式发布。
+最终验收必须继续检查 TypeScript、生产构建、Web 测试、long-run、lint、浏览器 E2E、Node 22 全量测试和 Tauri 打包。能力基线回归与 generation 创建路径是发布前的必过项。

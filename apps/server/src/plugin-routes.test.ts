@@ -26,7 +26,7 @@ describe("plugin extension route dispatch", () => {
   it("uses the active generation and keeps retained pinned routes callable through enable, disable and remove", async () => {
     const root = mkdtempSync(join(tmpdir(), "hearth-plugin-routes-"));
     const store = new HearthStore(join(root, "hearth.sqlite"));
-    const host = new PluginHost({ store, dataDir: root, mode: "plugin", hearthVersion: "0.9.1" });
+    const host = new PluginHost({ store, dataDir: root, hearthVersion: "0.9.1" });
     roots.push({ root, store, host });
     await host.initialize();
 
@@ -118,7 +118,7 @@ describe("worker plugin lifecycle", () => {
   it("executes worker tool contributions through the host RPC bridge", async () => {
     const root = mkdtempSync(join(tmpdir(), "hearth-plugin-worker-tool-"));
     const store = new HearthStore(join(root, "hearth.sqlite"));
-    const host = new PluginHost({ store, dataDir: root, mode: "plugin", hearthVersion: "0.9.1" });
+    const host = new PluginHost({ store, dataDir: root, hearthVersion: "0.9.1" });
     roots.push({ root, store, host });
     await host.initialize();
 
@@ -193,7 +193,7 @@ describe("worker plugin lifecycle", () => {
   it("revokes crashed worker contributions without terminating the host generation", async () => {
     const root = mkdtempSync(join(tmpdir(), "hearth-plugin-worker-crash-"));
     const store = new HearthStore(join(root, "hearth.sqlite"));
-    const host = new PluginHost({ store, dataDir: root, mode: "plugin", hearthVersion: "0.9.1" });
+    const host = new PluginHost({ store, dataDir: root, hearthVersion: "0.9.1" });
     roots.push({ root, store, host });
     await host.initialize();
 

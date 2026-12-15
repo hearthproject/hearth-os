@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { HearthStore } from "@hearth/eventlog";
 import { createEmptyManifest, type HearthPluginManifestV1, type PluginChangePlanV1, type PluginDiagnosticV1 } from "@hearth/plugin-api";
 import type { TaskPermissions, TaskRecord } from "@hearth/core";
-import { BuildApprovalRequiredError, PLUGIN_PROFILE_FILENAME, PluginHost, emptyPluginGenerationRequest, isHostRenderableUi, pluginRuntimeMode } from "./plugin-host.ts";
+import { BuildApprovalRequiredError, PLUGIN_PROFILE_FILENAME, PluginHost, emptyPluginGenerationRequest, isHostRenderableUi } from "./plugin-host.ts";
 import {
   FIRST_PARTY_DOMAIN_PLUGIN_IDS,
   FIRST_PARTY_HOOKS_PLUGIN_ID,
@@ -62,7 +62,7 @@ function packageFixture(
 async function setup(): Promise<{ host: PluginHost; store: HearthStore; root: string }> {
   const root = mkdtempSync(join(tmpdir(), "hearth-plugin-host-"));
   const store = new HearthStore(join(root, "hearth.sqlite"));
-  const host = new PluginHost({ store, dataDir: root, mode: "plugin", hearthVersion: "0.9.1" });
+  const host = new PluginHost({ store, dataDir: root, hearthVersion: "0.9.1" });
   await host.initialize();
   roots.push({ root, store, host });
   return { host, store, root };
@@ -72,7 +72,7 @@ describe("profile patch overlays", () => {
   it("loads profile patch files between bundles and user overlays with whole-config replacement", async () => {
     const root = mkdtempSync(join(tmpdir(), "hearth-plugin-patches-"));
     const store = new HearthStore(join(root, "hearth.sqlite"));
-    const host = new PluginHost({ store, dataDir: root, mode: "plugin", hearthVersion: "0.9.1" });
+    const host = new PluginHost({ store, dataDir: root, hearthVersion: "0.9.1" });
     roots.push({ root, store, host });
     const pluginDir = join(root, "plugins");
     const patchDir = join(pluginDir, "patches");
@@ -132,7 +132,7 @@ describe("profile patch overlays", () => {
   it("rejects profile patch paths outside the plugins directory", async () => {
     const root = mkdtempSync(join(tmpdir(), "hearth-plugin-patch-escape-"));
     const store = new HearthStore(join(root, "hearth.sqlite"));
-    const host = new PluginHost({ store, dataDir: root, mode: "plugin", hearthVersion: "0.9.1" });
+    const host = new PluginHost({ store, dataDir: root, hearthVersion: "0.9.1" });
     roots.push({ root, store, host });
     writeFileSync(join(root, "outside.json"), JSON.stringify({ operations: [] }), "utf8");
     writeFileSync(join(root, "plugins", PLUGIN_PROFILE_FILENAME), `${JSON.stringify({
@@ -441,7 +441,7 @@ describe("PluginHost package recovery", () => {
     const store = new HearthStore(join(root, "hearth.sqlite"));
     let host: PluginHost | null = null;
     try {
-      host = new PluginHost({ store, dataDir: root, mode: "plugin", hearthVersion: "0.9.1" });
+      host = new PluginHost({ store, dataDir: root, hearthVersion: "0.9.1" });
       const operation = await host.manager.beginOperation({
         request: emptyPluginGenerationRequest(),
         originalRequest: "interrupted package install",
@@ -483,13 +483,6 @@ describe("PluginHost package recovery", () => {
   });
 });
 
-describe("plugin runtime mode", () => {
-  it("defaults to plugin generation mode and preserves the legacy rollback switch", () => {
-    expect(pluginRuntimeMode(undefined)).toBe("plugin");
-    expect(pluginRuntimeMode("plugin")).toBe("plugin");
-    expect(pluginRuntimeMode("legacy")).toBe("legacy");
-  });
-});
 describe("plugin host UI renderer policy", () => {
   const base = {
     id: "ui",
@@ -574,7 +567,6 @@ describe("first-party component registry", () => {
     const host = new PluginHost({
       store,
       dataDir: root,
-      mode: "plugin",
       hearthVersion: "0.9.1",
       firstPartyComponents: [
         ["test.registry-host", () => (context) => {
