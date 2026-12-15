@@ -43,6 +43,7 @@ flowchart LR
 |---|---|---|---|
 | 公共插件契约 | `implemented` | `packages/plugin-api` | 统一导出 manifest、context、generation、operation、diagnostic、route、UI、trigger 和 workflow 类型 |
 | Cordis 生命周期适配 | `implemented` | `packages/plugin-runtime/src/runtime.ts` | 直接使用 `cordis@4.0.0-rc.15`。公开投影只暴露 Hearth 契约 |
+| 第一方组件解析 | `implemented` | `apps/server/src/plugin-first-party-components.ts`、`apps/server/src/plugin-host-mount.ts` | 宿主不按插件 ID 写分支：内置插件经解析表挂载，其余按 `pluginType` 走 declarative、worker 或动态入口；无解析器的宿主型插件产生 `PLUGIN_COMPONENT_UNRESOLVED` |
 | 生命周期投影 | `implemented` | `packages/plugin-runtime/src/runtime.ts` | `isolate(serviceId)` 提供私有服务域，`intercept(serviceId, wrapper)` 提供类型化读取包装；不交出原始 Cordis 对象。handle 暴露有序 `states`、清理失败聚合和清理超时 |
 | 异步激活完成判定 | `implemented` | `packages/plugin-runtime/src/runtime.ts` | `ready` 同时等待 Cordis Fiber 和异步组件函数完成 |
 | profile、bundle 和 patch | `implemented` | `packages/plugin-manager/src/generation.ts` | 支持四类 patch。`replace` 完整替换 `config` |
@@ -90,6 +91,8 @@ flowchart LR
 ### 3.1 Context 与 Fiber
 
 `HearthPluginRuntime` 持有 Cordis 根 Context。每个 `mount()` 创建独立 Fiber，manifest 的 required Service 被转换成 Cordis `inject` 键。依赖缺失时 Fiber 保持 `pending`，Provider 出现后 Cordis 重新激活依赖组件，Provider 消失后依赖组件进入卸载流程。
+
+挂载循环对插件 ID 没有知识。`PluginHost` 只查询 `FirstPartyComponentRegistry`：命中就挂载对应组件，未命中则按 manifest 的 `pluginType` 选择声明式组件、Node Worker 或动态入口。新增一个内置能力等于新增一条注册表项和一个 generation entry，不需要修改挂载循环。声明为 `host` 的插件必须由解析表提供组件：没有解析器时在激活阶段产生 `PLUGIN_COMPONENT_UNRESOLVED` 诊断并使该 generation 激活失败（optional entry 也会失败），而不是静默跳过。内核与领域服务 ID 仍在初始化、保护性移除和 generation 校验中显式引用。
 
 | Hearth 状态 | Cordis Fiber 状态 | 含义 |
 |---|---|---|

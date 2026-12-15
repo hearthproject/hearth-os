@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { HearthStore } from "@hearth/eventlog";
-import { createEmptyManifest, type PluginChangePlanV1 } from "@hearth/plugin-api";
+import { createEmptyManifest, type HearthPluginManifestV1, type PluginChangePlanV1, type PluginDiagnosticV1 } from "@hearth/plugin-api";
 import type { TaskPermissions, TaskRecord } from "@hearth/core";
 import { BuildApprovalRequiredError, PLUGIN_PROFILE_FILENAME, PluginHost, emptyPluginGenerationRequest, isHostRenderableUi, pluginRuntimeMode } from "./plugin-host.ts";
 import {
@@ -512,5 +512,123 @@ describe("plugin host UI renderer policy", () => {
 
   it("rejects unknown slots before the web host sees them", () => {
     expect(isHostRenderableUi({ ...base, slot: "remote.script" as never, renderer: "empty-state", component: null })).toBe(false);
+  });
+});
+
+describe("first-party component registry", () => {
+  const card = {
+    id: "registry-card",
+    slot: "chat.message.cards" as const,
+    priority: 1,
+    title: "Registry card",
+    icon: null,
+    visibleWhen: null,
+    renderer: "empty-state" as const,
+    component: null,
+    props: {},
+    actions: [],
+    permission: null
+  };
+
+  function hostManifest(id: string): HearthPluginManifestV1 {
+    const manifest = createEmptyManifest(id, id);
+    manifest.version = "1.0.0";
+    manifest.platform.nodeRange = ">=22.23.2";
+    manifest.pluginType = "host";
+    manifest.permissions.hostCode = true;
+    manifest.riskLevel = "high";
+    manifest.contributions.ui = [card];
+    return manifest;
+  }
+
+  function plan(host: PluginHost, manifest: HearthPluginManifestV1, extra: Partial<PluginChangePlanV1> = {}): PluginChangePlanV1 {
+    return {
+      schemaVersion: 1,
+      planId: `${manifest.id}-plan`,
+      originalGoal: `mount ${manifest.id}`,
+      baseGenerationId: host.generationId ?? "",
+      targetProfile: host.currentRequest.profile.name,
+      manifest,
+      patches: [],
+      workflow: null,
+      trigger: null,
+      ui: [],
+      codeFiles: [],
+      dependencies: [],
+      permissions: structuredClone(manifest.permissions),
+      secretReferences: [],
+      verification: ["component resolution"],
+      expectedSideEffects: [],
+      rollbackPoint: { generationId: host.generationId ?? "", packageSnapshot: null, lockfileSnapshot: null },
+      riskLevel: "high",
+      requiresApproval: false,
+      approvalReasons: [],
+      createdAt: "2026-12-15T00:00:00.000Z",
+      ...extra
+    };
+  }
+
+  it("mounts a host plugin through an injected registry factory", async () => {
+    const root = mkdtempSync(join(tmpdir(), "hearth-plugin-registry-"));
+    const store = new HearthStore(join(root, "hearth.sqlite"));
+    const host = new PluginHost({
+      store,
+      dataDir: root,
+      mode: "plugin",
+      hearthVersion: "0.9.1",
+      firstPartyComponents: [
+        ["test.registry-host", () => (context) => {
+          context.ui.register(card);
+        }]
+      ]
+    });
+    roots.push({ root, store, host });
+    await host.initialize();
+
+    const applied = await host.applyPlan(plan(host, hostManifest("test.registry-host")), {
+      clientRequestId: "registry-host",
+      expectedGenerationId: host.generationId ?? "",
+      actor: { kind: "user", id: "test" }
+    });
+
+    expect(applied.operation.application).toBe("applied");
+    expect(host.capabilitiesFor().uiEntries.some((entry) => entry.pluginId === "test.registry-host")).toBe(true);
+  });
+
+  it("rejects a host plugin without a resolver and records a diagnostic", async () => {
+    const { host } = await setup();
+    const diagnostics: PluginDiagnosticV1[] = [];
+    host.onDiagnostic((diagnostic) => diagnostics.push(diagnostic));
+
+    const applied = await host.applyPlan(plan(host, hostManifest("test.unresolved-host")), {
+      clientRequestId: "unresolved-host",
+      expectedGenerationId: host.generationId ?? "",
+      actor: { kind: "user", id: "test" }
+    });
+
+    expect(applied.generation).toBeNull();
+    expect(applied.operation.application).toBe("failed");
+    expect(diagnostics.map((diagnostic) => diagnostic.code)).toContain("PLUGIN_COMPONENT_UNRESOLVED");
+  });
+
+  it("probes a declarative cron trigger with the automation-shaped config", async () => {
+    const { host } = await setup();
+    const manifest = createEmptyManifest("test.probe-trigger", "Probe Trigger");
+    manifest.version = "1.0.0";
+    manifest.platform.nodeRange = ">=22.23.2";
+    manifest.pluginType = "declarative";
+    manifest.configSchema = { type: "object", additionalProperties: true };
+
+    const applied = await host.applyPlan(plan(host, manifest, {
+      trigger: { id: "nightly", kind: "cron", displayName: "Nightly", cron: "0 9 * * *" }
+    }), {
+      clientRequestId: "probe-trigger",
+      expectedGenerationId: host.generationId ?? "",
+      actor: { kind: "user", id: "test" }
+    });
+
+    expect(applied.operation.application).toBe("applied");
+    const probe = await host.probe("test.probe-trigger");
+    expect(probe.checks.find((check) => check.id === "trigger:nightly")?.status).toBe("passed");
   });
 });

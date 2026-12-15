@@ -1,32 +1,18 @@
 import { mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync, existsSync } from "node:fs";
 import { join, resolve, isAbsolute, relative, sep } from "node:path";
-import { pathToFileURL } from "node:url";
 import { randomUUID } from "node:crypto";
 import type { HearthStore } from "@hearth/eventlog";
 import {
-  HOST_RENDERERS,
-  UI_SLOTS,
   pluginDiagnostic,
-  isTrustedLocalComponent,
-  type ContributionProbeContextV1,
-  type ContributionProbeResultV1,
   type HearthGenerationV1,
-  type HearthPluginManifestV1,
   type HearthProfileV1,
   type JsonObject,
-  type JsonSchema,
   type PluginChangePlanV1,
   type PluginGenerationRequestV1,
   type PluginOperationV1,
   type PluginDiagnosticV1,
   type PluginPatchOperationV1,
-  type PromptSectionContributionV1,
-  type RouteContributionV1,
-  type RuntimePluginComponentV1,
-  type ServiceProviderRecordV1,
-  type UiContributionV1,
-  type WorkflowContributionV1,
-  type TriggerContributionV1
+  type ServiceProviderRecordV1
 } from "@hearth/plugin-api";
 import {
   PluginManager,
@@ -34,15 +20,13 @@ import {
   SqlitePluginChangePlanRepository,
   SqlitePluginGenerationRepository,
   SqlitePluginOperationRepository,
-  SqlitePluginStateStore,
   buildGeneration,
   diffGenerations,
   type ApplyPluginRequestV1,
   type ApplyPluginResultV1,
-  type PluginOperationRepository,
   type PluginOperationEventV1
 } from "@hearth/plugin-manager";
-import { HearthPluginRuntime } from "@hearth/plugin-runtime";
+import type { HearthPluginRuntime } from "@hearth/plugin-runtime";
 import { syncExecutorContributions } from "./executors.ts";
 import {
   PluginPackageInstaller,
@@ -50,23 +34,42 @@ import {
   type PluginPackageInstallInput,
   type PluginPackageInstallResult
 } from "./plugin-installer.ts";
-import { SqlitePluginSecretStore } from "./plugin-secrets.ts";
 import { SecretBox } from "./secrets.ts";
-import { preparePluginPlan, type PreparedPluginPlan } from "./plugin-plan.ts";
-import { DOMAIN_SERVICES_PLUGIN_ID, KERNEL_SERVICES_PLUGIN_ID, createDomainServicesComponent, createKernelServicesComponent, ensureKernelServices, type KernelServiceSources } from "./plugin-kernel-services.ts";
+import { preparePluginPlan } from "./plugin-plan.ts";
+import { DOMAIN_SERVICES_PLUGIN_ID, KERNEL_SERVICES_PLUGIN_ID, ensureKernelServices, type KernelServiceSources } from "./plugin-kernel-services.ts";
 import { compareCapabilityView, type ShadowComparisonV1 } from "./plugin-shadow.ts";
 import { recordShutdownDiagnostic } from "./shutdown.ts";
-import { BUILTIN_TOOLS_PLUGIN_ID, createBuiltinToolsComponent, ensureBuiltinToolsPlugin } from "./plugin-builtin-tools.ts";
+import { ensureBuiltinToolsPlugin } from "./plugin-builtin-tools.ts";
+import { ensureFirstPartyRuntimePlugins } from "./plugin-first-party-runtime.ts";
 import {
-  FIRST_PARTY_HOOKS_PLUGIN_ID,
-  FIRST_PARTY_MODELS_PLUGIN_ID,
-  FIRST_PARTY_PROMPTS_PLUGIN_ID,
-  createFirstPartyRuntimeComponent,
-  ensureFirstPartyRuntimePlugins,
-  executorIdForFirstPartyPlugin,
-  firstPartyDomainForPlugin
-} from "./plugin-first-party-runtime.ts";
-import { createWorkerPluginComponent } from "./plugin-worker-runtime.ts";
+  disposeMounted,
+  emptyCapabilityView,
+  capabilityView,
+  mountGeneration,
+  type GenerationMountDependencies,
+  type MountedGeneration,
+  type PluginCapabilityView
+} from "./plugin-host-mount.ts";
+import { probePlugin, type PluginProbeResult } from "./plugin-host-probe.ts";
+import {
+  BuildApprovalRequiredError,
+  PlanValidationError,
+  PluginHostError,
+  StaleGenerationError
+} from "./plugin-host-errors.ts";
+import {
+  createDefaultFirstPartyComponentRegistry,
+  type FirstPartyComponentOverrides,
+  type FirstPartyComponentRegistry
+} from "./plugin-first-party-components.ts";
+
+export {
+  BuildApprovalRequiredError,
+  PlanValidationError,
+  PluginHostError,
+  StaleGenerationError
+} from "./plugin-host-errors.ts";
+export { isHostRenderableUi, type PluginCapabilityView } from "./plugin-host-mount.ts";
 
 declare module "fastify" {
   interface FastifyInstance {
@@ -86,40 +89,10 @@ export interface PluginHostOptions {
   mode?: PluginRuntimeMode;
   executorSettingsPath?: string;
   kernelServices?: KernelServiceSources;
+  /** Extra first-party component resolvers; a later entry wins over a built-in one. */
+  firstPartyComponents?: FirstPartyComponentOverrides;
   now?: () => Date;
   secretBox?: SecretBox;
-}
-
-export interface PluginCapabilityView {
-  generationId: string;
-  tools: ReturnType<HearthPluginRuntime["toolsSnapshot"]>;
-  toolEntries: ReturnType<HearthPluginRuntime["toolEntriesSnapshot"]>;
-  models: ReturnType<HearthPluginRuntime["modelsSnapshot"]>;
-  modelEntries: ReturnType<HearthPluginRuntime["modelEntriesSnapshot"]>;
-  executors: ReturnType<HearthPluginRuntime["executorsSnapshot"]>;
-  executorEntries: ReturnType<HearthPluginRuntime["executorEntriesSnapshot"]>;
-  prompts: PromptSectionContributionV1[];
-  routes: RouteContributionV1[];
-  routeEntries: ReturnType<HearthPluginRuntime["routeEntriesSnapshot"]>;
-  triggers: TriggerContributionV1[];
-  triggerEntries: ReturnType<HearthPluginRuntime["triggerEntriesSnapshot"]>;
-  workflows: WorkflowContributionV1[];
-  workflowEntries: ReturnType<HearthPluginRuntime["workflowEntriesSnapshot"]>;
-  ui: UiContributionV1[];
-  uiEntries: Array<{ pluginId: string; contribution: UiContributionV1 }>;
-  providers: ServiceProviderRecordV1[];
-}
-
-interface MountedGeneration {
-  generation: HearthGenerationV1;
-  runtime: HearthPluginRuntime;
-  handles: Awaited<ReturnType<HearthPluginRuntime["mount"]>[]>;
-}
-
-export function isHostRenderableUi(ui: UiContributionV1): boolean {
-  if (!(UI_SLOTS as readonly string[]).includes(ui.slot)) return false;
-  if (HOST_RENDERERS.includes(ui.renderer as never)) return true;
-  return ui.renderer === "trusted-local-component" && isTrustedLocalComponent(ui.component);
 }
 
 export function pluginRuntimeMode(value = process.env.HEARTH_PLUGIN_RUNTIME): PluginRuntimeMode {
@@ -219,169 +192,6 @@ function isPathWithin(root: string, target: string): boolean {
   return path === "" || (path !== ".." && !path.startsWith(`..${sep}`) && !isAbsolute(path));
 }
 
-function sortGenerationEntries(generation: HearthGenerationV1) {
-  const byId = new Map(generation.entries.map((entry) => [entry.id, entry]));
-  const ordered: typeof generation.entries = [];
-  const visiting = new Set<string>();
-  const visited = new Set<string>();
-  const visit = (id: string) => {
-    if (visited.has(id)) return;
-    if (visiting.has(id)) return;
-    visiting.add(id);
-    const entry = byId.get(id);
-    if (entry) {
-      const node = generation.dependencyGraph.find((item) => item.entryId === id);
-      for (const dependency of node?.dependsOn ?? []) visit(dependency);
-      ordered.push(entry);
-    }
-    visiting.delete(id);
-    visited.add(id);
-  };
-  for (const entry of generation.entries) visit(entry.id);
-  return ordered;
-}
-
-function contributionDiagnostic(pluginId: string, generationId: string, message: string): PluginDiagnosticV1 {
-  return {
-    code: "DECLARATIVE_EXECUTABLE_REQUIRED",
-    severity: "warning",
-    pluginId,
-    generationId,
-    stage: "activation",
-    message,
-    details: {},
-    repairAction: null,
-    nextStep: "为该贡献提供 host 或 worker 入口，或在 manifest 中只声明数据型 UI/route contribution"
-  };
-}
-
-function pluginEntryPath(entry: HearthGenerationV1["entries"][number], dataDir: string): string {
-  if (!entry.manifest.entry) throw new Error(`插件 ${entry.pluginId} 未声明入口`);
-  const locator = entry.source.locator;
-  const root = isAbsolute(locator) ? locator : resolve(dataDir, "plugins", locator);
-  return isAbsolute(entry.manifest.entry) ? entry.manifest.entry : resolve(root, entry.manifest.entry);
-}
-
-async function importPluginComponent(entry: HearthGenerationV1["entries"][number], dataDir: string): Promise<RuntimePluginComponentV1> {
-  const entryPath = pluginEntryPath(entry, dataDir);
-  const module = await import(`${pathToFileURL(entryPath).href}?generation=${encodeURIComponent(entry.id)}`) as Record<string, unknown>;
-  const component = module.activate ?? module.default ?? module.hearthPlugin;
-  if (typeof component !== "function") throw new Error(`插件入口 ${entryPath} 没有导出 activate/default 函数`);
-  return component as RuntimePluginComponentV1;
-}
-
-function declarativeComponent(entry: HearthGenerationV1["entries"][number]): RuntimePluginComponentV1 {
-  return (context) => {
-    for (const ui of entry.manifest.contributions.ui) context.ui.register(ui);
-    for (const trigger of entry.manifest.contributions.triggers) {
-      context.triggers.register({
-        ...trigger,
-        async dryRun(config) {
-          const cron = typeof config.cron === "string" ? config.cron : null;
-          const nextRuns = cron ? [new Date(Date.now() + 60_000).toISOString()] : [];
-          return { valid: Boolean(cron || trigger.kind !== "cron"), nextRuns, diagnostics: [] };
-        }
-      });
-    }
-    for (const workflow of entry.manifest.contributions.workflows) {
-      context.workflows.register({
-        ...workflow,
-        async run() {
-          return { delegatedToKernel: true };
-        }
-      });
-    }
-    for (const route of entry.manifest.contributions.routes) {
-      const configured = entry.config.routes && typeof entry.config.routes === "object"
-        ? (entry.config.routes as JsonObject)[route.id]
-        : undefined;
-      context.routes.register({
-        ...route,
-        async handler() {
-          if (configured && typeof configured === "object" && !Array.isArray(configured)) {
-            return configured as { status?: number; headers?: Record<string, string>; body?: unknown };
-          }
-          return { status: 501, body: { error: "DECLARATIVE_ROUTE_UNAVAILABLE", message: "route 需要 host 或 worker 实现" } };
-        }
-      });
-    }
-    if (entry.manifest.contributions.tools.length || entry.manifest.contributions.executors.length) {
-      context.diagnostics.report(contributionDiagnostic(
-        entry.pluginId,
-        context.generationId,
-        "声明式插件包含执行型贡献，已保留元数据但未注册不可信的空实现"
-      ));
-    }
-  };
-}
-
-function minimalProbeInput(schema: JsonSchema | undefined): unknown {
-  if (!schema || typeof schema !== "object") return {};
-  const record = schema as Record<string, unknown>;
-  if ("const" in record) return record.const;
-  if (Array.isArray(record.enum) && record.enum.length > 0) return record.enum[0];
-  if ("default" in record) return record.default;
-  if (Array.isArray(record.examples) && record.examples.length > 0) return record.examples[0];
-  if (Array.isArray(record.oneOf) && record.oneOf.length > 0) return minimalProbeInput(record.oneOf[0] as JsonSchema);
-  if (Array.isArray(record.anyOf) && record.anyOf.length > 0) return minimalProbeInput(record.anyOf[0] as JsonSchema);
-  const type = Array.isArray(record.type) ? record.type[0] : record.type;
-  if (type === "object" || record.properties) {
-    const properties = record.properties && typeof record.properties === "object" && !Array.isArray(record.properties)
-      ? record.properties as Record<string, JsonSchema>
-      : {};
-    return Object.fromEntries(Object.entries(properties).slice(0, 32).map(([key, value]) => [key, minimalProbeInput(value)]));
-  }
-  if (type === "array") return [];
-  if (type === "number" || type === "integer") return 0;
-  if (type === "boolean") return false;
-  return "";
-}
-
-function triggerProbeConfig(config: JsonObject, triggerId: string): JsonObject {
-  const automation = config.automation && typeof config.automation === "object" && !Array.isArray(config.automation)
-    ? config.automation as JsonObject
-    : {};
-  const candidates = [
-    ...(Array.isArray(automation.triggers) ? automation.triggers : []),
-    automation.trigger,
-    config.trigger
-  ];
-  for (const candidate of candidates) {
-    if (!candidate || typeof candidate !== "object" || Array.isArray(candidate)) continue;
-    const item = candidate as JsonObject;
-    if ((typeof item.id === "string" ? item.id : triggerId) === triggerId) return structuredClone(item);
-  }
-  return {};
-}
-
-function workflowProbeDiagnostic(steps: WorkflowContributionV1["steps"]): string | null {
-  const ids = new Set<string>();
-  for (const step of steps) {
-    if (!step.id || ids.has(step.id)) return `workflow step ID 重复或为空：${step.id}`;
-    ids.add(step.id);
-  }
-  for (const step of steps) {
-    const missing = step.dependsOn.find((dependency) => !ids.has(dependency));
-    if (missing) return `workflow step ${step.id} 依赖不存在的 ${missing}`;
-  }
-  const graph = new Map(steps.map((step) => [step.id, step]));
-  const visiting = new Set<string>();
-  const visited = new Set<string>();
-  const visit = (id: string): boolean => {
-    if (visiting.has(id)) return false;
-    if (visited.has(id)) return true;
-    visiting.add(id);
-    for (const dependency of graph.get(id)?.dependsOn ?? []) {
-      if (!visit(dependency)) return false;
-    }
-    visiting.delete(id);
-    visited.add(id);
-    return true;
-  };
-  for (const step of steps) if (!visit(step.id)) return `workflow 依赖形成循环：${step.id}`;
-  return null;
-}
-
 export class PluginHost {
   readonly store: HearthStore;
   readonly dataDir: string;
@@ -406,6 +216,7 @@ export class PluginHost {
   private readonly profilePath: string;
   private readonly executorSettingsPath: string;
   private readonly kernelServices: KernelServiceSources;
+  private readonly firstPartyComponents: FirstPartyComponentRegistry;
   private readonly secretBox: SecretBox;
 
   constructor(options: PluginHostOptions) {
@@ -416,6 +227,9 @@ export class PluginHost {
     this.hearthVersion = options.hearthVersion ?? "0.9.1";
     this.executorSettingsPath = options.executorSettingsPath ?? join(options.dataDir, "executor-settings.json");
     this.kernelServices = options.kernelServices ?? {};
+    this.firstPartyComponents = options.firstPartyComponents
+      ? createDefaultFirstPartyComponentRegistry({ kernelServices: this.kernelServices, overrides: options.firstPartyComponents })
+      : createDefaultFirstPartyComponentRegistry({ kernelServices: this.kernelServices });
     this.secretBox = options.secretBox ?? SecretBox.fromKeyFile(join(options.dataDir, "plugins", "plugin-master.key"));
     const pluginDir = join(options.dataDir, "plugins");
     this.profilePath = join(pluginDir, PLUGIN_PROFILE_FILENAME);
@@ -509,7 +323,7 @@ export class PluginHost {
       const pinned = await this.generations.get(generationId);
       if (!pinned || this.runtimes.has(generationId)) continue;
       try {
-        this.runtimes.set(generationId, await this.mountGeneration(pinned));
+        this.runtimes.set(generationId, await mountGeneration(this.mountContext(), pinned));
       } catch (error) {
         this.audit.record({
           eventType: "plugin.generation.restore-failed",
@@ -550,7 +364,7 @@ export class PluginHost {
       }
       return result;
     } finally {
-      if (this.pending && this.pending !== previousPending) await this.disposeMounted(this.pending);
+      if (this.pending && this.pending !== previousPending) await disposeMounted(this.pending);
       this.pending = null;
     }
   }
@@ -893,198 +707,9 @@ export class PluginHost {
     };
   }
 
-  async probe(pluginId: string): Promise<{ pluginId: string; ok: boolean; checks: Array<{ id: string; status: string; message: string; elapsedMs?: number }> }> {
+  async probe(pluginId: string): Promise<PluginProbeResult> {
     this.assertInitialized();
-    const generation = this.generation;
-    const entry = generation?.entries.find((item) => item.pluginId === pluginId || item.id === pluginId);
-    if (!generation || !entry) return { pluginId, ok: false, checks: [{ id: "plugin", status: "failed", message: "插件不存在" }] };
-    const capability = this.capabilitiesFor(generation.generationId);
-    const checks: Array<{ id: string; status: string; message: string; elapsedMs?: number }> = [];
-    const probeContext = (signal: AbortSignal): ContributionProbeContextV1 => ({
-      generationId: generation.generationId,
-      pluginId: entry.pluginId,
-      config: entry.config,
-      signal,
-      dryRun: true
-    });
-    const run = async (
-      id: string,
-      timeoutMs: number,
-      callback: (context: ContributionProbeContextV1) => Promise<ContributionProbeResultV1 | void>
-    ): Promise<void> => {
-      const started = performance.now();
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(new Error("probe timeout")), Math.max(250, Math.min(120_000, timeoutMs)));
-      try {
-        const result = await Promise.race([
-          callback(probeContext(controller.signal)),
-          new Promise<never>((_resolve, reject) => controller.signal.addEventListener("abort", () => reject(new Error("probe timeout")), { once: true }))
-        ]);
-        checks.push({
-          id,
-          status: result?.ok === false ? "failed" : "passed",
-          message: result?.message ?? "probe 已完成",
-          elapsedMs: Math.round(performance.now() - started)
-        });
-      } catch (error) {
-        checks.push({
-          id,
-          status: "failed",
-          message: error instanceof Error ? error.message : String(error),
-          elapsedMs: Math.round(performance.now() - started)
-        });
-      } finally {
-        clearTimeout(timer);
-      }
-    };
-
-    for (const provider of capability.providers.filter((item) => item.pluginId === entry.pluginId)) {
-      const health = provider.health;
-      checks.push({
-        id: `service:${provider.definitionId}`,
-        status: health?.status === "healthy" ? "passed" : "failed",
-        message: health?.message ?? health?.status ?? "provider 未完成健康检查",
-        ...(health?.latencyMs === null || health?.latencyMs === undefined ? {} : { elapsedMs: health.latencyMs })
-      });
-    }
-
-    for (const declared of entry.manifest.contributions.tools) {
-      const runtimeTool = capability.toolEntries.find((item) => item.pluginId === entry.pluginId && item.contribution.descriptor.name === declared.name);
-      if (!runtimeTool) {
-        checks.push({ id: `tool:${declared.name}`, status: "failed", message: "manifest 声明了工具，但运行时没有可用实现" });
-        continue;
-      }
-      if (runtimeTool.contribution.probe) {
-        await run(`tool:${declared.name}`, declared.timeoutMs, (context) => runtimeTool.contribution.probe!(context));
-        continue;
-      }
-      if (declared.effect === "read" || declared.effect === "none") {
-        await run(`tool:${declared.name}`, declared.timeoutMs, async (context) => {
-          const result = await runtimeTool.contribution.execute(minimalProbeInput(declared.parameters), {
-            taskId: null,
-            runId: null,
-            generationId: generation.generationId,
-            signal: context.signal,
-            workspaceRoot: entry.manifest.permissions.filesystem.read[0] ?? process.cwd(),
-            outDir: process.cwd(),
-            goalRoot: null,
-            fullAccess: false,
-            mode: "build",
-            permissions: {
-              readRoots: entry.manifest.permissions.filesystem.read,
-              writeRoots: [],
-              networkHosts: [],
-              tools: [declared.name],
-              approvalMode: "workspace",
-              networkMode: "deny",
-              fullAccess: false
-            }
-          });
-          return { ok: !result.isError, message: result.isError ? (result.error?.code ?? "工具 probe 返回错误") : "工具已真实调用" };
-        });
-      } else {
-        checks.push({
-          id: `tool:${declared.name}`,
-          status: "skipped",
-          message: "写入型工具需要插件专用 probe 实现或显式授权，未执行副作用"
-        });
-      }
-    }
-
-    for (const declared of entry.manifest.contributions.models) {
-      const runtimeModel = capability.modelEntries.find((item) => item.pluginId === entry.pluginId && item.contribution.id === declared.id);
-      if (!runtimeModel) {
-        checks.push({ id: `model:${declared.id}`, status: "failed", message: "manifest 声明了模型 Provider，但运行时没有实现" });
-      } else if (!runtimeModel.contribution.probe) {
-        checks.push({ id: `model:${declared.id}`, status: "failed", message: "模型 Provider 未提供最小请求 probe" });
-      } else {
-        await run(`model:${declared.id}`, 30_000, (context) => runtimeModel.contribution.probe!(context));
-      }
-    }
-
-    for (const declared of entry.manifest.contributions.executors) {
-      const runtimeExecutor = capability.executorEntries.find((item) => item.pluginId === entry.pluginId && item.contribution.id === declared.id);
-      if (!runtimeExecutor) {
-        checks.push({ id: `executor:${declared.id}`, status: "failed", message: "manifest 声明了执行器，但运行时没有实现" });
-      } else if (!runtimeExecutor.contribution.probe) {
-        checks.push({ id: `executor:${declared.id}`, status: "failed", message: "执行器未提供启动 probe" });
-      } else {
-        await run(`executor:${declared.id}`, 30_000, (context) => runtimeExecutor.contribution.probe!(context));
-      }
-    }
-
-    for (const prompt of capability.prompts.filter((item) => entry.manifest.contributions.prompts.some((declared) => declared.id === item.id))) {
-      await run(`prompt:${prompt.id}`, 5_000, async (context) => {
-        const content = await prompt.compose({
-          generationId: generation.generationId,
-          taskId: null,
-          conversationId: null,
-          workspaceRoot: null,
-          values: {}
-        });
-        return { ok: typeof content === "string", message: content ? "prompt composer 返回内容" : "prompt composer 返回空内容" };
-      });
-    }
-
-    for (const route of entry.manifest.contributions.routes) {
-      const runtimeRoute = capability.routeEntries.find((item) => item.pluginId === entry.pluginId && item.contribution.id === route.id);
-      if (!runtimeRoute) {
-        checks.push({ id: `route:${route.id}`, status: "failed", message: "manifest 声明了路由，但运行时没有处理器" });
-      } else if (runtimeRoute.contribution.probe) {
-        await run(`route:${route.id}`, 5_000, (context) => runtimeRoute.contribution.probe!(context));
-      } else {
-        checks.push({ id: `route:${route.id}`, status: "skipped", message: "路由未提供无副作用 probe，未发送真实外部请求" });
-      }
-    }
-
-    for (const declared of entry.manifest.contributions.triggers) {
-      const runtimeTrigger = capability.triggerEntries.find((item) => item.pluginId === entry.pluginId && item.contribution.id === declared.id);
-      if (!runtimeTrigger) {
-        checks.push({ id: `trigger:${declared.id}`, status: "failed", message: "manifest 声明了触发器，但运行时没有 dryRun 实现" });
-        continue;
-      }
-      await run(`trigger:${declared.id}`, 5_000, async (context) => {
-        const result = await runtimeTrigger.contribution.dryRun(triggerProbeConfig(entry.config, declared.id));
-        return {
-          ok: result.valid && result.diagnostics.every((item) => item.severity !== "error" && item.severity !== "fatal"),
-          message: result.valid ? `trigger dryRun 通过，下次运行 ${result.nextRuns[0] ?? "由事件决定"}` : "trigger dryRun 未通过",
-        };
-      });
-    }
-
-    for (const declared of entry.manifest.contributions.workflows) {
-      const runtimeWorkflow = capability.workflowEntries.find((item) => item.pluginId === entry.pluginId && item.contribution.id === declared.id);
-      if (!runtimeWorkflow) {
-        checks.push({ id: `workflow:${declared.id}`, status: "failed", message: "manifest 声明了 workflow，但运行时没有执行入口" });
-        continue;
-      }
-      const problem = workflowProbeDiagnostic(runtimeWorkflow.contribution.steps);
-      if (problem) {
-        checks.push({ id: `workflow:${declared.id}`, status: "failed", message: problem });
-        continue;
-      }
-      await run(`workflow:${declared.id}`, 10_000, async (context) => {
-        await runtimeWorkflow.contribution.run({}, { generationId: context.generationId, signal: context.signal, dryRun: true });
-        return { ok: true, message: "workflow dry-run 已通过" };
-      });
-    }
-
-    for (const ui of entry.manifest.contributions.ui) {
-      const runtimeUi = capability.ui.find((item) => item.id === ui.id);
-      if (runtimeUi && isHostRenderableUi(ui)) {
-        checks.push({ id: `ui:${ui.id}`, status: "passed", message: `宿主可解释 ${ui.slot}/${ui.renderer}` });
-      } else {
-        checks.push({ id: `ui:${ui.id}`, status: "failed", message: runtimeUi ? "UI slot 或 renderer 不在宿主白名单" : "UI contribution 未注册" });
-      }
-    }
-
-    if (checks.length === 0) checks.push({ id: "metadata", status: "passed", message: "声明式贡献已加载" });
-    this.audit.record({
-      eventType: "plugin.probe.completed",
-      pluginId: entry.pluginId,
-      payload: { generationId: generation.generationId, ok: !checks.some((check) => check.status === "failed"), checks }
-    });
-    return { pluginId, ok: checks.every((check) => check.status !== "failed"), checks };
+    return probePlugin(this, pluginId);
   }
 
   get currentRequest(): PluginGenerationRequestV1 {
@@ -1104,9 +729,16 @@ export class PluginHost {
   }
 
   async rollback(operationId: string, clientRequestId: string): Promise<ApplyPluginResultV1> {
-    const result = await this.manager.rollback(operationId, clientRequestId);
-    if (result.generation) await this.commitStagedGeneration(result.generation);
-    return result;
+    try {
+      const result = await this.manager.rollback(operationId, clientRequestId);
+      if (result.generation) await this.commitStagedGeneration(result.generation);
+      return result;
+    } finally {
+      // A failed rollback can leave the restaged candidate behind; release it
+      // instead of leaking a mounted runtime until the next generation switch.
+      if (this.pending) await disposeMounted(this.pending);
+      this.pending = null;
+    }
   }
 
   inspect() {
@@ -1114,29 +746,11 @@ export class PluginHost {
   }
 
   capabilitiesFor(generationId: string | null = this.generationId): PluginCapabilityView {
-    if (!generationId) return { generationId: "", tools: [], toolEntries: [], models: [], modelEntries: [], executors: [], executorEntries: [], prompts: [], routes: [], routeEntries: [], triggers: [], triggerEntries: [], workflows: [], workflowEntries: [], ui: [], uiEntries: [], providers: [] };
+    if (!generationId) return emptyCapabilityView("");
     const mounted = this.runtimes.get(generationId);
-    if (mounted) return this.capabilityView(mounted);
+    if (mounted) return capabilityView(mounted);
     const generation = this.generation?.generationId === generationId ? this.generation : null;
-    return {
-      generationId,
-      tools: [],
-      toolEntries: [],
-      models: [],
-      modelEntries: [],
-      executors: [],
-      executorEntries: [],
-      prompts: [],
-      routes: [],
-      routeEntries: [],
-      triggers: [],
-      triggerEntries: [],
-      workflows: [],
-      workflowEntries: [],
-      ui: generation?.contributions.ui ?? [],
-      uiEntries: (generation?.contributions.ui ?? []).map((contribution) => ({ pluginId: "unknown", contribution })),
-      providers: generation?.providers ?? []
-    };
+    return emptyCapabilityView(generationId, generation);
   }
 
   onOperation(listener: (event: PluginOperationEventV1) => void): () => void {
@@ -1165,7 +779,7 @@ export class PluginHost {
   async close(): Promise<void> {
     for (const unsubscribe of this.unsubscribes.splice(0)) unsubscribe();
     const unique = [...new Set([...this.runtimes.values(), ...(this.pending ? [this.pending] : [])])];
-    for (const mounted of unique.reverse()) await this.disposeMounted(mounted);
+    for (const mounted of unique.reverse()) await disposeMounted(mounted);
     this.runtimes.clear();
     this.active = null;
     this.pending = null;
@@ -1273,11 +887,11 @@ export class PluginHost {
   }
 
   private async stageGeneration(generation: HearthGenerationV1, signal: AbortSignal): Promise<void> {
-    if (this.pending) await this.disposeMounted(this.pending);
-    const staged = await this.mountGeneration(generation, signal);
-    const shadow = compareCapabilityView(this.capabilityView(staged), staged.generation.generationId);
+    if (this.pending) await disposeMounted(this.pending);
+    const staged = await mountGeneration(this.mountContext(), generation, signal);
+    const shadow = compareCapabilityView(capabilityView(staged), staged.generation.generationId);
     if (shadow.policy === "strict" && !shadow.ok) {
-      await this.disposeMounted(staged);
+      await disposeMounted(staged);
       const missing = Object.entries(shadow.diff.missingFromGeneration)
         .filter(([, items]) => items.length > 0)
         .map(([kind, items]) => `${kind}: ${items.join(", ")}`)
@@ -1299,14 +913,14 @@ export class PluginHost {
   }
 
   private async replaceActiveGeneration(generation: HearthGenerationV1): Promise<void> {
-    const staged = this.pending ?? await this.mountGeneration(generation);
+    const staged = this.pending ?? await mountGeneration(this.mountContext(), generation);
     await this.commitStagedGeneration(generation, staged);
   }
 
   private async commitStagedGeneration(generation: HearthGenerationV1, staged = this.pending): Promise<void> {
     if (!staged || staged.generation.generationId !== generation.generationId) {
-      if (staged) await this.disposeMounted(staged);
-      staged = await this.mountGeneration(generation);
+      if (staged) await disposeMounted(staged);
+      staged = await mountGeneration(this.mountContext(), generation);
     }
     const previous = this.active;
     this.active = staged;
@@ -1340,109 +954,23 @@ export class PluginHost {
     for (const generationId of this.generationReferences.keys()) retained.add(generationId);
     for (const [generationId, mounted] of [...this.runtimes]) {
       if (retained.has(generationId)) continue;
-      await this.disposeMounted(mounted);
+      await disposeMounted(mounted);
       this.runtimes.delete(generationId);
     }
   }
 
-  private capabilityView(mounted: MountedGeneration): PluginCapabilityView {
-    const { generation, runtime } = mounted;
-    const ui = runtime.uiSnapshot();
-    const uiEntries = ui.map((contribution) => {
-      const owner = generation.entries.find((entry) => entry.manifest.contributions.ui.some((descriptor) => (
-        descriptor.id === contribution.id && descriptor.slot === contribution.slot
-      )));
-      return { pluginId: owner?.pluginId ?? "unknown", contribution };
-    });
+  private mountContext(): GenerationMountDependencies {
     return {
-      generationId: generation.generationId,
-      tools: runtime.toolsSnapshot(),
-      toolEntries: runtime.toolEntriesSnapshot(),
-      models: runtime.modelsSnapshot(),
-      modelEntries: runtime.modelEntriesSnapshot(),
-      executors: runtime.executorsSnapshot(),
-      executorEntries: runtime.executorEntriesSnapshot(),
-      prompts: runtime.promptsSnapshot(),
-      routes: runtime.routesSnapshot(),
-      routeEntries: runtime.routeEntriesSnapshot(),
-      triggers: runtime.triggersSnapshot(),
-      triggerEntries: runtime.triggerEntriesSnapshot(),
-      workflows: runtime.workflowsSnapshot(),
-      workflowEntries: runtime.workflowEntriesSnapshot(),
-      ui,
-      uiEntries,
-      providers: runtime.serviceProviders()
-    };
-  }
-
-  private async mountGeneration(generation: HearthGenerationV1, signal = new AbortController().signal): Promise<MountedGeneration> {
-    const runtime = new HearthPluginRuntime({
+      host: this,
+      dataDir: this.dataDir,
       activationTimeoutMs: this.request.profile.activationPolicy.timeoutMs,
-      stateStore: new SqlitePluginStateStore(this.store, generation.generationId, this.now),
-      secretStore: (pluginId) => new SqlitePluginSecretStore(this.store, this.secretBox, pluginId, generation.generationId, this.now),
-      logger: {
-        debug: (message, details) => console.debug(`[plugin:${generation.generationId}]`, message, details ?? ""),
-        info: (message, details) => console.info(`[plugin:${generation.generationId}]`, message, details ?? ""),
-        warn: (message, details) => console.warn(`[plugin:${generation.generationId}]`, message, details ?? ""),
-        error: (message, details) => console.error(`[plugin:${generation.generationId}]`, message, details ?? "")
-      }
-    });
-    this.unsubscribes.push(runtime.onDiagnostic((event) => {
-      for (const listener of this.runtimeDiagnosticListeners) listener(event.diagnostic);
-    }));
-    const handles: Awaited<ReturnType<HearthPluginRuntime["mount"]>>[] = [];
-    try {
-      for (const entry of sortGenerationEntries(generation)) {        if (signal.aborted) throw new Error("插件 generation 激活已取消");
-        if (!entry.enabled || entry.activation === "rejected" || entry.activation === "degraded") continue;
-        const component = entry.pluginId === BUILTIN_TOOLS_PLUGIN_ID
-          ? createBuiltinToolsComponent()
-          : entry.pluginId === KERNEL_SERVICES_PLUGIN_ID
-          ? createKernelServicesComponent({ host: this, runtime, sources: this.kernelServices })
-          : entry.pluginId === DOMAIN_SERVICES_PLUGIN_ID
-          ? createDomainServicesComponent({ host: this, runtime, sources: this.kernelServices })
-          : executorIdForFirstPartyPlugin(entry.pluginId)
-            || entry.pluginId === FIRST_PARTY_MODELS_PLUGIN_ID
-            || entry.pluginId === FIRST_PARTY_PROMPTS_PLUGIN_ID
-          || entry.pluginId === FIRST_PARTY_HOOKS_PLUGIN_ID
-          || firstPartyDomainForPlugin(entry.pluginId)
-            ? createFirstPartyRuntimeComponent(entry.pluginId)
-            : entry.manifest.pluginType === "declarative"
-              ? declarativeComponent(entry)
-              : entry.manifest.pluginType === "worker"
-                ? createWorkerPluginComponent({
-                    pluginId: entry.pluginId,
-                    generationId: generation.generationId,
-                    entryPath: pluginEntryPath(entry, this.dataDir),
-                    config: entry.config,
-                    activationTimeoutMs: this.request.profile.activationPolicy.timeoutMs,
-                    logger: {
-                      debug: (message, details) => console.debug(`[plugin-worker:${entry.pluginId}]`, message, details ?? ""),
-                      info: (message, details) => console.info(`[plugin-worker:${entry.pluginId}]`, message, details ?? ""),
-                      warn: (message, details) => console.warn(`[plugin-worker:${entry.pluginId}]`, message, details ?? ""),
-                      error: (message, details) => console.error(`[plugin-worker:${entry.pluginId}]`, message, details ?? "")
-                    }
-                  })
-                : await importPluginComponent(entry, this.dataDir);
-        const handle = runtime.mount(entry.manifest, component, entry.config, { generationId: generation.generationId });
-        handles.push(handle);
-        try {
-          await handle.ready;
-        } catch (error) {
-          if (entry.required) throw error;
-          this.audit.record({ eventType: "plugin.optional.activation-failed", pluginId: entry.pluginId, payload: { generationId: generation.generationId, message: error instanceof Error ? error.message : String(error) } });
-        }
-      }
-      return { generation, runtime, handles };
-    } catch (error) {
-      for (const handle of handles.reverse()) await handle.dispose().catch(() => undefined);
-      await runtime.dispose().catch(() => undefined);
-      throw error;
-    }
-  }
-
-  private async disposeMounted(mounted: MountedGeneration): Promise<void> {
-    for (const handle of [...mounted.handles].reverse()) await handle.dispose().catch(() => undefined);
-    await mounted.runtime.dispose().catch(() => undefined);
+      store: this.store,
+      secretBox: this.secretBox,
+      now: this.now,
+      audit: this.audit,
+      components: this.firstPartyComponents,
+      forwardDiagnostic: (diagnostic) => { for (const listener of this.runtimeDiagnosticListeners) listener(diagnostic); }
+    };
   }
 
   private async verifyProvider(provider: ServiceProviderRecordV1, signal: AbortSignal): Promise<{ id: string; status: "passed" | "failed" | "skipped"; elapsedMs: number; message: string }> {
@@ -1469,30 +997,5 @@ export class PluginHost {
       throw new PluginHostError("KERNEL_SERVICES_PROTECTED", "generation 必须包含已激活的 Hearth 内核能力总线");
     }
     if (expectedGenerationId !== (this.generationId ?? "")) throw new StaleGenerationError(expectedGenerationId, this.generationId);
-  }
-}
-
-export class PluginHostError extends Error {
-  constructor(readonly code: string, message: string, readonly details: Record<string, unknown> = {}) {
-    super(message);
-    this.name = "PluginHostError";
-  }
-}
-
-export class StaleGenerationError extends PluginHostError {
-  constructor(readonly expected: string, readonly actual: string | null) {
-    super("STALE_GENERATION", "插件计划基于过期 generation", { expected, actual });
-  }
-}
-
-export class BuildApprovalRequiredError extends PluginHostError {
-  constructor(readonly pendingBuilds: string[]) {
-    super("BUILD_NOT_APPROVED", "插件构建脚本需要显式批准", { pendingBuilds });
-  }
-}
-
-export class PlanValidationError extends PluginHostError {
-  constructor(readonly diagnostics: PluginDiagnosticV1[]) {
-    super("INVALID_PLAN", diagnostics.find((item) => item.severity === "error" || item.severity === "fatal")?.message ?? "插件计划校验失败", { diagnostics });
   }
 }

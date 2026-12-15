@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### 插件宿主拆分与第一方组件解析表
+
+- `plugin-host.ts` 拆成宿主生命周期、generation 挂载、能力 probe 三部分，挂载与 probe 不再与宿主生命周期耦合；文件回到文件大小门禁以内。
+- 宿主不再按插件 ID 写 if/else：内置插件经 `FirstPartyComponentRegistry` 解析，未命中时按 manifest 的 `pluginType` 走 declarative、worker 或动态入口。新增内置能力只需要一条注册表项。
+- 声明为 `host` 的插件只能由解析表提供组件：没有解析器时在激活阶段产生 `PLUGIN_COMPONENT_UNRESOLVED` 诊断并使该 generation 激活失败（包括 optional entry），不再尝试动态 import。其它类型缺少入口时返回 `PLUGIN_ENTRY_REQUIRED` 而不是普通 `Error`。
+- rollback 失败时释放残留的待提交 generation，不再把已挂载 runtime 泄漏到下一次 generation 切换。
+- generation 卸载时同时释放该 generation 的 runtime 诊断订阅，不再随 generation 切换累积订阅。
+
 ### RAG 检索改进：向量索引增量维护与后台重建
 
 - 向量索引（HNSW）在搜索路径上不再每次从 SQLite 读取全部向量；只有索引缺失或模型变化时才构建，查询结果为空时最多重建一次，不再退化为全表暴力扫描。
@@ -658,5 +666,3 @@
 ## 0.1.0
 
 首个本地优先 MVP：聊天工作台、任务、审批与效果账本、原生/codex/deepseek-harness 执行器、记忆、邮件、飞书、桌面、定时任务、备份和加密恢复。
-
-
