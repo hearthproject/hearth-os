@@ -55,6 +55,7 @@ const conversationSettingsSchema = z.object({
   executionMode: z.enum(["quick", "standard", "deep"]).optional(),
   collaborationMode: z.enum(["build", "plan"]).optional(),
   agentMode: z.enum(["single", "team"]).optional(),
+  capabilityMode: z.string().min(1).max(64).optional(),
   preferredExecutorId: executorIdSchema.nullable().optional()
 }).strict();
 

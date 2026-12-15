@@ -56,7 +56,7 @@ flowchart LR
 | 工具、模型、提示词和执行器贡献 | `implemented` | `apps/server/src/plugin-tools.ts`、`apps/server/src/plugin-first-party-runtime.ts` | 第一方和插件贡献走同一运行时集合 |
 | 域工具贡献 | `implemented` | `apps/server/src/plugin-domain-tools.ts`、`apps/server/src/plugin-run-scope.ts` | `personal`、`memory`、`context`、`webSearch`、`browser`、`library`、`skills` 七个域以 generation 贡献注册真实工具；运行期数据（任务、上下文包、浏览器会话）经 `PluginRunScope` 按 runId 注入 |
 | 运行期工具贡献 | `implemented` | `apps/server/src/plugin-domain-run-tools.ts` | `goals`、`mcp`、`jobs` 三个域以 `runTools` 贡献声明工厂：generation 固定工厂 id，run 开始时按任务目标、MCP 选择与子 Agent 管理器生成工具；工厂失败只影响该域并写 notice |
-| 模式贡献 | `implemented` | `packages/plugin-api/src/contracts.ts`、`apps/server/src/plugin-tools.ts` | `modes` 贡献声明工具白名单/黑名单、提示词白名单与 `selfModification`；`createPluginAgentTools` 与 prompt 组装按选中模式过滤，未命中时保持宿主默认面 |
+| 模式贡献 | `implemented` | `packages/plugin-api/src/contracts.ts`、`apps/server/src/plugin-tools.ts`、`apps/server/src/plugin-modes.ts` | `modes` 贡献声明工具白名单/黑名单、提示词白名单与 `selfModification`；第一方 `hearth.mode.standard` / `hearth.mode.creation` 默认安装，会话 `capabilityMode` 写入任务列并在 run 期固定；未命中时保持宿主默认面 |
 | 动态执行器工具边界 | `implemented` | `apps/server/src/executor-tool-gateway.ts` | 受控执行器调用经过 prepare、dispatch、settle 账本 |
 | 插件路由网关 | `implemented` | `apps/server/src/plugin-routes.ts` | 固定 Fastify 分发入口解析活动 generation 的贡献 |
 | UI contribution | `implemented` | `apps/web/src/lib/plugin-contributions.tsx` | 十个固定 slot。宿主解释本地 renderer 和第一方白名单组件 |

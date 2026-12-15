@@ -24,6 +24,7 @@ import {
   type DomainToolSources
 } from "./plugin-domain-tools.ts";
 import { RUN_TOOL_DOMAINS, createDomainRunToolsComponent, isRunToolDomain } from "./plugin-domain-run-tools.ts";
+import { MODE_CREATION_PLUGIN_ID, MODE_STANDARD_PLUGIN_ID, createModeComponent } from "./plugin-modes.ts";
 
 export type GenerationEntryView = HearthGenerationV1["entries"][number];
 
@@ -76,7 +77,9 @@ export function createDefaultFirstPartyComponentRegistry(input: {
   const factories: Array<readonly [string, FirstPartyComponentFactory]> = [
     [BUILTIN_TOOLS_PLUGIN_ID, () => createBuiltinToolsComponent()],
     [KERNEL_SERVICES_PLUGIN_ID, ({ host, runtime }) => createKernelServicesComponent({ host, runtime, sources: kernelServices })],
-    [DOMAIN_SERVICES_PLUGIN_ID, ({ host, runtime }) => createDomainServicesComponent({ host, runtime, sources: kernelServices })]
+    [DOMAIN_SERVICES_PLUGIN_ID, ({ host, runtime }) => createDomainServicesComponent({ host, runtime, sources: kernelServices })],
+    [MODE_STANDARD_PLUGIN_ID, () => createModeComponent(MODE_STANDARD_PLUGIN_ID)],
+    [MODE_CREATION_PLUGIN_ID, () => createModeComponent(MODE_CREATION_PLUGIN_ID)]
   ];
   for (const domain of GENERATION_TOOL_DOMAINS) {
     factories.push([

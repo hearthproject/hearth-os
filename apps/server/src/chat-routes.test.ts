@@ -249,6 +249,13 @@ describe("unified harness API", () => {
       mergeConversationSettings(defaultConversationSettings(), { executorEnabled: { codex: false }, approvalMode: "full" })
     );
 
+    const modeSwitched = await app.inject({
+      method: "PATCH",
+      url: `/api/conversations/${id}`,
+      payload: { settings: { capabilityMode: "creation" } }
+    });
+    expect(modeSwitched.json().settings.capabilityMode).toBe("creation");
+
     const invalid = await app.inject({
       method: "PATCH",
       url: `/api/conversations/${id}`,
@@ -1299,4 +1306,3 @@ function parseSse(body: string): { event: string; data: any }[] {
       return { event, data: JSON.parse(lines.join("\n") || "{}") };
     });
 }
-

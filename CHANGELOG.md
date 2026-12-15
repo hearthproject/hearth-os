@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### 标准模式与创造模式端到端可用
+
+- 第一方模式插件 `hearth.mode.standard` 与 `hearth.mode.creation` 随 generation 默认安装；创造模式携带「发现契约 → 计划 → 应用并 probe → 回滚」的闭环提示词，标准模式不暴露 `plugin_manager` / `plugin_customize`。
+- 会话设置新增 `capabilityMode`（默认 `standard`），创建任务时写入 `tasks.capability_mode`（schema 49），任务生命周期内固定；未知模式回退到默认工具面并写 notice。
+- 运行面按模式过滤工具与提示词：创造模式只保留原生系统提示词与创造说明，标准模式保留全部提示词段；子 Agent 不继承插件管理工具。
+- Web 发送区新增模式切换与创造模式提示，插件中心展示已安装模式；`/api/plugins/inspect` 返回模式清单。
+- 新增 [标准模式与创造模式](docs/architecture/product/creation-mode.md) 产品文档。
+
 ### 模式成为插件贡献
 
 - 新增 `modes` 贡献类型：模式声明工具 include/exclude、提示词段白名单与 `selfModification`。`createPluginAgentTools` 与 prompt 组装按会话选中的模式过滤，`selfModification=false` 的模式看不到 `plugin_manager` / `plugin_customize`，`plugin_inspect` 始终保留。

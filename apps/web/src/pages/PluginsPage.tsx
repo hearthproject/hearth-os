@@ -235,6 +235,22 @@ export function PluginsPage() {
       </div>
 
       <section className="plugins-section">
+        <div className="plugins-section-head">
+          <div><h2>能力模式</h2><p>模式本身是插件贡献：工具面、提示词面与是否允许自改都由模式声明。</p></div>
+          <span>{(inspect?.modes ?? []).length} 个</span>
+        </div>
+        <div className="plugins-ui-slots">
+          {(inspect?.modes ?? []).length === 0 ? <p className="plugin-empty-copy">当前 generation 没有模式贡献。</p> : (inspect?.modes ?? []).map((mode) => (
+            <div key={mode.id}>
+              <strong>{mode.displayName}</strong><code>{mode.id}</code>
+              <small>{mode.pluginId} · {mode.selfModification ? "允许自改" : "只读能力面"} · 风险 {mode.riskLevel}</small>
+              <span>{mode.description}</span>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section className="plugins-section">
         <div className="plugins-section-head"><div><h2>触发器与工作流</h2><p>cron、事件、Webhook、文件变化和手动 trigger 都由内核持久化。</p></div><Clock3 size={18} /></div>
         <div className="plugins-table-wrap">
           <table className="plugins-table">

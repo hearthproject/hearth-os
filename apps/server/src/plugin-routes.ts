@@ -136,6 +136,10 @@ export async function registerPluginRoutes(app: FastifyInstance, host: PluginHos
     return {
       ...host.inspect(),
       runtime: host.capabilitiesFor(),
+      modes: host.capabilitiesFor().modeEntries.map((entry) => ({
+        ...entry.contribution,
+        pluginId: entry.pluginId
+      })),
       profile: host.currentRequest.profile,
       bundles: host.currentRequest.bundles,
       manifests: host.currentRequest.manifests,

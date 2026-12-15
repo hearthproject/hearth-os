@@ -33,7 +33,7 @@ import {
   type UiContributionV1,
   type UiSlot
 } from "@hearth/plugin-api";
-import { api, type PluginUiEntry } from "./api.ts";
+import { api, type PluginModeView, type PluginUiEntry } from "./api.ts";
 
 const ICONS: Record<string, LucideIcon> = {
   activity: Activity,
@@ -56,6 +56,7 @@ const ICONS: Record<string, LucideIcon> = {
 interface PluginUiState {
   generationId: string;
   entries: PluginUiEntry[];
+  modes: PluginModeView[];
   loading: boolean;
   error: string | null;
 }
@@ -63,6 +64,7 @@ interface PluginUiState {
 const PluginUiContext = createContext<PluginUiState>({
   generationId: "",
   entries: [],
+  modes: [],
   loading: false,
   error: null
 });
@@ -77,6 +79,7 @@ export function PluginUiProvider({ children }: { children: ReactNode }) {
   const value = useMemo<PluginUiState>(() => ({
     generationId: query.data?.generationId ?? query.data?.generation.generationId ?? "",
     entries: query.data?.runtime.uiEntries ?? [],
+    modes: query.data?.modes ?? [],
     loading: query.isLoading,
     error: query.error instanceof Error ? query.error.message : null
   }), [query.data, query.error, query.isLoading]);
@@ -88,6 +91,11 @@ export function usePluginUi(slot?: UiSlot): PluginUiEntry[] {
   return useMemo(() => state.entries
     .filter((entry) => !slot || entry.contribution.slot === slot)
     .sort((left, right) => right.contribution.priority - left.contribution.priority), [slot, state.entries]);
+}
+
+/** Installed capability modes (standard / creation / third-party). */
+export function usePluginModes(): PluginModeView[] {
+  return useContext(PluginUiContext).modes;
 }
 
 

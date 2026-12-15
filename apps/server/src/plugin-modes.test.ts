@@ -4,7 +4,10 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { HearthStore } from "@hearth/eventlog";
 import { createEmptyManifest, type HearthPluginManifestV1, type ModeContributionV1, type PluginChangePlanV1 } from "@hearth/plugin-api";
+import { defaultConversationSettings } from "@hearth/core";
 import { PluginHost } from "./plugin-host.ts";
+import { HearthService } from "./service.ts";
+import { CREATION_PROMPT_ID, MODE_CREATION_PLUGIN_ID, MODE_STANDARD_PLUGIN_ID } from "./plugin-modes.ts";
 import { composePluginPromptContributions, createPluginAgentTools } from "./plugin-tools.ts";
 import type { FirstPartyComponentOverrides } from "./plugin-first-party-components.ts";
 
@@ -161,10 +164,35 @@ async function setup() {
     actor: { kind: "user", id: "test" }
   });
   expect(applied.operation.application).toBe("applied");
-  return { host };
+  return { host, store };
 }
 
 describe("mode contributions", () => {
+  it("installs the standard and creation mode plugins by default", async () => {
+    const { host } = await setup();
+    const entries = host.capabilitiesFor().modeEntries;
+    expect(entries.map((entry) => entry.contribution.id)).toEqual(expect.arrayContaining(["standard", "creation"]));
+    expect(entries.find((entry) => entry.contribution.id === "creation")?.contribution.selfModification).toBe(true);
+    expect(host.capabilitiesFor().prompts.some((prompt) => prompt.id === CREATION_PROMPT_ID)).toBe(true);
+    const pluginIds = new Set(host.generation?.entries.map((entry) => entry.pluginId) ?? []);
+    expect(pluginIds.has(MODE_STANDARD_PLUGIN_ID)).toBe(true);
+    expect(pluginIds.has(MODE_CREATION_PLUGIN_ID)).toBe(true);
+  });
+
+  it("stores the conversation capability mode on new tasks", async () => {
+    const { host, store } = await setup();
+    const service = new HearthService(store);
+    service.setGenerationIdProvider(() => host.generationId);
+    const conversation = store.createConversation("mode", defaultConversationSettings());
+    store.updateConversationSettings(conversation.id, { capabilityMode: "creation" });
+
+    const created = service.createTask({ title: "创造", goal: "改造自己", conversationId: conversation.id });
+    expect(created.capabilityMode).toBe("creation");
+    const plain = service.createTask({ title: "普通", goal: "完成工作" });
+    expect(plain.capabilityMode).toBe("standard");
+    expect(service.updateTask(created.id, { capabilityMode: "standard" }).capabilityMode).toBe("standard");
+  });
+
   it("exposes JSON-safe mode descriptors in the generation", async () => {
     const { host } = await setup();
     const declared = host.generation?.contributions.modes.map((item) => item.id) ?? [];

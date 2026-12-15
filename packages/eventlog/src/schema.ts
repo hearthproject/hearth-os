@@ -1,6 +1,6 @@
 /** SQLite schema and migration baseline, split out of database.ts. */
 
-export const CURRENT_SCHEMA_VERSION = 48;
+export const CURRENT_SCHEMA_VERSION = 49;
 
 export const SCHEMA = `
 CREATE TABLE IF NOT EXISTS events (
@@ -21,7 +21,7 @@ CREATE TABLE IF NOT EXISTS tasks (
   status TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
   deadline TEXT, inputs_json TEXT NOT NULL, network_hosts_json TEXT NOT NULL,
   output_dir TEXT NOT NULL, current_run_id TEXT, next_action TEXT, error_json TEXT,
-  result_summary TEXT, waiting_kind TEXT, conversation_id TEXT, executor_id TEXT, generation_id TEXT, task_kind TEXT,
+  result_summary TEXT, waiting_kind TEXT, conversation_id TEXT, executor_id TEXT, generation_id TEXT, capability_mode TEXT, task_kind TEXT,
   expected_outputs_json TEXT, verification_json TEXT, permissions_json TEXT, pending_input TEXT,
   method_id TEXT, method_version INTEGER, project_id TEXT, pinned_at TEXT, archived_at TEXT,
   budget_override_json TEXT, harness_variant_id TEXT, deleted_at TEXT, trash_batch_id TEXT,

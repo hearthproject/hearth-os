@@ -342,6 +342,10 @@ export default {
           "link": "/architecture/product/executors"
         },
         {
+          "text": "标准模式与创造模式",
+          "link": "/architecture/product/creation-mode"
+        },
+        {
           "text": "单 Agent 与团队模式",
           "link": "/architecture/product/agent-modes"
         },

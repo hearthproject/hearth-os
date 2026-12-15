@@ -2,6 +2,7 @@ import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation } from "react-router-dom";
 import { GoalBar } from "../../components/GoalBar.tsx";
+import { CreationModeToggle } from "../../components/CreationModeToggle.tsx";
 import { GoalDialog } from "../../components/GoalDialog.tsx";
 import { GoalManageDialog, type GoalManageMode } from "../../components/GoalManageDialog.tsx";
 import { PlanBar } from "../../components/PlanBar.tsx";
@@ -75,7 +76,8 @@ const PENDING_SETTINGS: ConversationSettings = {
   executorEnabled: { native: true, codex: false, "deepseek-harness": false },
   approvalMode: "full",
   preferredExecutorId: "native",
-  agentMode: "single"
+  agentMode: "single",
+  capabilityMode: "standard"
 };
 
 const WORKSPACE_WIDTH_KEY = "hearth.workspace-width";
@@ -615,6 +617,10 @@ export function ChatPageView({ page }: { page: Record<string, any> }) {
                 )}
               </span>
             )}
+            <CreationModeToggle
+              conversationId={conversationId}
+              capabilityMode={conversationSettings.capabilityMode}
+            />
           </div>
           {skillNotice && (
             <div className="composer-skill-notice">
@@ -1286,4 +1292,3 @@ export function ChatPageView({ page }: { page: Record<string, any> }) {
     </div>
   );
 }
-

@@ -70,13 +70,6 @@ import type {
   TaskResumeReference
 } from "../lib/types.ts";
 
-const PENDING_SETTINGS: ConversationSettings = {
-  executorEnabled: { native: true, codex: false, "deepseek-harness": false },
-  approvalMode: "full",
-  preferredExecutorId: "native",
-  agentMode: "single"
-};
-
 const WORKSPACE_WIDTH_KEY = "hearth.workspace-width";
 const DEFAULT_WORKSPACE_WIDTH = 460;
 const MIN_WORKSPACE_WIDTH = 320;
@@ -231,7 +224,7 @@ function preferContextUsage(previous: ContextUsage | null, next: ContextUsage | 
 
 import { ChatPageView } from "./chat/ChatPageView.tsx";
 import { useChatPageData } from "./chat/useChatPageData.ts";
-import { MessageAttachmentChip, clipboardFile, estimateAttachmentTokens, estimateTokensFast, formatTokens, isTaskNoise } from "./chat/ChatPageParts.tsx";
+import { MessageAttachmentChip, PENDING_SETTINGS, clipboardFile, estimateAttachmentTokens, estimateTokensFast, formatTokens, isTaskNoise } from "./chat/ChatPageParts.tsx";
 
 export function ChatPage() {
   const { queryClient, location, selection, mcpParamApplied, abortRef, bottomRef, composerRef, conversationIdRef, handledSelectionNonce, panelConversationRef, queuedDispatchRef, dragDepthRef, workspaceResizeRef, workspaceWidthRef, draftsRef, messagesOwnerRef, workspacePreview, conversationsQuery, tasksQuery, conversationQuery, goalsQuery, goalViews, currentGoal, hasActiveGoal, plansQuery, planViews, currentPlan, hasActivePlan, activeMode, activeModeOption, skillsQuery, mcpServersQuery, executorsQuery, modelRegistryQuery, executorSettingsQuery, conversationDefaultsQuery, conversations, skills, mcpServers, selectedSkill, selectedMcpServers, isGoalCommand, isPlanCommand, isFullCommand, isMcpCommand, isSkillCommand, commandHasArgument, slashTerm, slashCommandMatches, slashSkillMatches, slashMcpMatches, slashMatches, slashOpen, installSkillMutation, mcpSearchMutation, installMcpMutation, probeMcpMutation, toggleMcpMutation, deleteMcpMutation, tasks, conversationTasks, latestNativeTaskId, current, projectsQuery, projects, projectsById, activeProject, serverDefaults, rawSettings, conversationSettings, settingsReady, visibleMessages, runs, runningTask, queuedTask, pausedTask, hasRunningTask, pausedTaskQuery, timeline, conversationId, setConversationId, messages, setMessages, liveRuns, setLiveRuns, input, setInput, attachments, setAttachments, uploading, setUploading, sending, setSending, streaming, setStreaming, streamingStatus, setStreamingStatus, reasoning, setReasoning, goalMode, setGoalMode, goalDialogOpen, setGoalDialogOpen, goalSettings, setGoalSettings, goalBusy, setGoalBusy, goalManageMode, setGoalManageMode, planMode, setPlanMode, planDialogOpen, setPlanDialogOpen, planBusy, setPlanBusy, queue, setQueue, failedOutgoing, setFailedOutgoing, chatExecutions, setChatExecutions, error, setError, draftSettings, setDraftSettings, pendingProjectId, setPendingProjectId, panelOpen, setPanelOpen, workspaceWidth, setWorkspaceWidth, workspaceTabs, setWorkspaceTabs, activePreviewKey, setActivePreviewKey, draggingFiles, setDraggingFiles, selectedSkillId, setSelectedSkillId, selectedMcpServerIds, setSelectedMcpServerIds, mcpPanelOpen, setMcpPanelOpen, skillPanelOpen, setSkillPanelOpen, skillQuery, setSkillQuery, skillSourceInput, setSkillSourceInput, skillRegistry, setSkillRegistry, skillRegistryQuery, setSkillRegistryQuery, skillRegistryBusy, setSkillRegistryBusy, mcpQuery, setMcpQuery, mcpNotice, setMcpNotice, mcpInstallCandidate, setMcpInstallCandidate, mcpInstallValues, setMcpInstallValues, slashIndex, setSlashIndex, modelMenuOpen, setModelMenuOpen, savingEffort, setSavingEffort, reasoningDraft, setReasoningDraft, isCancelling, setIsCancelling, isPausing, setIsPausing, isResuming, setIsResuming, switchingModel, setSwitchingModel, followUpNotice, setFollowUpNotice, resumeReferences, setResumeReferences, isLeavingProject, setIsLeavingProject, contextUsage, setContextUsage, skillInstallRequest, setSkillInstallRequest, skillNotice, setSkillNotice, searchSkillRegistry } = useChatPageData({ resetConversationView, recoverMissingConversation, dispatch });
@@ -358,6 +351,7 @@ export function ChatPage() {
       executionMode: patch.executionMode ?? conversationSettings.executionMode ?? "standard",
       collaborationMode: patch.collaborationMode ?? conversationSettings.collaborationMode ?? "build",
       agentMode: patch.agentMode ?? conversationSettings.agentMode ?? "single",
+      capabilityMode: patch.capabilityMode ?? conversationSettings.capabilityMode ?? "standard",
       preferredExecutorId: patch.preferredExecutorId !== undefined
         ? patch.preferredExecutorId
         : conversationSettings.preferredExecutorId
@@ -1496,4 +1490,3 @@ export function ChatPage() {
   return <ChatPageView page={page} />;
 }
 export { MessageAttachmentChip } from "./chat/ChatPageParts.tsx";
-

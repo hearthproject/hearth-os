@@ -8,6 +8,7 @@ description: 从产品边界、交互和取舍说明 Hearth OS 为什么这样�
 本分类回答“产品应该是什么样”，不展开源码实现。每篇只讲目标、边界、取舍和失败方式；具体实现放在[源码实现](../system/index.md)。
 
 - [Agent 模式](./agent-modes.md)
+- [标准模式与创造模式](./creation-mode.md)
 - [浏览器能力](./browser.md)
 - [编码 Harness](./coding-harness.md)
 - [控制与授权](./control.md)

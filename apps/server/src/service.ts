@@ -66,6 +66,8 @@ export interface CreateTaskInput {
   executorId?: ExecutorId;
   /** Defaults to the host generation active when the task is created. */
   generationId?: string | null;
+  /** Plugin capability mode; defaults to the conversation setting or `standard`. */
+  capabilityMode?: string;
   taskKind?: TaskKind;
   expectedOutputs?: string[];
   /** Optional acceptance spec. Invalid specs are rejected before a task is created. */
@@ -299,6 +301,9 @@ export class HearthService {
       conversationId: input.conversationId ?? null,
       executorId,
       generationId: input.generationId === undefined ? this.generationIdProvider?.() ?? null : input.generationId,
+      capabilityMode: input.capabilityMode
+        ?? this.store.getConversation(input.conversationId ?? "")?.settings?.capabilityMode
+        ?? "standard",
       taskKind,
       expectedOutputs,
       ...(verification ? { verification } : {}),
@@ -449,7 +454,7 @@ export class HearthService {
     return new Map(this.store.listTasks().map((task) => [task.id, task.title]));
   }
 
-  updateTask(taskId: string, patch: Partial<Pick<TaskRecord, "status" | "title" | "goal" | "goalId" | "planId" | "mode" | "currentRunId" | "nextAction" | "error" | "resultSummary" | "waitingKind" | "conversationId" | "executorId" | "taskKind" | "expectedOutputs" | "permissions" | "pendingInput" | "methodId" | "methodVersion" | "projectId" | "networkHosts" | "inputs" | "outputDir" | "pinnedAt" | "archivedAt" | "budgetOverride" | "executionMode" | "mcpServerIds">>, runId?: string): TaskRecord {
+  updateTask(taskId: string, patch: Partial<Pick<TaskRecord, "status" | "title" | "goal" | "goalId" | "planId" | "mode" | "currentRunId" | "nextAction" | "error" | "resultSummary" | "waitingKind" | "conversationId" | "executorId" | "taskKind" | "expectedOutputs" | "permissions" | "pendingInput" | "methodId" | "methodVersion" | "projectId" | "networkHosts" | "inputs" | "outputDir" | "pinnedAt" | "archivedAt" | "budgetOverride" | "executionMode" | "mcpServerIds" | "generationId" | "capabilityMode">>, runId?: string): TaskRecord {
     const task = this.requireTask(taskId);
     if (patch.status && patch.status !== task.status) assertTransition(task.status, patch.status);
     const previousStatus = task.status;

@@ -73,6 +73,7 @@ export function applyRuntimeSchema(db: DatabaseSync, setMeta: (key: string, valu
     ensureColumn(db, "tasks", "conversation_id", "TEXT");
     ensureColumn(db, "tasks", "executor_id", "TEXT");
     ensureColumn(db, "tasks", "generation_id", "TEXT");
+    ensureColumn(db, "tasks", "capability_mode", "TEXT");
     ensureColumn(db, "tasks", "task_kind", "TEXT");
     ensureColumn(db, "tasks", "expected_outputs_json", "TEXT");
     ensureColumn(db, "tasks", "verification_json", "TEXT");

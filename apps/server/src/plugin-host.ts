@@ -40,6 +40,7 @@ import { DOMAIN_SERVICES_PLUGIN_ID, KERNEL_SERVICES_PLUGIN_ID, ensureKernelServi
 import { recordShutdownDiagnostic } from "./shutdown.ts";
 import { ensureBuiltinToolsPlugin } from "./plugin-builtin-tools.ts";
 import { ensureFirstPartyRuntimePlugins } from "./plugin-first-party-runtime.ts";
+import { ensureModePlugins } from "./plugin-modes.ts";
 import {
   disposeMounted,
   emptyCapabilityView,
@@ -312,10 +313,10 @@ export class PluginHost {
     await this.manager.restore();
     await this.recordPackageRecovery(packageRecovery);
     const loadedRequest = jsonRequest(this.profilePath) ?? requestFromGeneration(this.manager.generation);
-    this.request = ensureKernelServices(ensureBuiltinToolsPlugin(ensureFirstPartyRuntimePlugins(
+    this.request = ensureKernelServices(ensureBuiltinToolsPlugin(ensureModePlugins(ensureFirstPartyRuntimePlugins(
       this.hydrateRequestPatchFiles(loadedRequest),
       this.domainSources
-    )));
+    ))));
     const hasKernelServices = this.manager.generation?.entries.some((entry) => (entry.pluginId === KERNEL_SERVICES_PLUGIN_ID || entry.pluginId === DOMAIN_SERVICES_PLUGIN_ID) && entry.enabled && entry.activation !== "rejected");
     if (!this.manager.generation || !hasKernelServices) {
       const applied = await this.manager.apply({

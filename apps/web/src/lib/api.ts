@@ -131,6 +131,15 @@ export interface PluginUiEntry {
   contribution: UiContributionV1;
 }
 
+export interface PluginModeView {
+  id: string;
+  displayName: string;
+  description: string;
+  selfModification: boolean;
+  riskLevel: string;
+  pluginId: string;
+}
+
 export interface PluginRuntimeView extends RuntimeContributionSnapshotV1 {
   generationId: string;
   uiEntries: PluginUiEntry[];
@@ -176,6 +185,7 @@ export interface PluginInspectResponse extends PluginInspectViewV1 {
   bundles: unknown[];
   manifests: unknown[];
   history: HearthGenerationV1[];
+  modes: PluginModeView[];
 }
 
 export interface ChatStreamHandlers {

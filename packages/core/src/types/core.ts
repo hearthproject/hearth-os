@@ -127,6 +127,8 @@ export interface ConversationSettings {
   preferredExecutorId: ExecutorId | null;
   collaborationMode?: CollaborationMode;
   agentMode?: AgentMode;
+  /** Plugin capability mode id (standard / creation / third-party contribution). */
+  capabilityMode?: string;
 }
 
 export interface ConversationSettingsPatch {
@@ -136,6 +138,7 @@ export interface ConversationSettingsPatch {
   preferredExecutorId?: ExecutorId | null | undefined;
   collaborationMode?: CollaborationMode | undefined;
   agentMode?: AgentMode | undefined;
+  capabilityMode?: string | undefined;
 }
 
 export function defaultConversationSettings(
@@ -149,7 +152,8 @@ export function defaultConversationSettings(
     preferredExecutorId: "native",
     executionMode: "standard",
     collaborationMode: "build",
-    agentMode: "single"
+    agentMode: "single",
+    capabilityMode: "standard"
   };
 }
 
@@ -169,7 +173,8 @@ export function mergeConversationSettings(
       ? patch.preferredExecutorId
       : base.preferredExecutorId ?? "native",
     collaborationMode: patch?.collaborationMode ?? base.collaborationMode ?? "build",
-    agentMode: patch?.agentMode ?? base.agentMode ?? "single"
+    agentMode: patch?.agentMode ?? base.agentMode ?? "single",
+    capabilityMode: patch?.capabilityMode ?? base.capabilityMode ?? "standard"
   };
 }
 
@@ -537,6 +542,8 @@ export interface TaskRecord {
   executorId?: ExecutorId;
   /** Immutable plugin generation pinned when the task is created. */
   generationId?: string | null;
+  /** Plugin capability mode selected for this task (standard / creation). */
+  capabilityMode?: string;
   taskKind?: TaskKind;
   expectedOutputs?: string[];
   /** Optional acceptance spec run before the task is allowed to complete. */

@@ -19,6 +19,7 @@ import type {
   TaskRecord
 } from "@hearth/core";
 import { HearthStore } from "./database.ts";
+import { CURRENT_SCHEMA_VERSION } from "./schema.ts";
 
 const tempDirs: string[] = [];
 
@@ -326,7 +327,7 @@ describe("HearthStore", () => {
       ).all() as Array<{ name: string }>;
       expect(taskColumns.some((column) => column.name === "generation_id")).toBe(true);
       expect(pluginTables.map((row) => row.name).sort()).toEqual(["plugin_secrets", "plugin_workflow_step_runs"]);
-      expect(migrated.db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 48 });
+      expect(migrated.db.prepare("PRAGMA user_version").get()).toEqual({ user_version: CURRENT_SCHEMA_VERSION });
       migrated.close();
     }
   });

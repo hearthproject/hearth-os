@@ -70,11 +70,12 @@ import type {
   TaskResumeReference
 } from "../../lib/types.ts";
 
-const PENDING_SETTINGS: ConversationSettings = {
+export const PENDING_SETTINGS: ConversationSettings = {
   executorEnabled: { native: true, codex: false, "deepseek-harness": false },
   approvalMode: "full",
   preferredExecutorId: "native",
-  agentMode: "single"
+  agentMode: "single",
+  capabilityMode: "standard"
 };
 
 const WORKSPACE_WIDTH_KEY = "hearth.workspace-width";
@@ -558,4 +559,3 @@ export function stripDeliverySection(content: string): string {
 export function ChatNotice({ icon, tone, children }: { icon: React.ReactNode; tone: "warn" | "info"; children: React.ReactNode }) {
   return <div className={`chat-notice ${tone}`}>{icon}<span>{children}</span></div>;
 }
-

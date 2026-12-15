@@ -102,6 +102,8 @@ function approvalKindForTask(task: TaskRecord): TaskApprovalKind | null {
 
 /** Builtin goal tools replaced by the goals run-tool factory for goal tasks. */
 const GOAL_TOOL_NAMES = new Set(["get_goal", "create_goal", "update_goal"]);
+/** Host tools a delegated child must never receive. */
+const CHILD_EXCLUDED_TOOL_NAMES = new Set(["plugin_manager", "plugin_customize"]);
 
 interface AttemptResult {
   status: "completed" | "waiting_input" | "waiting_approval" | "waiting_budget" | "paused" | "failed" | "cancelled";
@@ -162,6 +164,16 @@ export async function runAttempt(host: SchedulerHost, input: {
     const executorRuntimeSettings = host.executorSettings().executors[executorId] ?? null;
     const teamCapability = teamCapabilityFor(executorId, host.executorSettingsPath, executorRuntimeSettings);
     const pinnedGenerationId = task.generationId ?? host.pluginHost?.generationId ?? null;
+    const capabilityMode = task.capabilityMode
+      ?? host.service.conversationSettings(task.conversationId)?.capabilityMode
+      ?? "standard";
+    if (host.pluginHost && pinnedGenerationId) {
+      const installed = host.pluginHost.capabilitiesFor(pinnedGenerationId).modeEntries
+        .some((entry: { contribution: { id: string } }) => entry.contribution.id === capabilityMode);
+      if (!installed) {
+        host.publishProgress(taskId, runId, "notice", `能力模式 ${capabilityMode} 未安装，本次按默认工具面执行。`);
+      }
+    }
     const workspaceHooksEnabled = host.pluginHost
       ? await host.pluginHost.isPluginActive(FIRST_PARTY_HOOKS_PLUGIN_ID, pinnedGenerationId)
       : true;
@@ -391,7 +403,7 @@ export async function runAttempt(host: SchedulerHost, input: {
         allowWebResearch
       });
       if (host.pluginHost) {
-        extraNativeTools.push(...createPluginAgentTools(host.pluginHost, task.generationId, {
+        extraNativeTools.push(...createPluginAgentTools(host.pluginHost, pinnedGenerationId, {
           taskId,
           taskKind: task.taskKind ?? "general",
           taskTitle: task.title,
@@ -402,7 +414,7 @@ export async function runAttempt(host: SchedulerHost, input: {
           networkHosts: [...task.networkHosts],
           mode: task.mode ?? "build",
           executorId
-        }));
+        }, capabilityMode));
       }
       // A goal task owns its goal tools: the goals run-tool factory replaces the
       // builtin get_goal/update_goal pair that ships with the builtin-tools plugin.
@@ -413,7 +425,7 @@ export async function runAttempt(host: SchedulerHost, input: {
       }
       // Children inherit the generation tool surface but not the run-scoped
       // extras (goal/MCP/job tools stay with the lead run).
-      const childNativeTools = [...extraNativeTools];
+      const childNativeTools = extraNativeTools.filter((tool) => !CHILD_EXCLUDED_TOOL_NAMES.has(tool.definition.name));
       let subagentManager: SubagentTaskManager | undefined;
       const observedTeamMembers = new Set<string>();
       const effectiveHarness = host.evidence?.effectiveConfigForTask(task);
@@ -565,11 +577,12 @@ export async function runAttempt(host: SchedulerHost, input: {
         try {
           const promptContributions = await composePluginPromptContributions({
             host: host.pluginHost,
-            ...(task.generationId ? { taskGenerationId: task.generationId } : {}),
+            ...(pinnedGenerationId ? { taskGenerationId: pinnedGenerationId } : {}),
             taskId,
             conversationId: task.conversationId ?? null,
             workspaceRoot: prepared.root,
             scope: task.mode === "plan" ? "plan" : task.goalId ? "goal" : "task",
+            modeId: capabilityMode,
             values: {
               taskTitle: task.title,
               taskGoal: task.goal,
