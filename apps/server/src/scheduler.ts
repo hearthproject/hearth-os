@@ -423,6 +423,16 @@ export class HearthScheduler {
     return !this.stopped;
   }
 
+  /**
+   * Browser services for generation-pinned domain tools.
+   *
+   * The scheduler owns these instances because takeover and evidence APIs share
+   * them; the plugin host receives them once before its first generation build.
+   */
+  get browserToolSources(): { sessions: BrowserSessionManager; evidence: BrowserEvidenceStore } {
+    return { sessions: this.browserSessions, evidence: this.browserEvidence };
+  }
+
   start(): void {
     if (!this.stopped) return;
     this.stopped = false;

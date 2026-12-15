@@ -15,8 +15,14 @@ import {
   FIRST_PARTY_MODELS_PLUGIN_ID,
   FIRST_PARTY_PROMPTS_PLUGIN_ID,
   createFirstPartyRuntimeComponent,
-  firstPartyExecutorPluginIds
+  firstPartyExecutorPluginIds,
+  isGenerationToolDomain
 } from "./plugin-first-party-runtime.ts";
+import {
+  GENERATION_TOOL_DOMAINS,
+  createDomainToolsComponent,
+  type DomainToolSources
+} from "./plugin-domain-tools.ts";
 
 export type GenerationEntryView = HearthGenerationV1["entries"][number];
 
@@ -62,20 +68,41 @@ export function createFirstPartyComponentRegistry(
  */
 export function createDefaultFirstPartyComponentRegistry(input: {
   kernelServices: KernelServiceSources;
+  domainSources?: DomainToolSources;
   overrides?: FirstPartyComponentOverrides;
 }): FirstPartyComponentRegistry {
-  const { kernelServices, overrides } = input;
+  const { kernelServices, domainSources, overrides } = input;
   const factories: Array<readonly [string, FirstPartyComponentFactory]> = [
     [BUILTIN_TOOLS_PLUGIN_ID, () => createBuiltinToolsComponent()],
     [KERNEL_SERVICES_PLUGIN_ID, ({ host, runtime }) => createKernelServicesComponent({ host, runtime, sources: kernelServices })],
     [DOMAIN_SERVICES_PLUGIN_ID, ({ host, runtime }) => createDomainServicesComponent({ host, runtime, sources: kernelServices })]
   ];
+  for (const domain of GENERATION_TOOL_DOMAINS) {
+    factories.push([
+      FIRST_PARTY_DOMAIN_PLUGIN_IDS[domain],
+      domainSources
+        ? () => createDomainToolsComponent(domain, domainSources)
+        : () => (context) => {
+            context.diagnostics.report({
+              code: "DOMAIN_SOURCES_UNAVAILABLE",
+              severity: "warning",
+              stage: "activation",
+              message: `领域 ${domain} 未接入宿主工具源，本次 generation 不提供其工具`,
+              details: { domain },
+              repairAction: null,
+              nextStep: "在 PluginHostOptions.domainSources 注入领域服务"
+            });
+          }
+    ]);
+  }
   const runtimePluginIds = [
     FIRST_PARTY_MODELS_PLUGIN_ID,
     FIRST_PARTY_PROMPTS_PLUGIN_ID,
     FIRST_PARTY_HOOKS_PLUGIN_ID,
     ...firstPartyExecutorPluginIds(),
-    ...Object.values(FIRST_PARTY_DOMAIN_PLUGIN_IDS)
+    ...(Object.keys(FIRST_PARTY_DOMAIN_PLUGIN_IDS) as Array<keyof typeof FIRST_PARTY_DOMAIN_PLUGIN_IDS>)
+      .filter((domain) => !isGenerationToolDomain(domain))
+      .map((domain) => FIRST_PARTY_DOMAIN_PLUGIN_IDS[domain])
   ];
   for (const pluginId of runtimePluginIds) {
     factories.push([pluginId, ({ entry }) => createFirstPartyRuntimeComponent(entry.pluginId)]);

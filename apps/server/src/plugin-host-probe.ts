@@ -3,6 +3,7 @@ import type {
   ContributionProbeResultV1,
   JsonObject,
   JsonSchema,
+  RunSurfaceV1,
   WorkflowContributionV1
 } from "@hearth/plugin-api";
 import type { PluginHost } from "./plugin-host.ts";
@@ -20,6 +21,20 @@ export interface PluginProbeResult {
   ok: boolean;
   checks: PluginProbeCheck[];
 }
+
+/** Conservative surface used to evaluate a tool's own `enabled` predicate. */
+const PROBE_SURFACE: RunSurfaceV1 = {
+  taskId: null,
+  taskKind: "",
+  taskTitle: "",
+  taskGoal: "",
+  goalId: null,
+  contextPackId: null,
+  mcpServerIds: [],
+  networkHosts: [],
+  mode: "build",
+  executorId: null
+};
 
 function minimalProbeInput(schema: JsonSchema | undefined): unknown {
   if (!schema || typeof schema !== "object") return {};
@@ -152,6 +167,22 @@ export async function probePlugin(host: PluginHost, pluginId: string): Promise<P
     const runtimeTool = capability.toolEntries.find((item) => item.pluginId === entry.pluginId && item.contribution.descriptor.name === declared.name);
     if (!runtimeTool) {
       checks.push({ id: `tool:${declared.name}`, status: "failed", message: "manifest 声明了工具，但运行时没有可用实现" });
+      continue;
+    }
+    if (runtimeTool.contribution.descriptor.requiresRunScope) {
+      checks.push({
+        id: `tool:${declared.name}`,
+        status: "skipped",
+        message: "工具依赖运行期上下文（任务、目标、上下文包或浏览器会话），probe 不执行真实调用"
+      });
+      continue;
+    }
+    if (runtimeTool.contribution.descriptor.enabled && !runtimeTool.contribution.descriptor.enabled(PROBE_SURFACE)) {
+      checks.push({
+        id: `tool:${declared.name}`,
+        status: "skipped",
+        message: "工具在当前宿主设置下未启用，probe 跳过"
+      });
       continue;
     }
     if (runtimeTool.contribution.probe) {

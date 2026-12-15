@@ -54,6 +54,7 @@ flowchart LR
 | 关闭生命周期 | `implemented` | `apps/server/src/shutdown.ts`、`apps/server/src/app.ts` | 停止接收工作 → 冻结 trigger → 排空任务 → 释放 generation → 关资源；每阶段超时记为 unknown，不无限挂起 |
 | Shadow 比较器 | `implemented` | `apps/server/src/plugin-shadow.ts`、`packages/plugin-api/src/snapshot.ts` | 静态装配与 generation 的工具、执行器、提示词等能力做结构化 diff；`HEARTH_PLUGIN_SHADOW_POLICY=strict` 时缺项阻断提交。静态装配本身尚未删除 |
 | 工具、模型、提示词和执行器贡献 | `implemented` | `apps/server/src/plugin-tools.ts`、`apps/server/src/plugin-first-party-runtime.ts` | 第一方和插件贡献走同一运行时集合 |
+| 域工具贡献 | `implemented` | `apps/server/src/plugin-domain-tools.ts`、`apps/server/src/plugin-run-scope.ts` | `personal`、`memory`、`context`、`webSearch`、`browser`、`library`、`skills` 七个域以 generation 贡献注册真实工具；运行期数据（任务、上下文包、浏览器会话）经 `PluginRunScope` 按 runId 注入 |
 | 动态执行器工具边界 | `implemented` | `apps/server/src/executor-tool-gateway.ts` | 受控执行器调用经过 prepare、dispatch、settle 账本 |
 | 插件路由网关 | `implemented` | `apps/server/src/plugin-routes.ts` | 固定 Fastify 分发入口解析活动 generation 的贡献 |
 | UI contribution | `implemented` | `apps/web/src/lib/plugin-contributions.tsx` | 十个固定 slot。宿主解释本地 renderer 和第一方白名单组件 |
@@ -93,6 +94,12 @@ flowchart LR
 `HearthPluginRuntime` 持有 Cordis 根 Context。每个 `mount()` 创建独立 Fiber，manifest 的 required Service 被转换成 Cordis `inject` 键。依赖缺失时 Fiber 保持 `pending`，Provider 出现后 Cordis 重新激活依赖组件，Provider 消失后依赖组件进入卸载流程。
 
 挂载循环对插件 ID 没有知识。`PluginHost` 只查询 `FirstPartyComponentRegistry`：命中就挂载对应组件，未命中则按 manifest 的 `pluginType` 选择声明式组件、Node Worker 或动态入口。新增一个内置能力等于新增一条注册表项和一个 generation entry，不需要修改挂载循环。声明为 `host` 的插件必须由解析表提供组件：没有解析器时在激活阶段产生 `PLUGIN_COMPONENT_UNRESOLVED` 诊断并使该 generation 激活失败（optional entry 也会失败），而不是静默跳过。内核与领域服务 ID 仍在初始化、保护性移除和 generation 校验中显式引用。
+
+### 3.6 域工具与运行期作用域
+
+域插件在 mount 时注册真实 `AgentTool`，工具定义只依赖宿主单例；每次调用需要的运行期数据由 `PluginRunScope` 提供。调度器在 run 开始时把任务、运行 ID、输出目录、目标、上下文包、MCP 选择写入作用域，run 结束（`run-task` 的 finally）释放该任务的全部作用域。工具通过调用上下文里的 `runId`（缺失时回退到任务最近一次 run）解析作用域；没有作用域的调用（内核 `hearth.tools.invoke`、workflow step）返回结构化 `RUN_SCOPE_MISSING`，不会让进程崩溃。
+
+工具面按运行上下文裁剪：`ToolDescriptorV1.enabled(surface)` 在构造 run 工具面时求值，`surface` 携带任务类型、目标、上下文包、MCP 选择和网络权限。因此 `web_search` 只在联网检索设置开启且任务确实需要公开检索时出现，`expand_ref` 只在有上下文包时出现。`requiresRunScope` 的工具在 probe 阶段标记为 skipped，不做无上下文的真实调用。
 
 | Hearth 状态 | Cordis Fiber 状态 | 含义 |
 |---|---|---|
@@ -301,7 +308,7 @@ flowchart TD
 
 以下内容仍是 `partial` 或 `design intent`。
 
-- Browser、Memory、Library、Jobs、MCP、Skills、Subagents 等领域对象主要由静态内核对象执行。插件 entry 目前主要控制 generation 可见性和第一方贡献挂载，尚未全部成为独立可替换 Provider。
+- 目标、后台作业、MCP 选择与子 Agent 委派的工具仍按 run 组装：它们的可用性取决于任务的目标 ID、所选 MCP 服务器和团队模式，无法只靠 generation 快照表达。迁移到统一的 run-scoped 贡献是下一步。
 - Cordis isolate 与 intercept 由底层库提供，但 Hearth 公共投影没有暴露独立动作，兼容测试尚未覆盖所有 Fiber 过渡状态。
 - Worker isolation 是故障与生命周期隔离。它没有提供抵御恶意 Node 代码的完整沙箱。
 - 真实模型 smoke 尚未执行。三个中文自然语言验收尚未完成。

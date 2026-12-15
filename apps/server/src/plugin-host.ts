@@ -62,6 +62,7 @@ import {
   type FirstPartyComponentOverrides,
   type FirstPartyComponentRegistry
 } from "./plugin-first-party-components.ts";
+import type { DomainToolSources } from "./plugin-domain-tools.ts";
 
 export {
   BuildApprovalRequiredError,
@@ -89,6 +90,8 @@ export interface PluginHostOptions {
   mode?: PluginRuntimeMode;
   executorSettingsPath?: string;
   kernelServices?: KernelServiceSources;
+  /** Host services that back the generation-pinned domain tools. */
+  domainSources?: DomainToolSources;
   /** Extra first-party component resolvers; a later entry wins over a built-in one. */
   firstPartyComponents?: FirstPartyComponentOverrides;
   now?: () => Date;
@@ -216,7 +219,9 @@ export class PluginHost {
   private readonly profilePath: string;
   private readonly executorSettingsPath: string;
   private readonly kernelServices: KernelServiceSources;
-  private readonly firstPartyComponents: FirstPartyComponentRegistry;
+  private domainSources: DomainToolSources | undefined;
+  private readonly firstPartyOverrides: FirstPartyComponentOverrides | undefined;
+  private firstPartyComponents: FirstPartyComponentRegistry;
   private readonly secretBox: SecretBox;
 
   constructor(options: PluginHostOptions) {
@@ -227,9 +232,9 @@ export class PluginHost {
     this.hearthVersion = options.hearthVersion ?? "0.9.1";
     this.executorSettingsPath = options.executorSettingsPath ?? join(options.dataDir, "executor-settings.json");
     this.kernelServices = options.kernelServices ?? {};
-    this.firstPartyComponents = options.firstPartyComponents
-      ? createDefaultFirstPartyComponentRegistry({ kernelServices: this.kernelServices, overrides: options.firstPartyComponents })
-      : createDefaultFirstPartyComponentRegistry({ kernelServices: this.kernelServices });
+    this.domainSources = options.domainSources;
+    this.firstPartyOverrides = options.firstPartyComponents;
+    this.firstPartyComponents = this.buildFirstPartyComponents();
     this.secretBox = options.secretBox ?? SecretBox.fromKeyFile(join(options.dataDir, "plugins", "plugin-master.key"));
     const pluginDir = join(options.dataDir, "plugins");
     this.profilePath = join(pluginDir, PLUGIN_PROFILE_FILENAME);
@@ -250,6 +255,27 @@ export class PluginHost {
 
   get generation(): HearthGenerationV1 | null {
     return this.manager.generation;
+  }
+
+  private buildFirstPartyComponents(): FirstPartyComponentRegistry {
+    return createDefaultFirstPartyComponentRegistry({
+      kernelServices: this.kernelServices,
+      ...(this.domainSources ? { domainSources: this.domainSources } : {}),
+      ...(this.firstPartyOverrides ? { overrides: this.firstPartyOverrides } : {})
+    });
+  }
+
+  /**
+   * Attach the services that back generation-pinned domain tools.
+   *
+   * The runtime app builds those services after the plugin host exists (the
+   * scheduler owns browser sessions), so the host accepts them once, before
+   * initialization, and rebuilds the first-party component table.
+   */
+  attachDomainSources(sources: DomainToolSources): void {
+    if (this.initialized) throw new Error("PluginHost 已初始化，不能再替换领域工具源");
+    this.domainSources = sources;
+    this.firstPartyComponents = this.buildFirstPartyComponents();
   }
 
   get generationId(): string | null {
@@ -298,7 +324,8 @@ export class PluginHost {
     await this.recordPackageRecovery(packageRecovery);
     const loadedRequest = jsonRequest(this.profilePath) ?? requestFromGeneration(this.manager.generation);
     this.request = ensureKernelServices(ensureBuiltinToolsPlugin(ensureFirstPartyRuntimePlugins(
-      this.hydrateRequestPatchFiles(loadedRequest)
+      this.hydrateRequestPatchFiles(loadedRequest),
+      this.domainSources
     )));
     const hasKernelServices = this.manager.generation?.entries.some((entry) => (entry.pluginId === KERNEL_SERVICES_PLUGIN_ID || entry.pluginId === DOMAIN_SERVICES_PLUGIN_ID) && entry.enabled && entry.activation !== "rejected");
     if (!this.manager.generation || !hasKernelServices) {

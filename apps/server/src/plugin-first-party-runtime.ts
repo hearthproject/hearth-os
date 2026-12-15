@@ -13,6 +13,12 @@ import type {
 } from "@hearth/plugin-api";
 import { builtinPluginManifest } from "./plugin-tools.ts";
 import {
+  GENERATION_TOOL_DOMAINS,
+  domainToolDescriptors,
+  type DomainToolSources,
+  type GenerationToolDomain
+} from "./plugin-domain-tools.ts";
+import {
   nativeSystemPromptSectionsFor,
   type NativeSystemPromptBuildInput
 } from "./native-executor.ts";
@@ -45,6 +51,11 @@ export const FIRST_PARTY_MODELS_PLUGIN_ID = "hearth.models";
 export const FIRST_PARTY_PROMPTS_PLUGIN_ID = "hearth.prompts";
 export const FIRST_PARTY_HOOKS_PLUGIN_ID = "hearth.hooks-compat";
 export const NATIVE_SYSTEM_PROMPT_ID = "hearth.prompt.native-system";
+
+/** True when the domain contributes its tools through the generation registry. */
+export function isGenerationToolDomain(domain: FirstPartyDomain): domain is GenerationToolDomain {
+  return (GENERATION_TOOL_DOMAINS as readonly string[]).includes(domain);
+}
 
 
 type ExecutorDescriptor = Pick<
@@ -164,7 +175,7 @@ export function firstPartyHooksManifest(): HearthPluginManifestV1 {
   return manifest;
 }
 
-export function firstPartyDomainManifest(domain: FirstPartyDomain): HearthPluginManifestV1 {
+export function firstPartyDomainManifest(domain: FirstPartyDomain, sources?: DomainToolSources): HearthPluginManifestV1 {
   const descriptions: Record<FirstPartyDomain, string> = {
     personal: "Personal context and ontology read tools.",
     memory: "Memory proposal and review tools.",
@@ -184,6 +195,9 @@ export function firstPartyDomainManifest(domain: FirstPartyDomain): HearthPlugin
   manifest.permissions.hostCode = true;
   manifest.riskLevel = domain === "browser" || domain === "subagents" ? "critical" : "high";
   manifest.configSchema = { type: "object", additionalProperties: false };
+  if (sources && isGenerationToolDomain(domain)) {
+    manifest.contributions.tools = domainToolDescriptors(domain, sources);
+  }
   return manifest;
 }
 
@@ -232,14 +246,17 @@ function ensureHostEntry(
   return request;
 }
 
-export function ensureFirstPartyRuntimePlugins(request: PluginGenerationRequestV1): PluginGenerationRequestV1 {
+export function ensureFirstPartyRuntimePlugins(
+  request: PluginGenerationRequestV1,
+  sources?: DomainToolSources
+): PluginGenerationRequestV1 {
   const next = structuredClone(request);
   for (const executorId of LEGACY_EXECUTOR_IDS) ensureHostEntry(next, executorManifest(executorId));
   ensureHostEntry(next, firstPartyModelsManifest());
   ensureHostEntry(next, firstPartyPromptsManifest());
   ensureHostEntry(next, firstPartyHooksManifest());
   for (const domain of Object.keys(FIRST_PARTY_DOMAIN_PLUGIN_IDS) as FirstPartyDomain[]) {
-    ensureHostEntry(next, firstPartyDomainManifest(domain));
+    ensureHostEntry(next, firstPartyDomainManifest(domain, sources));
   }
   return next;
 }

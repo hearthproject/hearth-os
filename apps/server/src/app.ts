@@ -12,7 +12,9 @@ import { HearthStore, type PageOptions } from "@hearth/eventlog";
 import { installBackgroundTaskRegistry } from "./background-tasks.ts";
 import { loadCodexProfile, runCodex } from "@hearth/codex-executor";
 import { z } from "zod";
-import { ARTIFACT_DIR, ATTACHMENT_DIR, BACKUP_DIR, CODEX_HOME_DIR, CONTEXT_BLOB_DIR, DATA_DIR, DB_PATH, DEVICE_FRAME_DIR, DOSSIER_DIR, DSH_HOME_DIR, EXECUTOR_HOME_DIR, EXECUTOR_SETTINGS_PATH, HANDOFF_DIR, LIBRARY_MODEL_DIR, MASTER_KEY_PATH, MODEL_SETTINGS_PATH, REPO_ROOT, SKILL_DIR, SOURCE_CONTENT_DIR, SUPERVISION_PATH, WEB_DIST, WORKSPACE_DIR, WORKSTYLE_PATH } from "./config.ts";
+import { ARTIFACT_DIR, ATTACHMENT_DIR, BACKUP_DIR, BROWSER_RECIPE_DIR, CODEX_HOME_DIR, CONTEXT_BLOB_DIR, DATA_DIR, DB_PATH, DEVICE_FRAME_DIR, DOSSIER_DIR, DSH_HOME_DIR, EXECUTOR_HOME_DIR, EXECUTOR_SETTINGS_PATH, HANDOFF_DIR, LIBRARY_MODEL_DIR, MASTER_KEY_PATH, MODEL_SETTINGS_PATH, REPO_ROOT, SKILL_DIR, SOURCE_CONTENT_DIR, SUPERVISION_PATH, WEB_DIST, WORKSPACE_DIR, WORKSTYLE_PATH } from "./config.ts";
+import { expandRefTool } from "./scheduler/runtime-events.ts";
+import type { DomainToolSources } from "./plugin-domain-tools.ts";
 import { registerChatRoutes } from "./chat-routes.ts";
 import { EvidenceStore } from "./evidence/store.ts";
 import { PricingRegistry } from "./evidence/pricing.ts";
@@ -327,7 +329,6 @@ export async function buildServer(options: BuildServerOptions = {}) {
       mcp: mcpServers
     }
   });
-  await pluginHost.initialize();
   service.setGenerationIdProvider(() => pluginHost.generationId);
   const pluginAutomations = new PluginAutomationService({ host: pluginHost, service });
   const unsubscribePluginOperations = pluginHost.onOperation((event) => {
@@ -597,6 +598,28 @@ export async function buildServer(options: BuildServerOptions = {}) {
       kick: () => scheduler.kick()
     });
   }
+  // The plugin host builds its first generation from the pinned domain tools, so
+  // it is initialized only after every backing service (including the browser
+  // sessions owned by the scheduler) exists.
+  const browserToolSources = scheduler?.browserToolSources ?? null;
+  const domainSources: DomainToolSources = {
+    service,
+    ontology,
+    memory,
+    library,
+    skills,
+    webSearch,
+    browserSessions: browserToolSources?.sessions ?? null,
+    browserEvidence: browserToolSources?.evidence ?? null,
+    browserRecipesDir: BROWSER_RECIPE_DIR,
+    expandRefTool: (packId) => expandRefTool({ contextBroker }, packId),
+    emitEvent: (type, payload, context) => {
+      const event = store.appendEvent({ type, taskId: context.taskId, runId: context.runId, payload });
+      service.bus.publish(event);
+    }
+  };
+  pluginHost.attachDomainSources(domainSources);
+  await pluginHost.initialize();
   const schedules = new ScheduleService({ service, executorAvailable: executorHealth });
   const maintenance = new MaintenanceService({
     service,

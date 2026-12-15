@@ -23,7 +23,7 @@ import { actionDigest, decideActionPolicy, resolveAction, type ActionFileTarget,
 import { createFileArtifact, missingExpectedOutputs, publishArtifacts } from "../artifacts.ts";
 import { FIRST_PARTY_DOMAIN_PLUGIN_IDS, type FirstPartyDomain } from "../plugin-first-party-runtime.ts";
 import { diffWorkspace, formatChangeManifest, snapshotWorkspace, type WorkspaceSnapshot } from "../change-manifest.ts";
-import { BROWSER_ENABLED, BROWSER_EVIDENCE_DIR, BROWSER_EXTENSION_TOKEN_PATH, BROWSER_MCP_OUTPUT_DIR, BROWSER_PROFILE_DIR, BROWSER_RECIPE_DIR, BROWSER_STATE_PATH, CONTEXT_BLOB_DIR, DOSSIER_DIR, EXECUTOR_SETTINGS_PATH, GIT_CACHE_DIR, MASTER_KEY_PATH, MODEL_SETTINGS_PATH, REPO_ROOT, SOURCE_CONTENT_DIR, WORKSPACE_DIR } from "../config.ts";
+import { BROWSER_EVIDENCE_DIR, BROWSER_EXTENSION_TOKEN_PATH, BROWSER_MCP_OUTPUT_DIR, BROWSER_PROFILE_DIR, BROWSER_STATE_PATH, CONTEXT_BLOB_DIR, DOSSIER_DIR, EXECUTOR_SETTINGS_PATH, GIT_CACHE_DIR, MASTER_KEY_PATH, MODEL_SETTINGS_PATH, REPO_ROOT, SOURCE_CONTENT_DIR, WORKSPACE_DIR } from "../config.ts";
 import { DossierStore } from "../dossier.ts";
 import { rememberSystemContext } from "../system-context-registry.ts";
 import { TenantError, TenantRegistry } from "../tenants/quota.ts";
@@ -31,7 +31,6 @@ import { BrowserEvidenceStore } from "../browser-evidence.ts";
 import { BrowserService } from "../browser-service.ts";
 import { BrowserSessionManager, redactBrowserUrl, type BrowserTakeoverKind } from "../browser-session.ts";
 import { SecretBox } from "../secrets.ts";
-import { createBrowserTools } from "../browser-tools.ts";
 import { browserToolSecrets, redactBrowserToolArguments, redactKnownSecrets, sanitizeNativeCheckpoint } from "../browser-redaction.ts";
 import { ContextService, estimateTokens } from "../context.ts";
 import { DelegationError, DelegationService } from "../delegation.ts";
@@ -63,12 +62,9 @@ import type { DegradationDirective } from "../evidence/cost.ts";
 import type { EffectiveHarnessConfig } from "../evidence/variant.ts";
 import { ContextBroker } from "../context-broker.ts";
 import type { LibraryService } from "../library/service.ts";
-import { createLibraryTools } from "../library/tools.ts";
 import type { LibraryMcpLaunch } from "../library/mcp-runtime.ts";
 import { mcpBridgeLaunch } from "../mcp-bridge-runtime.ts";
 import { OntologyService } from "../ontology.ts";
-import { createPersonalReadTools } from "../personal-tools.ts";
-import { createMemoryProposalTools } from "../memory-tools.ts";
 import { createAgentTool, createSubagentResumeHandler, createSubagentTool, MAX_SUBAGENTS, MAX_TOTAL_SUBAGENTS, type SubagentFinishedInfo } from "../subagents.ts";
 import { agentModePrompt, resolveAgentMode, TEAM_AGENT_TYPES, TEAM_RECEIPT_SCHEMA, type AgentModeResolution } from "../agent-mode.ts";
 import { teamCapabilityFor } from "../team-capability.ts";
@@ -78,14 +74,14 @@ import { OntologyWriter } from "../ontology-writer.ts";
 import { chatModelConfigured, loadModelSettings, type ModelSettings } from "../model-settings.ts";
 import { prepareTaskRuntime, type RuntimePreparation } from "../runtime.ts";
 import type { HearthService } from "../service.ts";
-import { createControlGoalTools } from "../goal-tools.ts";
 import type { GoalService } from "../goals.ts";
 import { buildPlanningPrompt, type PlanService } from "../plans.ts";
 import { buildDeliveryRepairPrompt, buildTaskPrompt, prepareWorkspace, UnsupportedInputError, type PreparedWorkspace, type TaskApprovalKind } from "../workspace.ts";
 import { wantsDirectFileRead, wantsPublicWebResearch, wantsScreenshot } from "../task-intent.ts";
 import type { WebSearchService } from "../web-search.ts";
 import type { SkillService } from "../skills/service.ts";
-import { createSkillTools } from "../skill-tools.ts";
+import { registerPluginRunScope } from "../plugin-run-scope.ts";
+import { createControlGoalTools } from "../goal-tools.ts";
 import { SqliteOperationLedger } from "../sqlite-operation-ledger.ts";
 import { TaskWorktreeService } from "../worktrees.ts";
 import { getBackgroundTaskRegistry } from "../background-tasks.ts";
@@ -377,19 +373,34 @@ export async function runAttempt(host: SchedulerHost, input: {
       }
       const domainEnabled = (domain: FirstPartyDomain): boolean => activeDomains.has(domain);
       const extraNativeTools: import("@hearth/agent-runtime").AgentTool[] = [];
-      if (domainEnabled("personal")) {
-        extraNativeTools.push(...createPersonalReadTools({
-          service: host.service,
-          ontology: host.ontology
+      const selectedMcpIds = [...new Set(task.mcpServerIds ?? [])];
+      const allowWebResearch = wantsPublicWebResearch(`${task.title}\n${task.goal}`) || task.networkHosts.includes("*");
+      registerPluginRunScope({
+        runId,
+        taskId,
+        generationId: pinnedGenerationId,
+        task,
+        outDir: prepared.outDir,
+        goalId: task.goalId ?? null,
+        contextPackId,
+        mcpServerIds: selectedMcpIds,
+        allowWebResearch
+      });
+      if (host.pluginHost) {
+        extraNativeTools.push(...createPluginAgentTools(host.pluginHost, task.generationId, {
+          taskId,
+          taskKind: task.taskKind ?? "general",
+          taskTitle: task.title,
+          taskGoal: task.goal,
+          goalId: task.goalId ?? null,
+          contextPackId,
+          mcpServerIds: selectedMcpIds,
+          networkHosts: [...task.networkHosts],
+          mode: task.mode ?? "build",
+          executorId
         }));
       }
-      if (domainEnabled("memory")) {
-        extraNativeTools.push(...createMemoryProposalTools({ memory: host.memory, taskId, runId }));
-      }
-      if (host.pluginHost) {
-        extraNativeTools.push(...createPluginAgentTools(host.pluginHost, task.generationId));
-      }
-      const selectedMcpIds = [...new Set(task.mcpServerIds ?? [])];
+      if (host.backgroundTools) extraNativeTools.push(...host.backgroundTools.toolsFor(task));
       if (domainEnabled("goals") && task.goalId && host.goals) {
         extraNativeTools.push(...createControlGoalTools({
           goals: host.goals,
@@ -398,30 +409,10 @@ export async function runAttempt(host: SchedulerHost, input: {
           outDir: prepared.outDir
         }));
       }
-      if (domainEnabled("context") && contextPackId && host.contextBroker) extraNativeTools.push(host.expandRefTool(contextPackId));
-      if (host.backgroundTools) extraNativeTools.push(...host.backgroundTools.toolsFor(task));
-      if (domainEnabled("webSearch") && host.webSearch && host.webSearch.view().enabled && (wantsPublicWebResearch(`${task.title}\n${task.goal}`) || task.networkHosts.includes("*"))) {
-        extraNativeTools.push(host.webSearch.tool());
-      }
-      if (domainEnabled("browser") && BROWSER_ENABLED) {
-        extraNativeTools.push(...createBrowserTools({
-          taskId,
-          runId,
-          sessions: host.browserSessions,
-          evidence: host.browserEvidence,
-          recipesDir: BROWSER_RECIPE_DIR,
-          onEvent: (type, payload) => {
-            const event = host.service.store.appendEvent({ type, taskId, runId, payload });
-            host.service.bus.publish(event);
-          }
-        }));
-      }
       let subagentManager: SubagentTaskManager | undefined;
       const observedTeamMembers = new Set<string>();
       const effectiveHarness = host.evidence?.effectiveConfigForTask(task);
       const ledgerForTask = effectiveHarness?.ledgerMode === "off" ? undefined : host.operationLedger;
-      if (domainEnabled("library") && host.library) extraNativeTools.push(...createLibraryTools(host.library));
-      if (domainEnabled("skills") && host.skills) extraNativeTools.push(...createSkillTools({ skills: host.skills, taskId, runId }));
       if (domainEnabled("mcp") && host.mcpServers) {
         try {
           extraNativeTools.push(...createMcpTools(host.mcpServers, selectedMcpIds));

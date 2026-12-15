@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### 域工具改为 generation 固定贡献
+
+- `personal`、`memory`、`context`、`webSearch`、`browser`、`library`、`skills` 七个域的工具不再由调度器内联拼装，而是由对应 `hearth.domain.*` 插件在挂载时注册为 generation 贡献；禁用某个域插件后，新 generation 不再出现其工具，固定旧 generation 的任务仍可用。
+- 新增 `PluginRunScope`：run 开始时登记任务、目标、上下文包、MCP 选择与浏览器会话，工具按 `runId` 解析，run 结束时释放；没有作用域的调用返回结构化 `RUN_SCOPE_MISSING`。
+- 工具描述新增 `enabled(surface)` 与 `requiresRunScope`：`web_search`、`expand_ref` 等按任务上下文裁剪可见性，probe 不再对依赖运行期上下文的工具做无意义调用。
+- 新增 `plugin-tool-bridge.ts` 统一 `AgentTool` 与插件工具贡献的双向转换，内置工具与域工具共用一套描述符与执行桥。
+- 插件宿主初始化推迟到领域服务（含调度器持有的浏览器会话）就绪之后；测试或嵌入方未注入领域服务时，域插件产生 `DOMAIN_SOURCES_UNAVAILABLE` 诊断而不是让 generation 失败。
+
 ### 插件宿主拆分与第一方组件解析表
 
 - `plugin-host.ts` 拆成宿主生命周期、generation 挂载、能力 probe 三部分，挂载与 probe 不再与宿主生命周期耦合；文件回到文件大小门禁以内。

@@ -904,7 +904,10 @@ export function buildHandoffPrompt(host: SchedulerHost, task: TaskRecord, prepar
     };
 }
 
-export function expandRefTool(host: SchedulerHost, packId: string): import("@hearth/agent-runtime").AgentTool {
+export function expandRefTool(
+  host: { contextBroker: import("../context-broker.ts").ContextBroker | null },
+  packId: string
+): import("@hearth/agent-runtime").AgentTool {
     return {
       definition: {
         name: "expand_ref",
@@ -1004,7 +1007,6 @@ export function refreshTaskSummary(host: SchedulerHost, taskId: string, options:
     });
     host.summaryTasks.add(promise);
 }
-
 
 
 

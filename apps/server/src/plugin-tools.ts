@@ -2,8 +2,6 @@ import { randomUUID } from "node:crypto";
 import type {
   AgentTool,
   AgentToolContext,
-  AgentToolEffect,
-  AgentToolResource,
   AgentToolResult
 } from "@hearth/agent-runtime";
 import type {
@@ -11,11 +9,11 @@ import type {
   PluginChangePlanV1,
   PluginGenerationRequestV1,
   PromptSectionContributionV1,
-  RuntimeToolContributionV1,
-  ToolDescriptorV1
+  RunSurfaceV1
 } from "@hearth/plugin-api";
 import { diffGenerations } from "@hearth/plugin-manager";
 import { StaleGenerationError, type PluginHost } from "./plugin-host.ts";
+import { agentToolForContribution } from "./plugin-tool-bridge.ts";
 
 const PLUGIN_INSPECT_ACTIONS = [
   "list_capabilities",
@@ -406,87 +404,27 @@ export function createPluginCustomizerTool(host: PluginHost, generationId: strin
   };
 }
 
-function agentEffect(descriptor: ToolDescriptorV1): AgentToolEffect {
-  if (descriptor.effect === "read" || descriptor.effect === "none") return "read";
-  if (descriptor.effect === "write") return "local_write";
-  if (descriptor.effect === "external-side-effect") return "external_write";
-  if (descriptor.effect === "process") return "unknown";
-  return "external_write";
-}
-
-function agentResources(descriptor: ToolDescriptorV1): AgentToolResource[] {
-  const resources = new Set<AgentToolResource>();
-  for (const resource of descriptor.resources) {
-    if (["filesystem", "network", "process", "browser", "screen", "desktop", "memory", "task", "user"].includes(resource)) {
-      resources.add(resource as AgentToolResource);
-    }
-  }
-  return [...resources];
-}
-
-function runtimeAgentTool(pluginId: string, contribution: RuntimeToolContributionV1, generationId: string): AgentTool {
-  const descriptor = contribution.descriptor;
-  return {
-    definition: {
-      name: descriptor.name,
-      description: `[${pluginId}] ${descriptor.description}`,
-      parameters: descriptor.parameters,
-      executionMode: descriptor.effect === "read" || descriptor.effect === "none" ? "parallel" : "sequential",
-      timeoutMs: descriptor.timeoutMs,
-      effect: agentEffect(descriptor),
-      ...(descriptor.effectForArgs
-        ? { effectForArgs: (argumentsValue: unknown) => agentEffect({ ...descriptor, effect: descriptor.effectForArgs!(argumentsValue) }) }
-        : {}),
-      idempotency: descriptor.idempotency === "none" ? "non-idempotent"
-        : descriptor.idempotency === "not-supported" ? "non-idempotent"
-          : descriptor.idempotency === "required" ? "at-most-once" : "idempotent",
-      resources: agentResources(descriptor),
-      approval: descriptor.approval === "always" ? "always" : descriptor.approval === "policy" ? "on-write" : "never",
-      audited: descriptor.audited
-    },
-    async execute(input, context): Promise<AgentToolResult> {
-      try {
-        const result = await contribution.execute(input, {
-          taskId: context.taskId ?? null,
-          runId: context.runId ?? null,
-          generationId,
-          signal: context.signal,
-          workspaceRoot: context.workspaceRoot,
-          outDir: context.outDir,
-          goalRoot: context.goalRoot ?? null,
-          fullAccess: context.fullAccess === true || context.permissions.fullAccess === true,
-          mode: context.mode ?? "build",
-          permissions: {
-            readRoots: context.permissions.readRoots,
-            writeRoots: context.permissions.writeRoots,
-            networkHosts: context.permissions.networkHosts,
-            tools: context.permissions.tools,
-            approvalMode: String(context.permissions.approvalMode ?? "workspace"),
-            networkMode: String(context.permissions.networkMode ?? "deny"),
-            fullAccess: context.permissions.fullAccess === true
-          }
-        });
-        return {
-          content: result.content,
-          ...(result.isError ? { isError: true } : {}),
-          ...(result.error ? { error: { code: result.error.code as never, detail: result.error.detail } } : {}),
-          ...(result.metadata ? { metadata: result.metadata as never } : {})
-        };
-      } catch (error) {
-        return failure(error);
-      }
-    }
-  };
-}
-
-export function createPluginAgentTools(host: PluginHost, taskGenerationId?: string | null): AgentTool[] {
+/**
+ * Build the agent tool surface for one run.
+ *
+ * `surface` describes the run (task kind, goal, selected MCP servers, web
+ * research intent). Tools whose contributed definition is not available for
+ * that surface are hidden instead of being offered and then failing.
+ */
+export function createPluginAgentTools(
+  host: PluginHost,
+  taskGenerationId?: string | null,
+  surface?: RunSurfaceV1
+): AgentTool[] {
   const generationId = generationForTask(host, taskGenerationId);
   const capability = host.capabilitiesFor(generationId);
   return [
     createPluginInspectTool(host, generationId),
     createPluginManagerTool(host, generationId),
     createPluginCustomizerTool(host, generationId),
-    ...capability.toolEntries.map(({ pluginId, contribution }) => runtimeAgentTool(pluginId, contribution, generationId ?? contribution.descriptor.name))
+    ...capability.toolEntries
+      .filter(({ contribution }) => !surface || !contribution.descriptor.enabled || contribution.descriptor.enabled(surface))
+      .map(({ pluginId, contribution }) => agentToolForContribution(pluginId, contribution, generationId ?? contribution.descriptor.name))
   ];
 }
 

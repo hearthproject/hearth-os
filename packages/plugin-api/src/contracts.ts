@@ -213,11 +213,39 @@ export interface ToolDescriptorV1 {
   effect: PluginEffectKind;
   /** Dynamic effect classification for argument-dependent tools such as shell. */
   effectForArgs?: (argumentsValue: unknown) => PluginEffectKind;
+  /**
+   * Runtime availability of a contributed tool.
+   *
+   * Evaluated when a run's tool surface is built, so a plugin whose backing
+   * setting is off (or whose tool only applies to goals, web research or a
+   * selected MCP server) does not advertise the tool. Never serialized into a
+   * generation manifest.
+   */
+  enabled?: (surface: RunSurfaceV1) => boolean;
+  /**
+   * Tool needs run-scoped host data (task record, goal, context pack, MCP
+   * selection). Probes skip it instead of calling without that scope.
+   */
+  requiresRunScope?: boolean;
   idempotency: "required" | "supported" | "not-supported" | "none";
   resources: string[];
   approval: "never" | "policy" | "always";
   timeoutMs: number;
   audited: boolean;
+}
+
+/** Facts about the run that decide which contributed tools are visible. */
+export interface RunSurfaceV1 {
+  taskId: string | null;
+  taskKind: string;
+  taskTitle: string;
+  taskGoal: string;
+  goalId: string | null;
+  contextPackId: string | null;
+  mcpServerIds: string[];
+  networkHosts: string[];
+  mode: "build" | "plan";
+  executorId: string | null;
 }
 
 export interface ToolCallContextV1 {

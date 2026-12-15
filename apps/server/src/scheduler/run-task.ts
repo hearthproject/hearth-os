@@ -15,6 +15,7 @@ import type {
 } from "@hearth/agent-runtime";
 import { deserializeAgentState, inspectJournal, journalPathFor, killWindowsProcessTree, resolveDesktopFilePath, CODING_RUN_BUDGET } from "@hearth/agent-runtime";
 import { checkpointSnapshotFromEvent, RUNTIME_CHECKPOINT_EVENT, runtimeJournalEvents, SqliteRuntimeJournal } from "../sqlite-runtime-journal.ts";
+import { releasePluginRunScopesForTask } from "../plugin-run-scope.ts";
 import type { ApprovalMode, BudgetDimension, BudgetExhaustion, ContextItem, ContextSettings, ContextUsageSnapshot, DelegationJob, DelegationResult, ExecutorId, ExecutorSettings, FailureCause, FailureDiagnosis, HandoffPacket, HandoffRecord, RunBudget, RunCheckpointProof, RunCheckpointRecord, RunRecord, TaskError, TaskFollowUpRecord, TaskLease, TaskPauseResult, TaskProgressDetail, TaskRecord, TaskResumeReference, TeamOutcome } from "@hearth/core";
 import { runCodex } from "@hearth/codex-executor";
 import type { DshApprovalOutcome, DshApprovalRequest, DshContextEvent } from "@hearth/deepseek-executor";
@@ -688,6 +689,7 @@ export async function runTask(host: SchedulerHost, startingTask: TaskRecord): Pr
         }
       }
       host.finalizeDelegation(taskId, delegationJobId, delegationOwner);
+      releasePluginRunScopesForTask(taskId);
       host.controllers.delete(taskId);
       host.cancelled.delete(taskId);
       host.pauseRequested.delete(taskId);
@@ -717,6 +719,5 @@ export async function runTask(host: SchedulerHost, startingTask: TaskRecord): Pr
       }
     }
 }
-
 
 
