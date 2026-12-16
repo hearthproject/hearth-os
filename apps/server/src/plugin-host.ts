@@ -158,7 +158,22 @@ function requestFromGeneration(generation: HearthGenerationV1 | null): PluginGen
 function atomicJsonWrite(path: string, value: unknown): void {
   const temporary = `${path}.${process.pid}.${randomUUID()}.tmp`;
   writeFileSync(temporary, `${JSON.stringify(value, null, 2)}\n`, "utf8");
-  renameSync(temporary, path);
+  // Windows can transiently lock the target (antivirus, another process
+  // rewriting the same profile in tests); retry briefly instead of failing.
+  let lastError: unknown = null;
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    try {
+      renameSync(temporary, path);
+      return;
+    } catch (error) {
+      lastError = error;
+      const deadline = Date.now() + 25;
+      while (Date.now() < deadline) {
+        // brief spin: the rename is synchronous, so a timer cannot help here
+      }
+    }
+  }
+  throw lastError;
 }
 
 function jsonRequest(path: string): PluginGenerationRequestV1 | null {

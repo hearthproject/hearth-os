@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  PLUGIN_TYPES,
   createEmptyManifest,
   isValidPluginId,
   validatePluginManifestV1,
@@ -25,6 +26,15 @@ describe("plugin API manifest contracts", () => {
     const worker = validatePluginManifestV1(manifest({ pluginType: "worker" }));
     expect(worker.ok).toBe(false);
     expect(worker.errors).toContain("WORKER_ENTRY_REQUIRED");
+  });
+
+  it("only accepts implemented plugin types", () => {
+    expect(PLUGIN_TYPES).toEqual(["declarative", "worker", "host"]);
+    for (const removed of ["mcp", "ui"]) {
+      const result = validatePluginManifestV1(manifest({ pluginType: removed as never }));
+      expect(result.ok).toBe(false);
+      expect(result.errors).toContain("INVALID_PLUGIN_TYPE");
+    }
   });
 
   it("reports duplicate provision declarations and approval warnings", () => {

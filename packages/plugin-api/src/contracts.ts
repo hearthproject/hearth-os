@@ -25,7 +25,7 @@ export const PLUGIN_STATES = [
 ] as const;
 export type PluginState = (typeof PLUGIN_STATES)[number];
 
-export const PLUGIN_TYPES = ["declarative", "worker", "host", "mcp", "ui"] as const;
+export const PLUGIN_TYPES = ["declarative", "worker", "host"] as const;
 export type PluginType = (typeof PLUGIN_TYPES)[number];
 
 export const PLUGIN_ACTIVATION_RESULTS = ["active", "degraded", "rejected", "restart-required"] as const;

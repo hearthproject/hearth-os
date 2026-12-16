@@ -164,7 +164,7 @@ function mergedManifest(plan: PluginChangePlanV1, diagnostics: PluginDiagnosticV
   if (synthetic) {
     manifest.description = plan.originalGoal;
     manifest.version = "0.1.0";
-    manifest.pluginType = plan.codeFiles.length ? "worker" : plan.ui.length ? "ui" : "declarative";
+    manifest.pluginType = plan.codeFiles.length ? "worker" : "declarative";
     manifest.source = {
       kind: "local",
       locator: `generated:${plan.planId}`,

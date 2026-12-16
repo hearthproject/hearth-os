@@ -23,7 +23,7 @@ import { actionDigest, decideActionPolicy, resolveAction, type ActionFileTarget,
 import { createFileArtifact, missingExpectedOutputs, publishArtifacts } from "../artifacts.ts";
 import { FIRST_PARTY_DOMAIN_PLUGIN_IDS, type FirstPartyDomain } from "../plugin-first-party-runtime.ts";
 import { diffWorkspace, formatChangeManifest, snapshotWorkspace, type WorkspaceSnapshot } from "../change-manifest.ts";
-import { BROWSER_EVIDENCE_DIR, BROWSER_EXTENSION_TOKEN_PATH, BROWSER_MCP_OUTPUT_DIR, BROWSER_PROFILE_DIR, BROWSER_RECIPE_DIR, BROWSER_STATE_PATH, CONTEXT_BLOB_DIR, DOSSIER_DIR, EXECUTOR_SETTINGS_PATH, GIT_CACHE_DIR, MASTER_KEY_PATH, MODEL_SETTINGS_PATH, REPO_ROOT, SOURCE_CONTENT_DIR, WORKSPACE_DIR } from "../config.ts";
+import { BROWSER_EVIDENCE_DIR, BROWSER_EXTENSION_TOKEN_PATH, BROWSER_MCP_OUTPUT_DIR, BROWSER_PROFILE_DIR, BROWSER_STATE_PATH, CONTEXT_BLOB_DIR, DOSSIER_DIR, EXECUTOR_SETTINGS_PATH, GIT_CACHE_DIR, MASTER_KEY_PATH, MODEL_SETTINGS_PATH, REPO_ROOT, SOURCE_CONTENT_DIR, WORKSPACE_DIR } from "../config.ts";
 import { DossierStore } from "../dossier.ts";
 import { rememberSystemContext } from "../system-context-registry.ts";
 import { TenantError, TenantRegistry } from "../tenants/quota.ts";
@@ -80,8 +80,7 @@ import { wantsDirectFileRead, wantsPublicWebResearch, wantsScreenshot } from "..
 import type { WebSearchService } from "../web-search.ts";
 import type { SkillService } from "../skills/service.ts";
 import { registerPluginRunScope, setPluginRunScopeSubagents } from "../plugin-run-scope.ts";
-import { createHostlessRunToolAgentTools, createRunToolAgentTools, type RunToolError } from "../plugin-domain-run-tools.ts";
-import type { DomainToolSources } from "../plugin-domain-tools.ts";
+import { createRunToolAgentTools, type RunToolError } from "../plugin-domain-run-tools.ts";
 import { SqliteOperationLedger } from "../sqlite-operation-ledger.ts";
 import { TaskWorktreeService } from "../worktrees.ts";
 import { getBackgroundTaskRegistry } from "../background-tasks.ts";
@@ -105,33 +104,6 @@ function approvalKindForTask(task: TaskRecord): TaskApprovalKind | null {
 const GOAL_TOOL_NAMES = new Set(["get_goal", "create_goal", "update_goal"]);
 /** Host tools a delegated child must never receive. */
 const CHILD_EXCLUDED_TOOL_NAMES = new Set(["plugin_manager", "plugin_customize"]);
-
-/**
- * Sources for scheduler-only embedders that run without a plugin host.
- *
- * Production always goes through the generation-pinned plugin contributions.
- */
-function hostlessDomainSources(host: SchedulerHost): DomainToolSources {
-  return {
-    service: host.service,
-    ontology: host.ontology,
-    memory: host.memory,
-    goals: host.goals ?? null,
-    mcpServers: host.mcpServers ?? null,
-    background: host.backgroundTools ?? null,
-    library: host.library ?? null,
-    skills: host.skills ?? null,
-    webSearch: host.webSearch ?? null,
-    browserSessions: host.browserSessions ?? null,
-    browserEvidence: host.browserEvidence ?? null,
-    browserRecipesDir: BROWSER_RECIPE_DIR,
-    expandRefTool: (packId) => host.expandRefTool(packId),
-    emitEvent: (type, payload, context) => {
-      const event = host.service.store.appendEvent({ type, taskId: context.taskId, runId: context.runId, payload });
-      host.service.bus.publish(event);
-    }
-  };
-}
 
 interface AttemptResult {
   status: "completed" | "waiting_input" | "waiting_approval" | "waiting_budget" | "paused" | "failed" | "cancelled";
@@ -599,20 +571,12 @@ export async function runAttempt(host: SchedulerHost, input: {
           executorEventId: `plugin:run-tools:${error.domain}:${runId}`
         });
       };
-      if (host.pluginHost) {
-        extraNativeTools.push(...await createRunToolAgentTools(
-          host.pluginHost,
-          pinnedGenerationId,
-          runToolContext,
-          reportRunToolError
-        ));
-      } else {
-        extraNativeTools.push(...createHostlessRunToolAgentTools(
-          hostlessDomainSources(host),
-          runToolContext,
-          reportRunToolError
-        ));
-      }
+      extraNativeTools.push(...await createRunToolAgentTools(
+        host.pluginHost,
+        pinnedGenerationId,
+        runToolContext,
+        reportRunToolError
+      ));
       const nativeToolPermissions = withExtraToolPermissions(nativePermissionsFor(task, prepared), extraNativeTools);
       const availableNativeTools: AgentTool[] = nativeToolCatalog({
         extraTools: extraNativeTools

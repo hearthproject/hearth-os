@@ -25,7 +25,9 @@ description: Hearth 插件契约的当前取值：manifest、HearthPluginContext
 
 ### 插件类型 `PluginType`
 
-`declarative`、`worker`、`host`、`mcp`、`ui`
+`declarative`、`worker`、`host`
+
+未实现的历史类型（`mcp`、`ui`）已移除：声明它们会在 manifest 校验阶段得到 `INVALID_PLUGIN_TYPE`。需要界面或 MCP 能力时，用 `declarative` 贡献或带入口的 `host`/`worker` 插件。
 
 ### 激活结果 `PluginActivationResult`
 
@@ -220,6 +222,7 @@ Patch 操作只有四种：`insert`、`replace`、`disable`、`remove`。`replac
 | code | 含义 |
 |---|---|
 | `INVALID_PLUGIN_MANIFEST` | manifest 校验失败 |
+| `INVALID_PLUGIN_TYPE` | `pluginType` 不是 `declarative`、`worker` 或 `host` |
 | `PLUGIN_COMPONENT_UNRESOLVED` | 宿主型插件缺少组件解析器 |
 | `PLUGIN_ENTRY_REQUIRED` | 缺少可执行入口 |
 | `DECLARATIVE_EXECUTABLE_REQUIRED` | 声明式插件声明执行型贡献 |

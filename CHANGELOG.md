@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### 收窄插件类型并移除 hostless 运行回退
+
+- `PLUGIN_TYPES` 只保留 `declarative`、`worker`、`host`；声明 `mcp` / `ui` 会在 manifest 校验阶段得到 `INVALID_PLUGIN_TYPE`。生成计划里的 UI-only 插件改为 `declarative`。
+- 删除 `createHostlessRunToolAgentTools` 与 `hostlessDomainSources`：没有插件宿主的调度器嵌入方不再走第二套域工具实现，直接得到空工具面；生产路径始终使用固定 generation 的 `runTools` 贡献。
+- 调度器与执行器矩阵测试改用真实 `PluginHost` 夹具，覆盖团队委派与计划阶段的 `agent` 工具；`native-executor` 清理未使用的静态工具导入。
+- 文档同步：插件类型、`INVALID_PLUGIN_TYPE` 错误码与无宿主行为说明。
+
 ### 插件中心改为中文分组视图
 
 - 插件中心按「能力模式 / 基础能力 / 执行器 / 领域能力 / 已安装插件」分组；每个插件只显示中文名、一句说明、来源与状态，工具、类型、风险、完整 id 收进「详情与更多操作」。

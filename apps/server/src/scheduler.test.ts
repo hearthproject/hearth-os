@@ -16,6 +16,8 @@ import { HearthService } from "./service.ts";
 import { PlanService } from "./plans.ts";
 import { DelegationService } from "./delegation.ts";
 import { MemoryService } from "./memory.ts";
+import { OntologyService } from "./ontology.ts";
+import { PluginHost } from "./plugin-host.ts";
 import { TaskLeaseService } from "./leases.ts";
 import type { ModelSettings } from "./model-settings.ts";
 import { ContextService } from "./context.ts";
@@ -81,10 +83,12 @@ describe("Hearth scheduler", () => {
     const service = setup();
     const conversation = fullConversation();
     const plans = new PlanService({ service, planRoot: join(requireTemp(), "plans") });
+    const pluginHost = await testPluginHost(service);
     let nativeCalls = 0;
     let planningTools: string[] = [];
     const scheduler = makeScheduler(service, async () => FAKE_RESULT, {
       plans,
+      pluginHost,
       modelSettingsForExecutor: () => chatSettings(),
       nativeRunner: async (options) => {
         nativeCalls += 1;
@@ -222,10 +226,12 @@ describe("Hearth scheduler", () => {
   let store: HearthStore | null = null;
   let scheduler: HearthScheduler | null = null;
   let tempDir: string | null = null;
+  const pluginHosts: PluginHost[] = [];
 
   afterEach(async () => {
     await scheduler?.stop();
     scheduler = null;
+    for (const host of pluginHosts.splice(0)) await host.close();
     store?.close();
     store = null;
     if (tempDir) rmSync(tempDir, { recursive: true, force: true });
@@ -276,7 +282,8 @@ describe("Hearth scheduler", () => {
       writeFileSync(join(options.prepared.outDir, "result.md"), "# 团队结果\n\n已完成。\n");
       return nativeResult("团队已完成");
     };
-    scheduler = makeScheduler(service, async () => FAKE_RESULT, { nativeRunner, modelSettingsPath: settingsPath });
+    const pluginHost = await testPluginHost(service);
+    scheduler = makeScheduler(service, async () => FAKE_RESULT, { nativeRunner, modelSettingsPath: settingsPath, pluginHost });
     scheduler.start();
 
     const task = service.createTask({ title: "团队任务", goal: "完成团队任务", conversationId: conversation.id });
@@ -308,7 +315,8 @@ describe("Hearth scheduler", () => {
       writeFileSync(join(options.prepared.outDir, "result.md"), "# 单 Agent\n\n已完成。\n");
       return nativeResult("单 Agent 已完成");
     };
-    scheduler = makeScheduler(service, async () => FAKE_RESULT, { nativeRunner, modelSettingsPath: settingsPath });
+    const pluginHost = await testPluginHost(service);
+    scheduler = makeScheduler(service, async () => FAKE_RESULT, { nativeRunner, modelSettingsPath: settingsPath, pluginHost });
     scheduler.start();
 
     const task = service.createTask({ title: "单 Agent", goal: "完成单 Agent 任务" });
@@ -2674,6 +2682,44 @@ describe("Hearth scheduler", () => {
     }));
   }
 
+  /**
+   * Real plugin host for tests that assert generation-pinned tools.
+   *
+   * Scheduler-only tests without a host intentionally receive no domain or
+   * delegation tools; this helper covers the tests that need them.
+   */
+  async function testPluginHost(service: HearthService): Promise<PluginHost> {
+    const host = new PluginHost({
+      store: service.store,
+      dataDir: requireTemp(),
+      hearthVersion: "0.9.1",
+      domainSources: {
+        service,
+        ontology: new OntologyService(service),
+        memory: new MemoryService(service),
+        goals: null,
+        mcpServers: null,
+        background: null,
+        library: null,
+        skills: null,
+        webSearch: null,
+        browserSessions: null,
+        browserEvidence: null,
+        browserRecipesDir: join(requireTemp(), "browser-recipes"),
+        expandRefTool: () => ({
+          definition: { name: "expand_ref", description: "fixture", parameters: { type: "object" } },
+          async execute() {
+            return { content: "fixture" };
+          }
+        }),
+        emitEvent: () => undefined
+      }
+    });
+    await host.initialize();
+    pluginHosts.push(host);
+    return host;
+  }
+
   function makeScheduler(
     service: HearthService,
     codexRunner: CodexRunner,
@@ -2694,6 +2740,7 @@ describe("Hearth scheduler", () => {
       conversationContext?: ConversationContextService;
       plans?: PlanService;
       executorSettings?: ExecutorSettings;
+      pluginHost?: PluginHost;
     } = {}
   ): HearthScheduler {
     return new HearthScheduler({
@@ -2816,5 +2863,3 @@ async function waitForDelegationStatus(store: HearthStore, jobId: string, expect
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
-
-

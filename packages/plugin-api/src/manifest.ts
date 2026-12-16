@@ -9,6 +9,7 @@ import type {
   ServiceDependencyV1,
   ServiceProvisionDeclarationV1
 } from "./contracts.ts";
+import { PLUGIN_TYPES } from "./contracts.ts";
 
 export interface PluginPlatformV1 {
   os: Array<"win32" | "darwin" | "linux" | "any">;
@@ -194,6 +195,7 @@ export function validatePluginManifestV1(manifest: HearthPluginManifestV1): Mani
   if (!VERSION_PATTERN.test(manifest.version)) errors.push("INVALID_PLUGIN_VERSION");
   if (!manifest.name.trim()) errors.push("MISSING_PLUGIN_NAME");
   if (!RANGE_PATTERN.test(manifest.hearthCompatibility)) errors.push("INVALID_HEARTH_COMPATIBILITY");
+  if (!(PLUGIN_TYPES as readonly string[]).includes(manifest.pluginType)) errors.push("INVALID_PLUGIN_TYPE");
   if (manifest.pluginType === "host" && !manifest.permissions.hostCode) errors.push("HOST_PLUGIN_PERMISSION_REQUIRED");
   if (manifest.pluginType === "worker" && !manifest.entry) errors.push("WORKER_ENTRY_REQUIRED");
   if (manifest.unloadSemantics === "restart-required" && !manifest.restartRequired) {

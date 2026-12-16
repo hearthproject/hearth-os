@@ -14,7 +14,6 @@ import {
   codingHarnessEnabled,
   codingPromptSections,
   createAgentState,
-  createBuiltinTools,
   composeTaskPromptSections,
   defaultTaskPermissions,
   executionContractPrompt,

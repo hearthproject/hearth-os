@@ -58,9 +58,7 @@ export function groupPlugins<T extends { id: string }>(plugins: readonly T[]): P
 export const PLUGIN_TYPE_LABEL: Record<PluginListEntryV1["type"], string> = {
   declarative: "声明式",
   worker: "隔离进程",
-  host: "宿主插件",
-  mcp: "MCP",
-  ui: "界面"
+  host: "宿主插件"
 };
 
 export const PLUGIN_RISK_LABEL: Record<PluginListEntryV1["riskLevel"], string> = {

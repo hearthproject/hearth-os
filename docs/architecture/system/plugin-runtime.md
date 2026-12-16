@@ -105,6 +105,8 @@ flowchart LR
 
 `runTools` 贡献用于工具集合本身取决于 run 的能力。插件在挂载时注册 `RunToolContributionV1 { id, description, create(context) }`，manifest 只声明 `{ id, description }`；调度器在 run 开始时把任务 JSON、目标、模式、执行器、团队模式、MCP 选择和信号传给 `create()`，返回的工具按贡献所属插件包成 agent 工具。工厂抛错会被聚合成 notice（`plugin:run-tools:<domain>:<runId>`），其余域继续提供工具。目标是任务级、MCP 是选择级、后台作业是运行期注册级、子 Agent 是团队模式级——四者都由插件根据 run 上下文决定是否提供工具。调度器只为子 Agent 准备 `SubagentTaskManager`、预算与授权回调，并把句柄挂到 `PluginRunScope`；具体暴露 `agent`/`delegate_task` 还是生命周期工具由 subagents 插件决定。
 
+只有调度器、没有插件宿主的嵌入方不会获得插件工具、域工具或委派工具：`createRunToolAgentTools()` 直接返回空集合。生产路径（`dsh`/桌面端/服务端）始终有 `PluginHost`，因此这一空集合只影响嵌入式测试或只跑调度器的库用法。
+
 `modes` 贡献把「标准 / 创造 / 第三方模式」做成数据而不是宿主分支。贡献声明 `toolPolicy`（`include` 为 null 表示全部、`exclude` 始终生效）、`promptSectionIds`（null 表示全部提示词段）和 `selfModification`。`createPluginAgentTools(host, generation, surface, modeId)` 先按模式过滤工具，再按 run surface 过滤可用性；`selfModification=false` 的模式不会出现 `plugin_manager` / `plugin_customize`，`plugin_inspect` 始终保留。`composePluginPromptContributions` 接受 `modeId` 并按提示词白名单裁剪。模式 id 未命中时不做任何过滤（保持宿主默认面），由调用方诊断。
 
 | Hearth 状态 | Cordis Fiber 状态 | 含义 |

@@ -75,6 +75,7 @@ describe("onboarding API", () => {
     return buildServer({
       store,
       serveWeb: false,
+      dataDir: join(root, "data"),
       masterKeyPath: join(root, "master.key"),
       modelSettingsPath: join(root, "model-settings.json"),
       executorSettingsPath: join(root, "executor-settings.json"),

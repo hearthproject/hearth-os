@@ -87,13 +87,6 @@ function runToolContribution(domain: RunToolDomain, sources: DomainToolSources):
   };
 }
 
-const DOMAIN_PLUGIN_IDS: Record<RunToolDomain, string> = {
-  goals: "hearth.domain.goals",
-  mcp: "hearth.domain.mcp",
-  jobs: "hearth.domain.jobs",
-  subagents: "hearth.domain.subagents"
-};
-
 function contributionsForDomain(
   domain: RunToolDomain,
   sources: DomainToolSources,
@@ -103,29 +96,6 @@ function contributionsForDomain(
   if (domain === "mcp") return createMcpContributions(sources, input);
   if (domain === "subagents") return createSubagentContributions(input);
   return createJobContributions(sources, input);
-}
-
-/**
- * Host-less embedders (scheduler-only tests) run the same domain factories
- * without a plugin host. Production always goes through the generation-pinned
- * `runTools` contributions.
- */
-export function createHostlessRunToolAgentTools(
-  sources: DomainToolSources,
-  input: RunToolFactoryContextV1,
-  onError?: (error: RunToolError) => void
-): AgentTool[] {
-  const tools: AgentTool[] = [];
-  for (const domain of RUN_TOOL_DOMAINS) {
-    try {
-      for (const contribution of contributionsForDomain(domain, sources, input)) {
-        tools.push(agentToolForContribution(DOMAIN_PLUGIN_IDS[domain], contribution, input.generationId));
-      }
-    } catch (error) {
-      onError?.({ domain, message: error instanceof Error ? error.message : String(error) });
-    }
-  }
-  return tools;
 }
 
 /** Register the run-scoped tool factory for one domain. */

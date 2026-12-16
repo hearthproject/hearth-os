@@ -57,7 +57,7 @@ Hearth 的能力由固定 generation 提供：工具、运行期工具工厂、�
 - `id` 只允许小写字母、数字、`.`、`_`、`-`；`version` 是 `x.y.z` 语义化版本。
 - `hearthCompatibility` 是版本区间（`^1.2.3`、`>=0.9.1`、`1.2 - 1.4` 等），与当前 Hearth 版本比较。
 - `platform.nodeRange` 决定安装与激活平台；`os`/`arch` 取 `win32|darwin|linux|any` 与 `x64|arm64|any`。
-- `pluginType` 为 `declarative`、`worker`、`host`、`mcp` 或 `ui`。`host` 类型必须 `permissions.hostCode = true`，只能由可信宿主代码提供组件。
+- `pluginType` 为 `declarative`、`worker` 或 `host`，其它值在 manifest 校验阶段被拒绝（`INVALID_PLUGIN_TYPE`）。`host` 类型必须 `permissions.hostCode = true`，只能由可信宿主代码提供组件。
 - `unloadSemantics = "restart-required"` 时必须 `restartRequired: true`；这种插件不会在线替换，需要重启宿主。
 - `permissions` 里出现 `buildScripts`、`hostCode`、`networkHosts`、`secrets` 会进入插件专用审批。
 - `contributions` 是给 probe 与 `plugin_inspect` 用的声明；运行时注册必须与声明一致，probe 会按声明逐项验证。

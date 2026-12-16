@@ -123,7 +123,7 @@ describe("preparePluginPlan", () => {
     });
 
     expect(prepared.diagnostics.filter((item) => item.severity === "error")).toEqual([]);
-    expect(prepared.manifest?.pluginType).toBe("ui");
+    expect(prepared.manifest?.pluginType).toBe("declarative");
     expect(prepared.manifest?.contributions.workflows.map((item) => item.id)).toEqual(["weekly-summary"]);
     expect(prepared.manifest?.contributions.triggers[0]).toMatchObject({ id: "weekly-cron", kind: "cron" });
     expect(prepared.manifest?.contributions.ui[0]?.slot).toBe("chat.message.cards");

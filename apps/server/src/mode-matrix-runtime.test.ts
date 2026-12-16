@@ -368,7 +368,7 @@ describe("executor × agent mode × workflow runtime matrix", () => {
 
 describe("planning and execution executor pairs at runtime", () => {
   it.each(PAIRS)("plans on %s and executes on %s", async (planningExecutor, executionExecutor) => {
-    const harness = createPairHarness(tempRoot());
+    const harness = await createPairHarness(tempRoot());
     harness.scheduler.start();
     try {
       const plan = harness.plans.create({
@@ -400,6 +400,7 @@ describe("planning and execution executor pairs at runtime", () => {
       expect(harness.service.store.listRuns(buildTask.id)[0]?.executorId).toBe(executionExecutor);
     } finally {
       await harness.scheduler.stop();
+      await harness.pluginHost.close();
       harness.store.close();
     }
   }, 30_000);
@@ -407,7 +408,7 @@ describe("planning and execution executor pairs at runtime", () => {
 
 describe("planning and execution executor pairs with Team at runtime", () => {
   it.each(PAIRS)("plans on %s with team and executes on %s with team", async (planningExecutor, executionExecutor) => {
-    const harness = createPairHarness(tempRoot(), "team");
+    const harness = await createPairHarness(tempRoot(), "team");
     harness.scheduler.start();
     try {
       const plan = harness.plans.create({
@@ -441,6 +442,7 @@ describe("planning and execution executor pairs with Team at runtime", () => {
       expect(buildTask.executorId).toBe(executionExecutor);
     } finally {
       await harness.scheduler.stop();
+      await harness.pluginHost.close();
       harness.store.close();
     }
   }, 30_000);
@@ -448,7 +450,7 @@ describe("planning and execution executor pairs with Team at runtime", () => {
 
 describe("plan retry across executors at runtime", () => {
   it("retries a failed build on a different executor without changing the approved plan", async () => {
-    const harness = createPairHarness(tempRoot());
+    const harness = await createPairHarness(tempRoot());
     harness.scheduler.start();
     try {
       const plan = harness.plans.create({
@@ -481,6 +483,7 @@ describe("plan retry across executors at runtime", () => {
       expect(harness.service.requireTask(retried.executionTaskId!).executorId).toBe("codex");
     } finally {
       await harness.scheduler.stop();
+      await harness.pluginHost.close();
       harness.store.close();
     }
   }, 30_000);
@@ -488,7 +491,7 @@ describe("plan retry across executors at runtime", () => {
 
 describe("goal executor switch with Team at runtime", () => {
   it("carries Team into the next round on a different executor", async () => {
-    const harness = createPairHarness(tempRoot(), "team");
+    const harness = await createPairHarness(tempRoot(), "team");
     harness.scheduler.start();
     try {
       const goal = harness.goals.create({
@@ -524,6 +527,7 @@ describe("goal executor switch with Team at runtime", () => {
       expect(harness.service.requireTask(task.id).executorId).toBe("codex");
     } finally {
       await harness.scheduler.stop();
+      await harness.pluginHost.close();
       harness.store.close();
     }
   }, 30_000);
@@ -531,7 +535,7 @@ describe("goal executor switch with Team at runtime", () => {
 
 describe("goal executor switches between rounds at runtime", () => {
   it.each(PAIRS)("starts on %s and switches to %s", async (initialExecutor, nextExecutor) => {
-    const harness = createPairHarness(tempRoot());
+    const harness = await createPairHarness(tempRoot());
     harness.scheduler.start();
     try {
       const goal = harness.goals.create({
@@ -587,12 +591,13 @@ describe("goal executor switches between rounds at runtime", () => {
       }
     } finally {
       await harness.scheduler.stop();
+      await harness.pluginHost.close();
       harness.store.close();
     }
   }, 30_000);
 });
 
-function createPairHarness(root: string, agentMode: "single" | "team" = "single") {
+async function createPairHarness(root: string, agentMode: "single" | "team" = "single") {
   const settingsPath = join(root, "executor-settings.json");
   fakeDshRuntime(settingsPath);
   const store = new HearthStore(":memory:");
@@ -613,6 +618,7 @@ function createPairHarness(root: string, agentMode: "single" | "team" = "single"
     conversationId: string;
     goals: GoalService;
     plans: PlanService;
+    pluginHost: PluginHost;
     scheduler: HearthScheduler;
     calls: typeof calls;
     goalId: string | null;
@@ -623,6 +629,7 @@ function createPairHarness(root: string, agentMode: "single" | "team" = "single"
     conversationId: conversation.id,
     goals: null as unknown as GoalService,
     plans: null as unknown as PlanService,
+    pluginHost: null as unknown as PluginHost,
     scheduler: null as unknown as HearthScheduler,
     calls,
     goalId: null,
@@ -670,6 +677,33 @@ function createPairHarness(root: string, agentMode: "single" | "team" = "single"
 
   const goals = new GoalService({ service, executorHealth: goalHealth, tickMs: 0, review: null });
   const plans = new PlanService({ service, planRoot: join(root, "plans") });
+  const pluginHost = new PluginHost({
+    store,
+    dataDir: join(root, "plugins"),
+    hearthVersion: "0.9.1",
+    domainSources: {
+      service,
+      ontology: new OntologyService(service),
+      memory: new MemoryService(service),
+      goals,
+      mcpServers: null,
+      background: null,
+      library: null,
+      skills: null,
+      webSearch: null,
+      browserSessions: null,
+      browserEvidence: null,
+      browserRecipesDir: join(root, "browser-recipes"),
+      expandRefTool: () => ({
+        definition: { name: "expand_ref", description: "matrix fixture", parameters: { type: "object" } },
+        async execute() {
+          return { content: "matrix fixture" };
+        }
+      }),
+      emitEvent: () => undefined
+    }
+  });
+  await pluginHost.initialize();
   const scheduler = new HearthScheduler({
     service,
     nativeRunner,
@@ -698,12 +732,14 @@ function createPairHarness(root: string, agentMode: "single" | "team" = "single"
       log: ""
     }),
     goals,
-    plans
+    plans,
+    pluginHost
   });
   goals.attachScheduler(scheduler);
   plans.attachScheduler(scheduler);
   harness.goals = goals;
   harness.plans = plans;
+  harness.pluginHost = pluginHost;
   harness.scheduler = scheduler;
   return harness;
 }
