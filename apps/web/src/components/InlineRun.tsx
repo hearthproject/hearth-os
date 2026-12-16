@@ -1,15 +1,28 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  Check,
   ChevronDown,
   ChevronRight,
+  CircleHelp,
+  Copy,
+  FilePlus,
+  FileText,
+  Globe,
+  ListTree,
   Loader2,
+  MousePointerClick,
+  Pencil,
   Play,
   RotateCcw,
-  TriangleAlert
+  Search,
+  Terminal,
+  TriangleAlert,
+  Wrench
 } from "lucide-react";
 import { api } from "../lib/api.ts";
 import { formatDuration } from "../lib/format.ts";
+import { clipOneLine, summarizeTool, toolArgsLine, type ToolSummary, type ToolSummaryInput } from "../lib/toolRow.ts";
 import type { TaskProgressDetail, TaskStatus, TaskView } from "../lib/types.ts";
 import { ApprovalCard } from "./ApprovalCard.tsx";
 import { AgentRoster } from "./AgentRoster.tsx";
@@ -48,6 +61,10 @@ const FINISHED_STATUSES: TaskStatus[] = ["completed", "cancelled"];
 interface ToolDetail {
   key: string;
   title: string;
+  /** 执行器给的原始工具名，折叠行按它选动词，展开行按它做标题。 */
+  name?: string;
+  /** 原始参数（JSON 字符串），展开卡片第一行原样展示。 */
+  args?: string;
   command?: string;
   output?: string;
   status?: string;
@@ -87,9 +104,24 @@ export const InlineRun = memo(function InlineRun({ task, defaultOpen }: { task: 
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(() => defaultOpen ?? !FINISHED_STATUSES.includes(task.status));
   const [expandedTools, setExpandedTools] = useState<Record<string, boolean>>({});
+  const [copiedTool, setCopiedTool] = useState<string | null>(null);
   const [reply, setReply] = useState("");
   const [clock, setClock] = useState(() => Date.now());
   const statusRef = useRef(task.status);
+
+  const copyTool = (tool: ToolDetail) => {
+    const line = toolArgsLine(tool) ?? tool.title;
+    const text = tool.output ? `${line}\n\n${tool.output}` : line;
+    void navigator.clipboard
+      ?.writeText(text)
+      .then(() => {
+        setCopiedTool(tool.key);
+        window.setTimeout(() => {
+          setCopiedTool((current) => (current === tool.key ? null : current));
+        }, 1_600);
+      })
+      .catch(() => undefined);
+  };
 
   const taskQuery = useQuery({
     queryKey: ["task", task.id],
@@ -291,66 +323,21 @@ export const InlineRun = memo(function InlineRun({ task, defaultOpen }: { task: 
                 <p key={entry.key} className="inline-run-trail-error"><TriangleAlert size={12} /> {entry.text}</p>
               ) : (
                 <div key={entry.key} className="inline-run-step">
-                  <button
-                    type="button"
-                    className={`inline-run-label ${entry.tools.length > 0 ? "expandable" : ""}`}
-                    onClick={() => entry.tools.length > 0 && setExpandedTools((prev) => ({ ...prev, [entry.key]: !isEntryExpanded(entry, expandedTools) }))}
-                    aria-expanded={entry.tools.length > 0 ? isEntryExpanded(entry, expandedTools) : undefined}
-                  >
-                    <span className="inline-run-label-mark" aria-hidden="true">▸</span>
-                    <span className="inline-run-label-text">{entry.text}</span>
-                    {previewForEntry(entry) && !isEntryExpanded(entry, expandedTools) && (
-                      <code className="inline-run-inline-preview" title={previewForEntry(entry)}>{clipPreview(previewForEntry(entry))}</code>
-                    )}
-                    {entry.tools[0]?.status === "failed" && entry.tools[0]?.reason && !isEntryExpanded(entry, expandedTools) && (
-                      <span className="inline-run-inline-failure" title={entry.tools[0].reason}>
-                        {clipPreview(entry.tools[0].reason)}
-                      </span>
-                    )}
-                    {entry.tools.length > 0 && (isEntryExpanded(entry, expandedTools) ? <ChevronDown size={11} /> : <ChevronRight size={11} />)}
-                  </button>
+                  <ToolRow
+                    entry={entry}
+                    expanded={isEntryExpanded(entry, expandedTools)}
+                    onToggle={() => setExpandedTools((prev) => ({ ...prev, [entry.key]: !isEntryExpanded(entry, expandedTools) }))}
+                  />
                   {isEntryExpanded(entry, expandedTools) && entry.tools.length > 0 && (
                     <div className="inline-run-detail">
                       {entry.tools.map((tool) => (
-                        <div key={tool.key} className="inline-run-tool">
-                          <div className="inline-run-tool-head">
-                            <span>{tool.title}</span>
-                            {tool.durationMs !== undefined && <span>{formatDuration(tool.durationMs)}</span>}
-                            {tool.exitCode !== undefined && <span>exit {tool.exitCode}</span>}
-                            {tool.status && <span className={tool.status === "failed" ? "failed" : ""}>{tool.status}</span>}
-                            {tool.errorCode && <span className="failed">{tool.errorCode}</span>}
-                          </div>
-                          {tool.status === "failed" && tool.reason && (
-                            <p className="inline-run-tool-reason">失败原因：{tool.reason}</p>
-                          )}
-                          {tool.command && <pre className="inline-run-command">{tool.command}</pre>}
-                          {tool.paths && tool.paths.length > 0 && (
-                            <pre className="inline-run-command">{tool.paths.join("\n")}</pre>
-                          )}
-                          {tool.images && tool.images.length > 0 && (
-                            <div className="inline-run-images">
-                              {tool.images.map((image) => {
-                                const url = api.toolImageUrl(task.id, image.path);
-                                return (
-                                  <button
-                                    key={image.path}
-                                    type="button"
-                                    className="inline-run-image"
-                                    onClick={() => window.open(url, "_blank", "noopener,noreferrer")}
-                                    title={image.alt ?? image.path}
-                                  >
-                                    <img src={url} alt={image.alt ?? image.path.split(/[\\/]/).pop() ?? image.path} loading="lazy" />
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          )}
-                          {tool.content !== undefined
-                            ? tool.markdown
-                              ? <Markdown className="chat-markdown inline-run-markdown">{tool.content}</Markdown>
-                              : <pre className="inline-run-output inline-run-output-full">{tool.content}</pre>
-                            : tool.output && <pre className="inline-run-output">{clipOutput(tool.output)}</pre>}
-                        </div>
+                        <ToolCard
+                          key={tool.key}
+                          tool={tool}
+                          taskId={task.id}
+                          copied={copiedTool === tool.key}
+                          onCopy={() => copyTool(tool)}
+                        />
                       ))}
                     </div>
                   )}
@@ -514,13 +501,156 @@ export function isEntryExpanded(entry: Extract<Entry, { type: "label" }>, expand
   return expandedTools[entry.key] ?? entry.tools.some((tool) => tool.autoExpand);
 }
 
-function previewForEntry(entry: Extract<Entry, { type: "label" }>): string {
+const TOOL_STATUS_LABELS: Record<string, string> = {
+  completed: "已完成",
+  ok: "已完成",
+  success: "已完成",
+  failed: "失败",
+  error: "失败",
+  running: "执行中",
+  started: "执行中",
+  pending: "等待中"
+};
+
+function toolStatusLabel(status: string): string {
+  return TOOL_STATUS_LABELS[status] ?? status;
+}
+
+function toolInput(tool: ToolDetail): ToolSummaryInput {
+  return {
+    name: tool.name,
+    args: tool.args,
+    command: tool.command,
+    file: tool.file,
+    paths: tool.paths
+  };
+}
+
+function toolIcon(summary: ToolSummary) {
+  switch (summary.category) {
+    case "search":
+      return <Search size={11} />;
+    case "list":
+      return <ListTree size={11} />;
+    case "read":
+      return <FileText size={11} />;
+    case "write":
+      return <FilePlus size={11} />;
+    case "edit":
+      return <Pencil size={11} />;
+    case "command":
+      return <Terminal size={11} />;
+    case "web":
+      return <Globe size={11} />;
+    case "browser":
+      return <MousePointerClick size={11} />;
+    case "ask":
+      return <CircleHelp size={11} />;
+    default:
+      return <Wrench size={11} />;
+  }
+}
+
+/** 折叠态一行：图标 + 动词 + 关键参数 +「in 路径」+ 展开箭头。 */
+function ToolRow({ entry, expanded, onToggle }: {
+  entry: Extract<Entry, { type: "label" }>;
+  expanded: boolean;
+  onToggle: () => void;
+}) {
   const tool = entry.tools[0];
-  if (!tool) return "";
-  if (tool.command) return tool.command;
-  if (tool.paths && tool.paths.length > 0) return tool.paths.join(" ");
-  if (tool.file) return tool.file;
-  return "";
+  const summary = tool ? summarizeTool(toolInput(tool)) : null;
+  const expandable = entry.tools.length > 0;
+  const failed = tool?.status === "failed";
+  return (
+    <button
+      type="button"
+      className={`inline-run-label${expandable ? " expandable" : ""}${failed ? " failed" : ""}`}
+      onClick={() => {
+        if (expandable) onToggle();
+      }}
+      aria-expanded={expandable ? expanded : undefined}
+    >
+      <span className="inline-run-label-mark" aria-hidden="true">
+        {summary ? toolIcon(summary) : "▸"}
+      </span>
+      <span className="inline-run-label-text">{summary?.verb ?? entry.text}</span>
+      {summary?.target && (
+        <code className="inline-run-label-target" title={summary.target}>
+          {summary.targetKind === "query" ? `"${clipOneLine(summary.target, 42)}"` : clipOneLine(summary.target, 56)}
+        </code>
+      )}
+      {summary?.path && (
+        <span className="inline-run-label-path" title={summary.path}>
+          in <code>{clipOneLine(summary.path, 46)}</code>
+        </span>
+      )}
+      {failed && tool?.reason && !expanded && (
+        <span className="inline-run-inline-failure" title={tool.reason}>
+          失败：{clipPreview(tool.reason)}
+        </span>
+      )}
+      {expandable && (expanded
+        ? <ChevronDown size={11} className="inline-run-label-chevron" />
+        : <ChevronRight size={11} className="inline-run-label-chevron" />)}
+    </button>
+  );
+}
+
+/** 展开态：调用行（工具名 + 原始参数）+ 输出，样式接近图 2 的终端卡片。 */
+function ToolCard({ tool, taskId, copied, onCopy }: {
+  tool: ToolDetail;
+  taskId: string;
+  copied: boolean;
+  onCopy: () => void;
+}) {
+  const call = toolArgsLine(tool);
+  return (
+    <div className={`inline-run-card${tool.status === "failed" ? " failed" : ""}`}>
+      <div className="inline-run-card-head">
+        <span className="inline-run-card-name">{tool.name ?? tool.title}</span>
+        {tool.status && <span className={tool.status === "failed" ? "failed" : ""}>{toolStatusLabel(tool.status)}</span>}
+        {tool.durationMs !== undefined && <span>{formatDuration(tool.durationMs)}</span>}
+        {tool.exitCode !== undefined && <span>exit {tool.exitCode}</span>}
+        {tool.errorCode && <span className="failed">{tool.errorCode}</span>}
+        {call && (
+          <button type="button" className="inline-run-card-copy" onClick={onCopy}>
+            {copied ? <Check size={11} /> : <Copy size={11} />}
+            {copied ? "已复制" : "复制"}
+          </button>
+        )}
+      </div>
+      {call && <pre className="inline-run-card-args" title={call}>{call}</pre>}
+      {tool.status === "failed" && tool.reason && (
+        <p className="inline-run-tool-reason">失败原因：{tool.reason}</p>
+      )}
+      {tool.paths && tool.paths.length > 0 && (
+        <pre className="inline-run-command">{tool.paths.join("\n")}</pre>
+      )}
+      {tool.images && tool.images.length > 0 && (
+        <div className="inline-run-images">
+          {tool.images.map((image) => {
+            const url = api.toolImageUrl(taskId, image.path);
+            return (
+              <button
+                key={image.path}
+                type="button"
+                className="inline-run-image"
+                onClick={() => window.open(url, "_blank", "noopener,noreferrer")}
+                title={image.alt ?? image.path}
+              >
+                <img src={url} alt={image.alt ?? image.path.split(/[\\/]/).pop() ?? image.path} loading="lazy" />
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {tool.content !== undefined
+        ? tool.markdown
+          ? <Markdown className="chat-markdown inline-run-markdown">{tool.content}</Markdown>
+          : <pre className="inline-run-output inline-run-output-full">{tool.content}</pre>
+        : tool.output && <pre className="inline-run-output">{clipOutput(tool.output)}</pre>}
+    </div>
+  );
 }
 
 function clipPreview(text: string): string {
@@ -704,6 +834,7 @@ function toolFromProgress(
 ): { phase: "start" | "done" | "single"; pairKey: string; tool: ToolDetail } | null {
   if (detail?.eventType === "tool.started") {
     const command = commandFromInput(detail.input);
+    const args = argsText(detail.input);
     const write = writePreview(detail.input, shownFiles, expectedOutputs);
     return {
       phase: "start",
@@ -711,6 +842,8 @@ function toolFromProgress(
       tool: {
         key: eventId,
         title: humanToolTitle(detail.title, message, write.file),
+        ...(detail.title ? { name: detail.title } : {}),
+        ...(args ? { args } : {}),
         ...(command ? { command } : {}),
         ...(write.file ? { file: write.file } : {}),
         ...(write.content !== undefined ? { content: write.content } : {}),
@@ -727,6 +860,7 @@ function toolFromProgress(
       tool: {
         key: eventId,
         title: humanToolTitle(detail.title, message),
+        ...(detail.title ? { name: detail.title } : {}),
         ...(plan ? { content: plan, markdown: true, autoExpand: true } : {}),
         ...(detail.status === "failed" && detail.output ? { reason: firstLine(detail.output).slice(0, 160) } : {}),
         ...(detail.errorCode ? { errorCode: detail.errorCode } : {}),
@@ -746,6 +880,7 @@ function toolFromProgress(
       tool: {
         key: eventId,
         title: humanToolTitle(detail.title, message),
+        ...(detail.title ? { name: detail.title } : {}),
         ...(detail.command ? { command: detail.command } : {}),
         ...(detail.output ? { output: detail.output } : {}),
         ...(detail.status ? { status: detail.status } : {}),
@@ -755,12 +890,15 @@ function toolFromProgress(
     };
   }
   if (kind === "dsh.tool.call") {
+    const name = toolNameFromMessage(message);
     return {
       phase: "start",
       pairKey: "dsh-tool",
       tool: {
         key: eventId,
         title: humanToolTitle(undefined, message.replace(/^调用工具：/, "工具")),
+        ...(name ? { name } : {}),
+        ...(detail?.command ? { args: detail.command } : {}),
         ...(detail?.command ? { command: detail.command } : {})
       }
     };
@@ -868,6 +1006,26 @@ function commandFromInput(input: unknown): string | undefined {
   if (typeof record.command === "string") return record.command;
   if (typeof record.path === "string") return record.path;
   return undefined;
+}
+
+/** 工具入参折成单行原始文本，用于展开卡片的第一行（形状接近 `Grep {…}`）。 */
+function argsText(input: unknown): string | undefined {
+  if (input === undefined || input === null) return undefined;
+  if (typeof input === "string") {
+    const single = firstLine(input);
+    return single ? single.slice(0, 600) : undefined;
+  }
+  try {
+    const text = JSON.stringify(input);
+    return text && text !== "{}" && text !== "[]" ? text.slice(0, 600) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function toolNameFromMessage(message: string): string | undefined {
+  const match = /^调用工具[:：]\s*(.+)$/.exec(message);
+  return match?.[1]?.trim() || undefined;
 }
 
 function parseNarration(text: string, baseKey: string): Array<Extract<Entry, { type: "narration" | "label" }>> {

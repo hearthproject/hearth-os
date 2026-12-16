@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### 流式过程行收敛为一行一个动作
+
+- 折叠行改为「动词 + 关键参数 + in 路径」：检索显示引号包住的 pattern，命令显示命令行，写入显示目标文件，MCP 工具显示「服务器/方法」，未知工具退回「已调用 <工具名>」。
+- 展开卡片第一行按 `工具名 {原始参数}` 呈现，原始输出仍在下方等宽展示，并带复制按钮；失败卡片用红边保留错误码、退出码与失败原因。
+- 归类与参数提取放进 `apps/web/src/lib/toolRow.ts`，覆盖 Grep/Read/Write/Edit/shell/fetch/browser/MCP 与参数被截断的情况。
+
 ### 安装失败矩阵与 Worker 威胁边界
 
 - 安装失败矩阵新增 Git clone 失败与 tarball 缺失两条离线用例，断言失败码为 `PACKAGE_COMMAND_FAILED` 且不残留安装 marker/staging。

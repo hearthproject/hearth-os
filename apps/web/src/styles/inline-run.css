@@ -442,18 +442,18 @@
 .inline-run-label {
   display: inline-flex;
   align-self: flex-start;
-  align-items: center;
-  gap: 5px;
+  align-items: baseline;
+  gap: 6px;
   max-width: 100%;
-  padding: 1px 4px;
+  padding: 2px 6px;
   border: 0;
-  border-radius: var(--radius);
+  border-radius: 6px;
   background: transparent;
-  color: var(--ink-tertiary);
+  color: var(--ink-secondary);
   text-align: left;
   font: inherit;
-  font-size: var(--fs-11);
-  line-height: 1.5;
+  font-size: var(--fs-12);
+  line-height: 1.55;
   cursor: default;
 }
 
@@ -463,51 +463,85 @@
 
 .inline-run-label.expandable:hover {
   background: var(--surface-sunk);
-  color: var(--ink-secondary);
+  color: var(--ink);
+}
+
+.inline-run-label.failed {
+  color: var(--risk);
 }
 
 .inline-run-label-mark {
+  display: inline-flex;
   flex: 0 0 auto;
+  align-items: center;
   color: var(--stone);
   font-size: 10px;
 }
 
 .inline-run-label-text {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  flex: 0 0 auto;
   white-space: nowrap;
 }
 
-.inline-run-inline-preview {
+.inline-run-label-target {
   min-width: 0;
   flex: 0 1 auto;
   overflow: hidden;
   color: var(--ink-tertiary);
-  font-family: var(--font-mono);
-  font-size: var(--fs-10);
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Consolas, monospace);
+  font-size: var(--fs-11);
   text-overflow: ellipsis;
   white-space: nowrap;
-  opacity: 0.9;
+}
+
+.inline-run-label-path {
+  flex: 0 1 auto;
+  overflow: hidden;
+  color: var(--ink-tertiary);
+  font-size: var(--fs-11);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.inline-run-label-path code {
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Consolas, monospace);
+  font-size: inherit;
+}
+
+.inline-run-label-chevron {
+  flex: 0 0 auto;
+  align-self: center;
+  margin-left: auto;
+  color: var(--ink-tertiary);
+  opacity: 0.65;
+}
+
+.inline-run-label.expandable:hover .inline-run-label-chevron {
+  opacity: 1;
 }
 
 .inline-run-detail {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  margin: 2px 0 5px 12px;
-  padding: 6px 8px;
-  border-radius: var(--radius);
+  margin: 3px 0 7px 16px;
+}
+
+.inline-run-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
   background: var(--surface-sunk);
 }
 
-.inline-run-tool {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+.inline-run-card.failed {
+  border-color: color-mix(in srgb, var(--risk) 45%, var(--line));
 }
 
-.inline-run-tool-head {
+.inline-run-card-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -516,8 +550,45 @@
   font-size: var(--fs-10);
 }
 
-.inline-run-tool-head .failed {
+.inline-run-card-head .failed {
   color: var(--risk);
+}
+
+.inline-run-card-name {
+  color: var(--ink);
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Consolas, monospace);
+  font-size: var(--fs-11);
+}
+
+.inline-run-card-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: auto;
+  padding: 1px 6px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ink-tertiary);
+  font: inherit;
+  font-size: var(--fs-10);
+  cursor: pointer;
+}
+
+.inline-run-card-copy:hover {
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.inline-run-card-args {
+  margin: 0;
+  overflow: hidden;
+  color: var(--ink);
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Consolas, monospace);
+  font-size: var(--fs-11);
+  line-height: 1.55;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .inline-run-command,
@@ -760,6 +831,10 @@
 .inline-run-inline-failure {
   min-width: 0;
   flex: 0 1 auto;
+  max-width: 38ch;
+  margin-left: 4px;
+  padding-left: 8px;
+  border-left: 1px solid var(--line-strong);
   overflow: hidden;
   color: var(--risk);
   font-size: var(--fs-10);
