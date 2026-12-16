@@ -189,6 +189,72 @@ describe("PluginPackageInstaller process cancellation", () => {
   );
 });
 
+describe("PluginPackageInstaller failure matrix", () => {
+  function emptyPackage(directory: string): string {
+    mkdirSync(directory, { recursive: true });
+    writeFileSync(join(directory, "package.json"), `${JSON.stringify({ name: "broken", version: "1.0.0" }, null, 2)}\n`);
+    return directory;
+  }
+
+  function assertClean(pluginRoot: string): void {
+    expect(existsSync(join(pluginRoot, "install-pending.json"))).toBe(false);
+    expect(readdirSync(join(pluginRoot, "staging"))).toHaveLength(0);
+  }
+
+  it("rejects a package without a manifest file", async () => {
+    const base = root();
+    const installer = new PluginPackageInstaller(join(base, "plugins"));
+    await expect(installer.install({ kind: "local", locator: emptyPackage(join(base, "source")) }))
+      .rejects.toMatchObject({ code: "PLUGIN_MANIFEST_NOT_FOUND" });
+    assertClean(join(base, "plugins"));
+  });
+
+  it("rejects an invalid manifest and reports the validation errors", async () => {
+    const base = root();
+    const source = emptyPackage(join(base, "source"));
+    const manifest = createEmptyManifest("sample.plugin", "Sample");
+    manifest.id = "Invalid ID";
+    writeFileSync(join(source, "hearth.plugin.json"), `${JSON.stringify(manifest, null, 2)}\n`);
+    const installer = new PluginPackageInstaller(join(base, "plugins"));
+    await expect(installer.install({ kind: "local", locator: source })).rejects.toMatchObject({
+      code: "INVALID_PLUGIN_MANIFEST"
+    });
+    assertClean(join(base, "plugins"));
+  });
+
+  it("requires explicit approval before running declared build scripts", async () => {
+    const base = root();
+    const source = fixture(join(base, "source"));
+    const manifest = JSON.parse(readFileSync(join(source, "hearth.plugin.json"), "utf8")) as Record<string, unknown>;
+    manifest.build = { scripts: ["build"], output: null, requiresBuild: true };
+    manifest.permissions = {
+      ...(manifest.permissions as Record<string, unknown>),
+      buildScripts: ["build"]
+    };
+    writeFileSync(join(source, "hearth.plugin.json"), `${JSON.stringify(manifest, null, 2)}\n`);
+    writeFileSync(join(source, "package.json"), `${JSON.stringify({
+      name: "sample-plugin",
+      version: "1.0.0",
+      type: "module",
+      scripts: { build: `${JSON.stringify(process.execPath)} -e "process.exit(0)"` }
+    }, null, 2)}\n`);
+    const installer = new PluginPackageInstaller(join(base, "plugins"));
+    await expect(installer.install({ kind: "local", locator: source })).rejects.toMatchObject({
+      code: "BUILD_NOT_APPROVED",
+      details: { pendingBuilds: ["sample.plugin@1.0.0:build"] }
+    });
+    assertClean(join(base, "plugins"));
+  });
+
+  it("rejects a missing local package source", async () => {
+    const base = root();
+    const installer = new PluginPackageInstaller(join(base, "plugins"));
+    await expect(installer.install({ kind: "local", locator: join(base, "missing") }))
+      .rejects.toMatchObject({ code: "PACKAGE_NOT_FOUND" });
+    assertClean(join(base, "plugins"));
+  });
+});
+
 async function waitFor(predicate: () => boolean, timeoutMs: number): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {

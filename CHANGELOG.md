@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### 安装失败矩阵测试
+
+- 新增安装失败矩阵：缺少 `package.json` / `hearth.plugin.json`、非法 manifest、未批准构建脚本、本地来源缺失。每个用例都断言失败后不残留安装 marker，staging 目录被清理，错误码与 `pendingBuilds` 可读。
+- 运行时文档同步剩余缺口：registry 超时、断网、tarball 损坏与 Git commit 缺失仍未覆盖。
+
 ### 创造模式验收场景补齐
 
 - 白盒验收新增两个中文场景：每天 9 点的定时工作流（cron trigger + workflow）与提示词 + UI 卡片；应用后 trigger、workflow、提示词段和 UI contribution 都出现在固定 generation 中，并自动续跑。
