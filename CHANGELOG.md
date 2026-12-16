@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### 回滚恢复插件包与 lockfile 快照
+
+- 安装与生成代码计划在变更前把 `plugins/installed/` 及其中 lockfile 复制到 `plugins/snapshots/`；快照保留最近 10 份，超过自动清理。
+- `rollback` 现在同时恢复旧 generation、插件包目录与 lockfile，operation 的 `rollback.restoredLockfile` 反映真实结果；`PluginChangePlanV1.rollbackPoint.packageSnapshot/lockfileSnapshot` 在应用前写入真实快照路径与摘要。
+- 快照缺失或恢复失败时 generation 仍然回滚，并写 `PACKAGE_SNAPSHOT_RESTORE_FAILED` 诊断与 `nextStep`，不静默假装包已恢复。
+
 ### 创造模式应用后续跑
 
 - `plugin_customize` 成功提交新 generation 后，宿主把任务 `generation_id` 前移并发出一条 `plugin` 来源的排队补充信息；本轮结束后调度器自动以新 generation 续跑一轮，新工具与提示词立即可用。

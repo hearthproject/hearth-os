@@ -16,6 +16,13 @@ import {
 } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import {
+  createPackageSnapshot,
+  readPackageSnapshot,
+  restorePackageSnapshot,
+  type PackageSnapshotV1,
+  type RestoredPackageSnapshotV1
+} from "./plugin-package-snapshot.ts";
+import {
   validatePluginManifestV1,
   type HearthPluginManifestV1,
   type PluginPackageResultV1,
@@ -237,6 +244,35 @@ export class PluginPackageInstaller {
     }
   }
 
+  /** Capture the installed plugin tree (and lockfiles) before a change. */
+  async snapshotInstalled(label?: string): Promise<PackageSnapshotV1> {
+    const release = this.acquireLock();
+    try {
+      return createPackageSnapshot({
+        root: this.root,
+        installedRoot: this.installedRoot,
+        now: this.now,
+        ...(label ? { label } : {})
+      });
+    } finally {
+      release();
+    }
+  }
+
+  /** Restore a previously captured installed tree snapshot. */
+  async restoreInstalled(snapshotPath: string): Promise<RestoredPackageSnapshotV1> {
+    const release = this.acquireLock();
+    try {
+      const snapshot = readPackageSnapshot(this.root, snapshotPath);
+      if (!snapshot) {
+        throw new PluginPackageError("PACKAGE_SNAPSHOT_MISSING", `插件包快照不存在或已清理：${snapshotPath}`, { snapshotPath });
+      }
+      return restorePackageSnapshot({ root: this.root, installedRoot: this.installedRoot, snapshot });
+    } finally {
+      release();
+    }
+  }
+
   async install(input: PluginPackageInstallInput): Promise<PluginPackageInstallResult> {
     const locator = input.locator.trim();
     if (!locator) throw new PluginPackageError("PACKAGE_NOT_FOUND", "插件包来源不能为空");
@@ -319,6 +355,8 @@ export class PluginPackageInstaller {
           integrity: source.integrity,
           sha256,
           lockfileSha256: lockfile ? fileSha256(lockfile) : null,
+          packageSnapshot: null,
+          lockfileSnapshot: null,
           installedPath: target,
           buildApproved:
             pendingBuilds.length === 0 || pendingBuilds.every((item) => input.approvedBuilds?.includes(item))

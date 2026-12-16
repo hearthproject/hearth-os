@@ -477,6 +477,7 @@ export class PluginHost {
       ...(input.actor ? { actor: input.actor } : {})
     }, "package-install");
     let installed: PluginPackageInstallResult | null = null;
+    const installSnapshot = await this.packages.snapshotInstalled(`install-${input.clientRequestId}`);
     try {
       installed = await this.packages.install({
         ...input,
@@ -518,7 +519,11 @@ export class PluginHost {
         expectedGenerationId: packageOperation.expectedGenerationId,
         createdAt: packageOperation.createdAt,
         stage: result.operation.application === "applied" ? "package-committed" : "package-rollback",
-        packageResult: installed.packageResult,
+        packageResult: {
+          ...installed.packageResult,
+          packageSnapshot: installSnapshot.path,
+          lockfileSnapshot: installSnapshot.lockfiles[0]?.sha256 ?? null
+        },
         pendingBuilds: installed.pendingBuilds,
         approvedBuilds: [...(input.approvedBuilds ?? [])],
         version: installed.manifest.version
@@ -652,6 +657,8 @@ export class PluginHost {
     this.assertBuildApprovals(validation.pendingBuilds, input.approvedBuilds ?? []);
     await this.plans.setStatus(plan.planId, "applying");
     let generatedPackage: PluginPackageInstallResult | null = null;
+    let packageSnapshotPath: string | null = null;
+    let lockfileSnapshot: string | null = null;
     try {
       let request = prepared.request;
       if (prepared.generatedFiles.length > 0) {
@@ -659,6 +666,14 @@ export class PluginHost {
           ...prepared.diagnostics,
           this.planDiagnostic("CODE_MANIFEST_MISSING", "生成代码计划缺少 manifest", plan)
         ]);
+        const snapshot = await this.packages.snapshotInstalled(`plan-${plan.planId}`);
+        packageSnapshotPath = snapshot.path;
+        lockfileSnapshot = snapshot.lockfiles[0]?.sha256 ?? null;
+        plan.rollbackPoint = {
+          ...plan.rollbackPoint,
+          packageSnapshot: packageSnapshotPath,
+          lockfileSnapshot
+        };
         generatedPackage = await this.packages.installGenerated({
           manifest: prepared.manifest,
           files: prepared.generatedFiles,
@@ -681,7 +696,11 @@ export class PluginHost {
       });
       const operation: PluginOperationV1 = generatedPackage ? {
         ...result.operation,
-        packageResult: generatedPackage.packageResult,
+        packageResult: {
+          ...generatedPackage.packageResult,
+          packageSnapshot: packageSnapshotPath,
+          lockfileSnapshot
+        },
         pendingBuilds: validation.pendingBuilds,
         approvedBuilds: [...(input.approvedBuilds ?? [])],
         version: generatedPackage.manifest.version
@@ -792,10 +811,45 @@ export class PluginHost {
   }
 
   async rollback(operationId: string, clientRequestId: string): Promise<ApplyPluginResultV1> {
+    const source = await this.operation(operationId);
     try {
       const result = await this.manager.rollback(operationId, clientRequestId);
       if (result.generation) await this.commitStagedGeneration(result.generation);
-      return result;
+      const snapshotPath = source?.packageResult?.packageSnapshot ?? null;
+      if (!snapshotPath || !result.operation.rollback) return result;
+      let restored: { restoredLockfile: boolean; entries: number } | null = null;
+      let failure: string | null = null;
+      try {
+        restored = await this.packages.restoreInstalled(snapshotPath);
+      } catch (error) {
+        failure = error instanceof Error ? error.message : String(error);
+      }
+      const rollback = {
+        ...result.operation.rollback,
+        restoredLockfile: restored?.restoredLockfile ?? false,
+        message: restored
+          ? `已恢复旧 generation、插件包与 lockfile 快照（${restored.entries} 个文件）`
+          : `已恢复旧 generation，但插件包快照恢复失败：${failure ?? "未知原因"}`
+      };
+      const patched: PluginOperationV1 = {
+        ...result.operation,
+        rollback,
+        warnings: failure
+          ? [...result.operation.warnings, pluginDiagnostic({
+              code: "PACKAGE_SNAPSHOT_RESTORE_FAILED",
+              severity: "warning",
+              pluginId: source?.target.id ?? null,
+              generationId: result.operation.newGenerationId,
+              stage: "rollback",
+              message: failure,
+              details: { snapshotPath },
+              repairAction: null,
+              nextStep: "手动核对 plugins/installed 目录与 lockfile；必要时重新安装插件"
+            })]
+          : result.operation.warnings
+      };
+      await this.manager.saveOperation(patched, true);
+      return { ...result, operation: patched };
     } finally {
       // A failed rollback can leave the restaged candidate behind; release it
       // instead of leaking a mounted runtime until the next generation switch.

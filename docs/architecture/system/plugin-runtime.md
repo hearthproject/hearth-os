@@ -61,9 +61,9 @@ flowchart LR
 | 插件路由网关 | `implemented` | `apps/server/src/plugin-routes.ts` | 固定 Fastify 分发入口解析活动 generation 的贡献 |
 | UI contribution | `implemented` | `apps/web/src/lib/plugin-contributions.tsx` | 十个固定 slot。宿主解释本地 renderer 和第一方白名单组件 |
 | 插件中心 | `implemented` | `apps/web/src/pages/PluginsPage.tsx` | 展示插件、generation、诊断、operation、权限和回滚入口 |
-| 自然语言管理工具 | `partial` | `apps/server/src/plugin-tools.ts`、`apps/server/src/plugin-creation-continuity.ts` | `plugin_inspect`、`plugin_manager` 提供 inspect、plan、apply、probe、rollback 原子动作；`plugin_customize` 把 apply→probe 合成一次操作并在 probe 失败时自动回滚。成功提交后把任务 generation 前移、入队一条 continuation 并写 `plugin.self_modified`，同一任务自动应用上限 3 次。`rollbackPoint.packageSnapshot` / `lockfileSnapshot` 仍为 null，凭据/签名校验只覆盖生成代码哈希 |
+| 自然语言管理工具 | `partial` | `apps/server/src/plugin-tools.ts`、`apps/server/src/plugin-creation-continuity.ts` | `plugin_inspect`、`plugin_manager` 提供 inspect、plan、apply、probe、rollback 原子动作；`plugin_customize` 把 apply→probe 合成一次操作并在 probe 失败时自动回滚。成功提交后把任务 generation 前移、入队一条 continuation 并写 `plugin.self_modified`，同一任务自动应用上限 3 次。生成代码计划在应用前记录插件包与 lockfile 快照，回滚时一并恢复 |
 | Trigger 与 workflow 核心 | `partial` | `apps/server/src/plugin-automations.ts`、`packages/plugin-api/src/workflow.ts` | cron、event、webhook、file-change、manual、七种 step、`runOn`、`concurrencyKey` 串行、step 级 `idempotencyKey`、`missedRun` 的 skip/run-once 和持久 run 已实现；真实外部源与全部场景端到端覆盖仍缺 |
-| npm、Git、tarball 和本地安装 | `implemented` | `apps/server/src/plugin-installer.ts` | staging、哈希、lockfile、构建审批、超时和 Windows 进程树终止存在；安装 marker 在崩溃后恢复备份目录并重算哈希。rollback 目前只恢复 generation，不恢复 lockfile 与历史 package 快照（`restoredLockfile=false`） |
+| npm、Git、tarball 和本地安装 | `implemented` | `apps/server/src/plugin-installer.ts`、`apps/server/src/plugin-package-snapshot.ts` | staging、哈希、lockfile、构建审批、超时和 Windows 进程树终止存在；安装 marker 在崩溃后恢复备份目录并重算哈希。安装与生成代码计划在变更前记录 `installed/` 与 lockfile 快照，rollback 恢复旧 generation、插件包与 lockfile（`restoredLockfile=true`），快照保留最近 10 份 |
 | Worker 生命周期隔离 | `implemented` | `apps/server/src/plugin-worker-runtime.ts`、`apps/server/src/plugin-worker-sandbox.ts` | 独立线程、RPC、内存限制、崩溃撤权、优雅退出和强制终止已有测试 |
 | 领域服务 Provider 化 | `partial` | `apps/server/src/plugin-kernel-services.ts`、`apps/server/src/plugin-first-party-runtime.ts` | `hearth.context`、`hearth.memory`、`hearth.skills`、`hearth.mcp` 已从内核总线拆到 `hearth.domain-services` 第一方 Provider，定义 `kernelOwned=false`。调度器仍直接构造 Browser、Library、Jobs、Subagents 等任务级工具，pinned ToolCatalog 迁移未完成 |
 | 自然语言真实验收 | `design intent` | `apps/server/src/plugin-tools.ts` | 操作协议和测试夹具存在。真实模型 smoke 与三个中文场景尚未执行 |
@@ -252,7 +252,7 @@ Customizer 的有效流程由五个阶段组成。
 2. 计划。生成 `PluginChangePlanV1`，包含目标、base generation、manifest、patch、workflow、trigger、UI、代码文件、依赖、权限、secret、验证步骤、副作用和回滚点。
 3. 预检。Manager 检查 schema、依赖、环、平台、版本、Provider 冲突、来源、构建脚本、权限和风险。stale generation 直接拒绝。
 4. 应用。先写 operation，再 stage package、构建候选 generation、启动候选 Provider 或 Worker、执行真实 probe，最后提交活动 generation。
-5. 修复或回滚。`plugin_customize.apply_and_probe` 把“应用→真实 probe”合成一次可审计操作：probe 未通过时立即回滚到应用前的 generation，并返回每个插件的检查结果与回滚结果；修复重试由 Agent 根据诊断再次提交计划，宿主最多接受两次显式重试，不做隐式自动修复。回滚恢复旧 generation，但 `restoredLockfile=false`，package 目录由安装 marker 的备份恢复。package/lockfile 快照回滚仍是验收缺口。
+5. 修复或回滚。`plugin_customize.apply_and_probe` 把“应用→真实 probe”合成一次可审计操作：probe 未通过时立即回滚到应用前的 generation，并返回每个插件的检查结果与回滚结果；修复重试由 Agent 根据诊断再次提交计划，宿主最多接受两次显式重试，不做隐式自动修复。涉及生成代码或 package 变更时，应用前会把 `plugins/installed/` 与其中的 lockfile 复制到 `plugins/snapshots/`，回滚同时恢复旧 generation、插件包与 lockfile，并把 `restoredLockfile` 置为 true；快照恢复失败会写 `PACKAGE_SNAPSHOT_RESTORE_FAILED` 诊断，generation 仍然回滚。
 
 probe 通过后，如果新 generation 与计划基线不同，宿主把该任务的 `generation_id` 前移并写入一条 `plugin` 来源的排队补充信息。本轮 run 结束后调度器看到排队补充信息，会以新 generation 再起一轮 run，新工具、提示词、触发器与 UI 贡献在下一轮直接可用。旧 generation 由 `retainGeneration()` 在 run 期间持有，run 结束后才允许回收。同一任务最多自动应用 3 次；超过后 `plugin_customize` 返回 `SELF_MODIFICATION_LIMIT`，要求 Agent 停下来与用户确认。
 

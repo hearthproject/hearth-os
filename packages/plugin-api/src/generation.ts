@@ -112,6 +112,10 @@ export interface PluginPackageResultV1 {
   integrity: string | null;
   sha256: string | null;
   lockfileSha256: string | null;
+  /** Installed-tree snapshot taken before the change, usable for rollback. */
+  packageSnapshot: string | null;
+  /** Lockfile digest captured by that snapshot. */
+  lockfileSnapshot: string | null;
   installedPath: string | null;
   buildApproved: boolean;
 }
