@@ -126,7 +126,8 @@ import type {
   WebSearchSettingsView,
   SkillView,
   PlanView,
-  PlanActionName
+  PlanActionName,
+  PermissionProfile
 } from "@hearth/core";
 
 export type {
@@ -142,6 +143,7 @@ export type {
   ChatMessageRecord,
   PlanView,
   PlanActionName,
+  PermissionProfile,
   
   
   

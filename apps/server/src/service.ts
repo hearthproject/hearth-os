@@ -490,13 +490,31 @@ export class HearthService {
     return this.store.getConversation(conversationId)?.settings ?? null;
   }
 
-  approvalModeForTask(_task: TaskRecord): ApprovalMode {
-    // Full permissions are the only supported mode.
-    return "full";
+  approvalModeForTask(task: TaskRecord): ApprovalMode {
+    // 任务上冻结的审批模式优先；老任务没有该字段时回落到发起会话的设置。
+    const frozen = task.permissions?.approvalMode;
+    if (frozen) return frozen;
+    return this.conversationSettings(task.conversationId)?.approvalMode ?? "full";
   }
 
-  permissionModeForTask(_task: TaskRecord): PermissionMode {
-    return "full";
+  /**
+   * 动作策略看到的权限档位。文件系统档位优先于审批模式：只读档位即便审批全开
+   * 也不能写；审批模式只决定「要不要问」，档位决定「能不能做」。
+   */
+  permissionModeForTask(task: TaskRecord): PermissionMode {
+    switch (task.permissions?.profile) {
+      case "read-only":
+        return "read-only";
+      case "workspace":
+        return "workspace";
+      case "trusted":
+      case "danger":
+        return "full";
+      default:
+        break;
+    }
+    const mode = this.approvalModeForTask(task);
+    return mode === "necessary" ? "guarded" : mode;
   }
 
   appendChatMessage(message: ChatMessageRecord): ChatMessageRecord {

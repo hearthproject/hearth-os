@@ -116,7 +116,7 @@ export const createTaskSchema = z.object({
     networkHosts: z.array(z.string().trim().min(1).max(255)).max(20),
     networkMode: z.enum(["deny", "allowlist", "open"]).optional(),
     tools: z.array(z.string().trim().min(1).max(80)).max(40),
-    profile: z.literal("danger").optional(),
+    profile: z.enum(["read-only", "workspace", "trusted", "danger"]).optional(),
     fullAccess: z.boolean().optional(),
     approvalMode: z.enum(APPROVAL_MODES).optional()
   }).optional()
@@ -231,7 +231,7 @@ export const delegationPermissionsSchema = z.object({
   networkHosts: z.array(z.string().trim().min(1).max(255)).max(20),
   networkMode: z.enum(["deny", "allowlist", "open"]).optional(),
   tools: z.array(z.string().trim().min(1).max(80)).max(40),
-  profile: z.literal("danger").optional(),
+  profile: z.enum(["read-only", "workspace", "trusted", "danger"]).optional(),
   fullAccess: z.boolean().optional(),
   approvalMode: z.enum(APPROVAL_MODES).optional()
 }).strict();
@@ -666,5 +666,4 @@ export const taskEventQuerySchema = eventQuerySchema.omit({ taskId: true });
 
 export const DEFAULT_LIST_LIMIT = 50;
 export const DEFAULT_EVENT_LIMIT = 100;
-
 

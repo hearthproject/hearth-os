@@ -28,7 +28,7 @@ Hearth 宿主进程              —— 可信；持有凭据、store、schedule
 仓库内容、网页、issue、依赖脚本 —— 不可信输入
 ```
 
-- 模型输出永远当作不可信输入；工具参数不能改变任务固定的完全权限。
+- 模型输出永远当作不可信输入；工具参数不能把任务从低档位提到更高档位，档位只在建任务时冻结。
 - 工作区路径与命令 argv 由宿主重组，不把模型给的整串命令直接交给 shell。
 - 外部副作用（GitHub 评论、PR、发外部消息）仍走 approval/effect ledger。
 - shell、浏览器与桌面工具继承当前用户权限，Hearth 不宣称内核级隔离。
@@ -37,22 +37,23 @@ Hearth 宿主进程              —— 可信；持有凭据、store、schedule
 
 | # | 威胁 | 缓解 | 验证 |
 | --- | --- | --- | --- |
-| T1 | 完全权限任务误删主目录 | 接受的产品不变量：任务固定 `danger`，无 OS 沙箱；只硬拒绝 `.ssh`、`.gnupg`、`master.key`、`*.pem` 等密钥路径。删除仍可能发生，靠 checkpoint 与 git 恢复 | `permissions.test.ts`、`service.test.ts`、`app.test.ts` |
-| T2 | 模型通过工具参数改写权限字段 | 权限解析恒返回 `danger` / `full` / `open`，请求中的窄档位一律忽略 | `permissions.test.ts`、`executor-adapter.test.ts` |
+| T1 | 高权限任务误删主目录 | 默认档位仍是 `danger`（与历史行为一致），无 OS 沙箱；只读 / 工作区档位由 `writeRoots` 与动作策略共同收口；所有档位都硬拒绝 `.ssh`、`.gnupg`、`master.key`、`*.pem` 等密钥路径。删除仍可能发生，靠 checkpoint 与 git 恢复 | `permissions.test.ts`、`service.test.ts`、`app.test.ts` |
+| T2 | 模型通过工具参数改写权限字段 | 权限在任务创建时由 `resolveTaskPermissions` 冻结；工具参数只能在冻结后的 `permissions` 内动作，不能提档 | `permissions.test.ts`、`executor-adapter.test.ts` |
 | T3 | 命令写出任务工作区 | 不阻止。cwd 默认在工作区内，但 shell 可用绝对路径访问任何可写位置；文档与 UI 必须明示 | `shell-session.test.ts` |
 | T4 | 子进程读取宿主 API key 外传 | child env 白名单 + secret 正则过滤 + `HEARTH_*` 过滤；这是合作式过滤，不阻止显式读取文件 | `child-env` 相关单测 |
-| T5 | 命令访问任意网络 | 顶层任务 `networkMode=open`，按设计允许出网；没有代理 allowlist 或网络层策略 | `permissions.test.ts` |
+| T5 | 命令访问任意网络 | `danger` 档位 `networkMode=open`；`workspace` / `trusted` 档位按 allowlist 或 deny，由 shell 与 fetch 工具在调用前检查 | `permissions.test.ts` |
 | T6 | 破坏性命令模式 | `command-policy.ts` 在 spawn 前拒绝已知破坏性模式；不是完整命令审计 | 命令策略单测 |
 | T7 | 提权被静默执行、无法追责 | 已删除提权 API、任务安全视图与事件；不存在提权路径 | `app.test.ts` |
-| T8 | 运行中改权限 | 权限固定为完全权限，运行中无权限变更入口 | `app.test.ts` |
+| T8 | 运行中改权限 | `task.permissions` 建任务即冻结，运行中没有提权 API；会话里切换档位只影响之后创建的任务 | `app.test.ts` |
 | T9 | 后台动作未经用户确认 | 后台工具任务与外部副作用仍进入 `ApprovalManager`；前台工具提示已移除 | `approvals`、`background-tools.test.ts` |
 
 ## 4. 权限模型
 
-1. 所有顶层任务固定 `danger`：`danger-full-access`、`approvalMode=full`、`networkMode=open`。
-2. 不存在默认权限档位、提权 API、任务安全面板或 `task.permissions.elevated` 事件。
-3. 旧任务记录里的 `read-only` / `workspace` / `trusted` 仅为读取兼容，运行时一律按完全权限执行。
-4. Codex 与 DeepSeek Harness 保留各自执行器的沙箱选项；Hearth 透传解析后的模式，但不负责强制执行。
+1. 任务创建时 `resolveTaskPermissions` 把档位冻结进 `task.permissions`：`read-only` 只读、`workspace` 工作区读写、`trusted` / `danger` 整盘可写（网络分别 allowlist / open）。未指定档位时默认 `danger`，与历史行为一致。
+2. 档位决定文件与网络的能力边界；`approvalMode`（`necessary` / `workspace` / `full`）决定动作策略要不要问。两者独立，动作策略是档位之上的第二道闸门。
+3. 委派子任务继承父任务档位，只能拿到更窄的 roots；没有把 roots 传进去就提档的路径。
+4. 不存在运行中提权 API；切换档位只影响之后创建的任务，已冻结的任务不重新解析。
+5. Codex 与 DeepSeek Harness 保留各自执行器的沙箱选项；Hearth 透传解析后的档位，但不负责强制执行对方沙箱。
 
 ## 5. 剩余风险与不承诺
 
@@ -64,7 +65,7 @@ Hearth 宿主进程              —— 可信；持有凭据、store、schedule
 
 ## 6. 安全测试清单
 
-- `packages/core/src/permissions.test.ts`：完全权限固定、旧任务不升级。
+- `packages/core/src/permissions.test.ts`：档位解析、roots 收口与审批模式派生。
 - `apps/server/src/app.test.ts`：新建任务权限快照、旧字段兼容。
 - `apps/server/src/background-tools.test.ts`：后台工具审批门。
 - `apps/server/src/tools/shell` 相关测试：命令策略与 stdin/后台进程行为。

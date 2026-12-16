@@ -91,7 +91,8 @@ Agent Runtime（工具循环、上下文、压缩、checkpoint）
 
 ### 2.5 权限与策略边界
 
-- 每个任务固定完全权限：`danger`、`approvalMode=full`、`networkMode=open`；没有 OS 沙箱，也没有提权档位。
+- 任务按档位冻结权限：只读 / 工作区 / 完全（默认 `danger` + `approvalMode=full` + `networkMode=open`，与历史行为一致）；没有 OS 沙箱，运行中也不存在提权入口。
+- `resolveTaskPermissions` 决定档位边界，`approvalMode` 单独决定要不要问；命令策略与动作策略是档位之上的二次闸门。
 - `command-policy.ts` 在 spawn 前拒绝已知破坏性命令模式；`action-policy.ts` 仍可拒绝具体工具动作，拒绝即终态。
 - 后台工具任务与外部副作用（GitHub 评论、PR、外部消息）仍进入 `ApprovalManager`；前台工具提示已移除。
 - child env 白名单与 secret 过滤降低凭据泄漏面，但不阻止进程显式读取宿主文件。

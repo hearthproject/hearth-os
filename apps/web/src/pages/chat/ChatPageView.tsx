@@ -65,6 +65,7 @@ import type {
   ConversationSettings,
   ConversationSettingsPatch,
   ExecutorId,
+  PermissionProfile,
   PlanActionName,
   ReasoningCapabilityView,
   ReasoningEffort,
@@ -235,7 +236,7 @@ function preferContextUsage(previous: ContextUsage | null, next: ContextUsage | 
 import { EFFORT_ORDER, mcpServerDescription, EFFORT_META, reasoningEffortLabel, effortNativeLabel, formatTokens, isImageAttachment, ChatBubble, AssistantBubble, ChatNotice } from "./ChatPageParts.tsx";
 
 export function ChatPageView({ page }: { page: Record<string, any> }) {
-  const { queryClient, selection, bottomRef, composerRef, workspacePreview, currentGoal, hasActiveGoal, currentPlan, activeMode, activeModeOption, mcpServersQuery, skills, mcpServers, selectedSkill, selectedMcpServers, slashMatches, slashOpen, installSkillMutation, mcpSearchMutation, installMcpMutation, probeMcpMutation, toggleMcpMutation, deleteMcpMutation, tasks, conversationTasks, latestNativeTaskId, current, projects, activeProject, conversationSettings, settingsReady, visibleMessages, runs, queuedTask, pausedTask, timeline, openPreview, closePreview, executorViews, executorAvailability, executorReady, selectedExecutorId, selectedExecutor, selectedExecutorName, selectedExecutorUnavailable, visibleExecutorIds, selectedExecutorVisible, configured, capability, teamCapability, teamUnavailable, teamModeLabel, teamNote, teamToggleDisabled, installTeamMutation, selectedBinding, compatibleModelProfiles, isWorking, controlState, primaryControlDisabled, primaryControlTitle, modelName, providerName, reasoningEffort, contextWindowTokens, usageUnknown, usedTokens, contextPercent, contextPercentLabel, contextCompactAt, contextBreakdownRows, contextUsageLabel, contextTitle, conversationId, messages, input, setInput, attachments, setAttachments, uploading, sending, streaming, streamingStatus, reasoning, setGoalMode, goalDialogOpen, setGoalDialogOpen, goalSettings, setGoalSettings, goalBusy, goalManageMode, setGoalManageMode, setPlanMode, planDialogOpen, setPlanDialogOpen, planBusy, queue, setQueue, chatExecutions, error, setError, pendingProjectId, setPendingProjectId, panelOpen, workspaceWidth, setWorkspaceWidth, workspaceTabs, activePreviewKey, setActivePreviewKey, draggingFiles, selectedSkillId, setSelectedSkillId, selectedMcpServerIds, setSelectedMcpServerIds, mcpPanelOpen, setMcpPanelOpen, skillPanelOpen, setSkillPanelOpen, skillQuery, setSkillQuery, skillSourceInput, setSkillSourceInput, skillRegistry, skillRegistryQuery, skillRegistryBusy, mcpQuery, setMcpQuery, mcpNotice, setMcpNotice, mcpInstallCandidate, setMcpInstallCandidate, mcpInstallValues, slashIndex, modelMenuOpen, setModelMenuOpen, savingEffort, isCancelling, isPausing, isResuming, switchingModel, isLeavingProject, contextUsage, skillInstallRequest, setSkillInstallRequest, skillNotice, setSkillNotice, searchSkillRegistry, openWorkspace, beginWorkspaceResize, moveWorkspaceResize, endWorkspaceResize, nudgeWorkspaceResize, closeWorkspace, toggleAgentMode, chooseExecutor, changeReasoningEffort, changeModel, onComposerPaste, onComposerDragEnter, onComposerDragOver, onComposerDragLeave, onComposerDrop, exitToBuildMode, runGoalAction, runPlanAction, send, cancelQueuedTask, leaveProjectConversation, onComposerKeyDown, chooseSkill, chooseMcpServer, toggleMcpServer, runMcpSearch, beginMcpInstall, setMcpInstallValue, submitMcpInstall, removeMcpServer, chooseComposerCommand, onPrimaryControl, failedOutgoing, resendLast } = page;
+  const { queryClient, selection, bottomRef, composerRef, workspacePreview, currentGoal, hasActiveGoal, currentPlan, activeMode, activeModeOption, mcpServersQuery, skills, mcpServers, selectedSkill, selectedMcpServers, slashMatches, slashOpen, installSkillMutation, mcpSearchMutation, installMcpMutation, probeMcpMutation, toggleMcpMutation, deleteMcpMutation, tasks, conversationTasks, latestNativeTaskId, current, projects, activeProject, conversationSettings, settingsReady, visibleMessages, runs, queuedTask, pausedTask, timeline, openPreview, closePreview, executorViews, executorAvailability, executorReady, selectedExecutorId, selectedExecutor, selectedExecutorName, selectedExecutorUnavailable, visibleExecutorIds, selectedExecutorVisible, configured, capability, teamCapability, teamUnavailable, teamModeLabel, teamNote, teamToggleDisabled, installTeamMutation, selectedBinding, compatibleModelProfiles, isWorking, controlState, primaryControlDisabled, primaryControlTitle, modelName, providerName, reasoningEffort, contextWindowTokens, usageUnknown, usedTokens, contextPercent, contextPercentLabel, contextCompactAt, contextBreakdownRows, contextUsageLabel, contextTitle, conversationId, messages, input, setInput, attachments, setAttachments, uploading, sending, streaming, streamingStatus, reasoning, setGoalMode, goalDialogOpen, setGoalDialogOpen, goalSettings, setGoalSettings, goalBusy, goalManageMode, setGoalManageMode, setPlanMode, planDialogOpen, setPlanDialogOpen, planBusy, queue, setQueue, chatExecutions, error, setError, pendingProjectId, setPendingProjectId, panelOpen, workspaceWidth, setWorkspaceWidth, workspaceTabs, activePreviewKey, setActivePreviewKey, draggingFiles, selectedSkillId, setSelectedSkillId, selectedMcpServerIds, setSelectedMcpServerIds, mcpPanelOpen, setMcpPanelOpen, skillPanelOpen, setSkillPanelOpen, skillQuery, setSkillQuery, skillSourceInput, setSkillSourceInput, skillRegistry, skillRegistryQuery, skillRegistryBusy, mcpQuery, setMcpQuery, mcpNotice, setMcpNotice, mcpInstallCandidate, setMcpInstallCandidate, mcpInstallValues, slashIndex, modelMenuOpen, setModelMenuOpen, savingEffort, isCancelling, isPausing, isResuming, switchingModel, isLeavingProject, contextUsage, skillInstallRequest, setSkillInstallRequest, skillNotice, setSkillNotice, searchSkillRegistry, openWorkspace, beginWorkspaceResize, moveWorkspaceResize, endWorkspaceResize, nudgeWorkspaceResize, closeWorkspace, toggleAgentMode, choosePermissionProfile, chooseExecutor, changeReasoningEffort, changeModel, onComposerPaste, onComposerDragEnter, onComposerDragOver, onComposerDragLeave, onComposerDrop, exitToBuildMode, runGoalAction, runPlanAction, send, cancelQueuedTask, leaveProjectConversation, onComposerKeyDown, chooseSkill, chooseMcpServer, toggleMcpServer, runMcpSearch, beginMcpInstall, setMcpInstallValue, submitMcpInstall, removeMcpServer, chooseComposerCommand, onPrimaryControl, failedOutgoing, resendLast } = page;
   return (
     <div
       className={`chat-layout ${panelOpen ? "with-workspace" : ""}`}
@@ -621,6 +622,21 @@ export function ChatPageView({ page }: { page: Record<string, any> }) {
               conversationId={conversationId}
               capabilityMode={conversationSettings.capabilityMode}
             />
+            <label
+              className="composer-executor"
+              title="权限档位决定能力边界：只读只能读，工作区只能写工作区，完全才整盘可写。审批模式另外决定要不要问你。"
+            >
+              <select
+                value={conversationSettings.permissionProfile ?? "danger"}
+                onChange={(event) => choosePermissionProfile(event.target.value as PermissionProfile)}
+                disabled={!settingsReady || sending}
+                aria-label="选择权限档位"
+              >
+                <option value="danger">完全权限</option>
+                <option value="workspace">工作区可写</option>
+                <option value="read-only">只读</option>
+              </select>
+            </label>
           </div>
           {skillNotice && (
             <div className="composer-skill-notice">

@@ -353,7 +353,9 @@ export async function runNativeTask(options: NativeRunOptions): Promise<NativeRu
   for (const tool of options.extraTools ?? []) {
     if (!permissions.tools.includes(tool.definition.name)) permissions.tools.push(tool.definition.name);
   }
-  const fullPermission = options.isFullPermission?.() ?? false;
+  // 只有 danger 档位才把工具面整体放开；trusted 档位整盘可写但网络按 allowlist，
+  // 工作区 / 只读档位连 fullAccess 都不会走到这里。
+  const fullPermission = (options.isFullPermission?.() ?? false) && (permissions.profile ?? "danger") === "danger";
   if (fullPermission) {
     const filesystemRoot = resolve("/");
     const systemRoot = process.env.SystemDrive ? `${process.env.SystemDrive}${sep}` : filesystemRoot;
@@ -813,19 +815,27 @@ export function nativePermissionsFor(task: TaskRecord, prepared: PreparedWorkspa
   ];
   const readRoots = task.permissions.readRoots ?? [];
   const writeRoots = task.permissions.writeRoots ?? [];
-  const profile = "danger" as const;
+  // 档位由任务冻结的权限决定：只读任务不拿写根目录，工作区任务只写工作区，
+  // trusted / danger 才整盘可写。审批模式单独保留，作为动作策略的二次闸门。
+  const profile = task.permissions.profile ?? "danger";
+  const readOnly = profile === "read-only";
+  const fullAccess = task.permissions.fullAccess
+    ?? (profile === "trusted" || profile === "danger");
   return {
     ...task.permissions,
     readRoots: [...new Set([prepared.root, ...readRoots])],
-    writeRoots: task.taskKind === "workspace" || githubTask || codeTask
-      ? [...new Set([prepared.outDir, prepared.root, ...writeRoots])]
-      : [...new Set([prepared.outDir, ...writeRoots])],
+    writeRoots: readOnly
+      ? []
+      : task.taskKind === "workspace" || githubTask || codeTask
+        ? [...new Set([prepared.outDir, prepared.root, ...writeRoots])]
+        : [...new Set([prepared.outDir, ...writeRoots])],
     networkHosts: [...task.networkHosts],
-    networkMode: "open",
+    networkMode: task.permissions.networkMode
+      ?? (fullAccess ? "open" : task.networkHosts.length > 0 ? "allowlist" : "deny"),
     tools: [...new Set(tools)],
     profile,
-    fullAccess: true,
-    approvalMode: "full"
+    fullAccess,
+    approvalMode: task.permissions.approvalMode ?? "full"
   };
 }
 

@@ -52,6 +52,7 @@ const executorIdSchema = z.string().trim().min(1).max(128).refine(isExecutorId, 
 const conversationSettingsSchema = z.object({
   executorEnabled: z.record(executorIdSchema, z.boolean()).optional(),
   approvalMode: z.enum(["necessary", "workspace", "full"]).optional(),
+  permissionProfile: z.enum(["read-only", "workspace", "trusted", "danger"]).optional(),
   executionMode: z.enum(["quick", "standard", "deep"]).optional(),
   collaborationMode: z.enum(["build", "plan"]).optional(),
   agentMode: z.enum(["single", "team"]).optional(),
@@ -982,6 +983,15 @@ export async function registerChatRoutes(app: FastifyInstance, options: ChatRout
           taskKind: plan.taskKind,
           expectedOutputs: plan.expectedOutputs,
           ...(plan.networkHosts ? { networkHosts: plan.networkHosts } : {}),
+          // 会话默认权限档位随任务冻结；approvalMode 只决定「要不要问」。
+          permissions: {
+            readRoots: [],
+            writeRoots: [],
+            networkHosts: [],
+            tools: [],
+            ...(effectiveSettings.permissionProfile ? { profile: effectiveSettings.permissionProfile } : {}),
+            ...(effectiveSettings.approvalMode ? { approvalMode: effectiveSettings.approvalMode } : {})
+          },
           ...(pendingMcpServerIds.length ? { mcpServerIds: pendingMcpServerIds } : {})
         });
       }

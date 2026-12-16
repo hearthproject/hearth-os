@@ -63,6 +63,7 @@ import type {
   ConversationSettings,
   ConversationSettingsPatch,
   ExecutorId,
+  PermissionProfile,
   PlanActionName,
   ReasoningCapabilityView,
   ReasoningEffort,
@@ -347,11 +348,14 @@ export function ChatPage() {
         codex: patch.executorEnabled?.codex ?? conversationSettings.executorEnabled.codex ?? false,
         "deepseek-harness": patch.executorEnabled?.["deepseek-harness"] ?? conversationSettings.executorEnabled["deepseek-harness"] ?? false
       },
-      approvalMode: "full",
+      approvalMode: patch.approvalMode ?? conversationSettings.approvalMode ?? "full",
       executionMode: patch.executionMode ?? conversationSettings.executionMode ?? "standard",
       collaborationMode: patch.collaborationMode ?? conversationSettings.collaborationMode ?? "build",
       agentMode: patch.agentMode ?? conversationSettings.agentMode ?? "single",
       capabilityMode: patch.capabilityMode ?? conversationSettings.capabilityMode ?? "standard",
+      ...((patch.permissionProfile ?? conversationSettings.permissionProfile)
+        ? { permissionProfile: patch.permissionProfile ?? conversationSettings.permissionProfile }
+        : {}),
       preferredExecutorId: patch.preferredExecutorId !== undefined
         ? patch.preferredExecutorId
         : conversationSettings.preferredExecutorId
@@ -384,6 +388,9 @@ export function ChatPage() {
   function toggleAgentMode() {
     const next = conversationSettings.agentMode === "team" ? "single" : "team";
     patchSettings({ agentMode: next });
+  }
+  function choosePermissionProfile(profile: PermissionProfile) {
+    patchSettings({ permissionProfile: profile });
   }
 
   function chooseExecutor(executorId: ExecutorId | "") {
@@ -1486,7 +1493,7 @@ export function ChatPage() {
     `自动压缩：${formatTokens(contextCompactAt)}（80%）`
   ].join("\n");
 
-  const page = { queryClient, selection, bottomRef, composerRef, workspacePreview, currentGoal, hasActiveGoal, currentPlan, activeMode, activeModeOption, mcpServersQuery, skills, mcpServers, selectedSkill, selectedMcpServers, slashMatches, slashOpen, installSkillMutation, mcpSearchMutation, installMcpMutation, probeMcpMutation, toggleMcpMutation, deleteMcpMutation, tasks, conversationTasks, latestNativeTaskId, current, projects, activeProject, conversationSettings, settingsReady, visibleMessages, runs, queuedTask, pausedTask, timeline, openPreview, closePreview, executorViews, executorAvailability, executorReady, selectedExecutorId, selectedExecutor, selectedExecutorName, selectedExecutorUnavailable, visibleExecutorIds, selectedExecutorVisible, configured, capability, teamCapability, teamUnavailable, teamModeLabel, teamNote, teamToggleDisabled, installTeamMutation, selectedBinding, compatibleModelProfiles, isWorking, controlState, primaryControlDisabled, primaryControlTitle, modelName, providerName, reasoningEffort, contextWindowTokens, usageUnknown, usedTokens, contextPercent, contextPercentLabel, contextCompactAt, contextBreakdownRows, contextUsageLabel, contextTitle, conversationId, messages, input, setInput, attachments, setAttachments, uploading, sending, streaming, streamingStatus, reasoning, setGoalMode, goalDialogOpen, setGoalDialogOpen, goalSettings, setGoalSettings, goalBusy, goalManageMode, setGoalManageMode, setPlanMode, planDialogOpen, setPlanDialogOpen, planBusy, queue, setQueue, chatExecutions, error, setError, pendingProjectId, setPendingProjectId, panelOpen, workspaceWidth, setWorkspaceWidth, workspaceTabs, activePreviewKey, setActivePreviewKey, draggingFiles, selectedSkillId, setSelectedSkillId, selectedMcpServerIds, setSelectedMcpServerIds, mcpPanelOpen, setMcpPanelOpen, skillPanelOpen, setSkillPanelOpen, skillQuery, setSkillQuery, skillSourceInput, setSkillSourceInput, skillRegistry, skillRegistryQuery, skillRegistryBusy, mcpQuery, setMcpQuery, mcpNotice, setMcpNotice, mcpInstallCandidate, setMcpInstallCandidate, mcpInstallValues, slashIndex, modelMenuOpen, setModelMenuOpen, savingEffort, isCancelling, isPausing, isResuming, switchingModel, isLeavingProject, contextUsage, skillInstallRequest, setSkillInstallRequest, skillNotice, setSkillNotice, searchSkillRegistry, openWorkspace, beginWorkspaceResize, moveWorkspaceResize, endWorkspaceResize, nudgeWorkspaceResize, closeWorkspace, toggleAgentMode, chooseExecutor, changeReasoningEffort, changeModel, onComposerPaste, onComposerDragEnter, onComposerDragOver, onComposerDragLeave, onComposerDrop, exitToBuildMode, runGoalAction, runPlanAction, send, resendLast, failedOutgoing, cancelQueuedTask, leaveProjectConversation, onComposerKeyDown, chooseSkill, chooseMcpServer, toggleMcpServer, runMcpSearch, beginMcpInstall, setMcpInstallValue, submitMcpInstall, removeMcpServer, chooseComposerCommand, onPrimaryControl };
+  const page = { queryClient, selection, bottomRef, composerRef, workspacePreview, currentGoal, hasActiveGoal, currentPlan, activeMode, activeModeOption, mcpServersQuery, skills, mcpServers, selectedSkill, selectedMcpServers, slashMatches, slashOpen, installSkillMutation, mcpSearchMutation, installMcpMutation, probeMcpMutation, toggleMcpMutation, deleteMcpMutation, tasks, conversationTasks, latestNativeTaskId, current, projects, activeProject, conversationSettings, settingsReady, visibleMessages, runs, queuedTask, pausedTask, timeline, openPreview, closePreview, executorViews, executorAvailability, executorReady, selectedExecutorId, selectedExecutor, selectedExecutorName, selectedExecutorUnavailable, visibleExecutorIds, selectedExecutorVisible, configured, capability, teamCapability, teamUnavailable, teamModeLabel, teamNote, teamToggleDisabled, installTeamMutation, selectedBinding, compatibleModelProfiles, isWorking, controlState, primaryControlDisabled, primaryControlTitle, modelName, providerName, reasoningEffort, contextWindowTokens, usageUnknown, usedTokens, contextPercent, contextPercentLabel, contextCompactAt, contextBreakdownRows, contextUsageLabel, contextTitle, conversationId, messages, input, setInput, attachments, setAttachments, uploading, sending, streaming, streamingStatus, reasoning, setGoalMode, goalDialogOpen, setGoalDialogOpen, goalSettings, setGoalSettings, goalBusy, goalManageMode, setGoalManageMode, setPlanMode, planDialogOpen, setPlanDialogOpen, planBusy, queue, setQueue, chatExecutions, error, setError, pendingProjectId, setPendingProjectId, panelOpen, workspaceWidth, setWorkspaceWidth, workspaceTabs, activePreviewKey, setActivePreviewKey, draggingFiles, selectedSkillId, setSelectedSkillId, selectedMcpServerIds, setSelectedMcpServerIds, mcpPanelOpen, setMcpPanelOpen, skillPanelOpen, setSkillPanelOpen, skillQuery, setSkillQuery, skillSourceInput, setSkillSourceInput, skillRegistry, skillRegistryQuery, skillRegistryBusy, mcpQuery, setMcpQuery, mcpNotice, setMcpNotice, mcpInstallCandidate, setMcpInstallCandidate, mcpInstallValues, slashIndex, modelMenuOpen, setModelMenuOpen, savingEffort, isCancelling, isPausing, isResuming, switchingModel, isLeavingProject, contextUsage, skillInstallRequest, setSkillInstallRequest, skillNotice, setSkillNotice, searchSkillRegistry, openWorkspace, beginWorkspaceResize, moveWorkspaceResize, endWorkspaceResize, nudgeWorkspaceResize, closeWorkspace, toggleAgentMode, choosePermissionProfile, chooseExecutor, changeReasoningEffort, changeModel, onComposerPaste, onComposerDragEnter, onComposerDragOver, onComposerDragLeave, onComposerDrop, exitToBuildMode, runGoalAction, runPlanAction, send, resendLast, failedOutgoing, cancelQueuedTask, leaveProjectConversation, onComposerKeyDown, chooseSkill, chooseMcpServer, toggleMcpServer, runMcpSearch, beginMcpInstall, setMcpInstallValue, submitMcpInstall, removeMcpServer, chooseComposerCommand, onPrimaryControl };
   return <ChatPageView page={page} />;
 }
 export { MessageAttachmentChip } from "./chat/ChatPageParts.tsx";

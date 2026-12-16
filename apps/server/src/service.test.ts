@@ -38,7 +38,7 @@ describe("Hearth service agent metadata", () => {
     }
   });
 
-  it("does not let a task-scoped request narrow full access", () => {
+  it("honors a task-scoped read-only request", () => {
     const store = new HearthStore(":memory:");
     const service = new HearthService(store);
     const conversation = store.createConversation("eval conversation");
@@ -55,9 +55,34 @@ describe("Hearth service agent metadata", () => {
         approvalMode: "necessary"
       }
     });
-    expect(task.permissions?.fullAccess).toBe(true);
-    expect(task.permissions?.profile).toBe("danger");
-    expect(service.approvalModeForTask(task)).toBe("full");
+    expect(task.permissions?.fullAccess).toBe(false);
+    expect(task.permissions?.profile).toBe("read-only");
+    expect(task.permissions?.writeRoots).toEqual([]);
+    expect(task.permissions?.networkMode).toBe("deny");
+    expect(service.approvalModeForTask(task)).toBe("necessary");
+    expect(service.permissionModeForTask(task)).toBe("read-only");
+    store.close();
+  });
+
+  it("freezes a workspace profile and keeps its roots", () => {
+    const store = new HearthStore(":memory:");
+    const service = new HearthService(store);
+    const task = service.createTask({
+      title: "scoped task",
+      goal: "write only inside the workspace",
+      permissions: {
+        readRoots: ["/tmp/read"],
+        writeRoots: ["/tmp/write"],
+        networkHosts: [],
+        tools: ["read_file", "write_file"],
+        profile: "workspace"
+      }
+    });
+    expect(task.permissions?.profile).toBe("workspace");
+    expect(task.permissions?.fullAccess).toBe(false);
+    expect(task.permissions?.writeRoots).toEqual(["/tmp/write"]);
+    expect(service.permissionModeForTask(task)).toBe("workspace");
+    expect(service.approvalModeForTask(task)).toBe("workspace");
     store.close();
   });
 
@@ -361,5 +386,4 @@ function storeMcp(
   }
   return server;
 }
-
 

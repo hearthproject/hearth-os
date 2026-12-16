@@ -22,7 +22,7 @@ title: 'Hearth OS 能力证据矩阵'
 
 | 能力 | 证据等级 | 代码位置 | 测试/证据 | 已知限制 |
 | --- | --- | --- | --- | --- |
-| 权限固定完全权限 | implemented | `packages/core/src/permissions.ts`、`apps/server/src/service.ts` | `packages/core/src/permissions.test.ts`、`apps/server/src/app.test.ts` | 旧字段仅为读取兼容，不再产生新窄档位 |
+| 权限档位生效 | implemented | `packages/core/src/permissions.ts`、`apps/server/src/service.ts`、`apps/server/src/native-executor.ts` | `packages/core/src/permissions.test.ts`、`apps/server/src/service.test.ts`、`native-executor.test.ts` | 只读 / 工作区 / 完全三档建任务时冻结；未指定时默认完全，与历史行为一致 |
 | Scheduler 不写权限 | implemented | `apps/server/src/scheduler.ts`、`native-executor.ts` | `apps/server/src/scheduler.test.ts`、`native-executor.test.ts` | 无运行中权限变更入口 |
 | 后台审批与审计 | implemented | `apps/server/src/app.ts`、`apps/server/src/approvals.ts` | `approval-ticket.test.ts`、`background-tools.test.ts` | 前台工具提示已移除 |
 | 安全面板 | implemented | `apps/web/src/components/SecurityPanel.tsx`、`SecuritySettingsPanel.tsx` | `SecurityPanel.render.test.tsx` | — |
@@ -138,5 +138,4 @@ title: 'Hearth OS 能力证据矩阵'
 | CONTRIBUTING / SECURITY | implemented | `CONTRIBUTING.md`、`SECURITY.md` | 规则与门禁命令 | 无 CLA |
 | Release artifact audit | implemented | `scripts/release-audit.mjs`、`npm run release:audit` | 必需文件/版本/脚本检查 | `--strict` 未进 CI |
 | 安装包验收 | implemented | `scripts/build-server.mjs`、`docs/releases/install-acceptance.md` | 0.9.0 安装包构建成功；静默安装 exit 0；FileVersion 0.9.0 | 未签名；干净机与自动更新未验收 |
-
 

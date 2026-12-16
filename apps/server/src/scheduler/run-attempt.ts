@@ -672,7 +672,7 @@ export async function runAttempt(host: SchedulerHost, input: {
             ...(task.goalId ? { goalRoot: prepared.root } : {}),
             taskId,
             runId,
-            fullAccess: host.service.approvalModeForTask(task) === "full",
+            fullAccess: task.permissions?.fullAccess === true,
             mode: task.mode ?? "build"
           },
           taskId,
@@ -728,7 +728,7 @@ export async function runAttempt(host: SchedulerHost, input: {
           ...(subagentManager?.stallNotices() ?? []),
           ...host.takeTodoEdit(taskId)
         ],
-        isFullPermission: () => host.service.approvalModeForTask(task) === "full",
+        isFullPermission: () => task.permissions?.fullAccess === true,
         contextSettings: host.context.settings(),
         nativeSettings,
         dshSettings,

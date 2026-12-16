@@ -36,7 +36,7 @@ npm ci && npm run dev
 | 主张 | 实现 | 证据 |
 |---|---|---|
 | **崩溃恢复** | `prepare → dispatch → settle` 操作账本；未结算操作在下一进程拒绝自动重放；HostKernel 阶段化恢复；检查点 + 事件回放 | `packages/agent-runtime/src/operations/`、`apps/server/src/scheduler/` |
-| **执行模型** | 每个任务固定完全权限，无 OS 沙箱；命令策略、动作策略与后台外部审批仍在链路中；后台 shell 进程持久化并在重启后标 `lost` | `packages/core/src/permissions.ts`、`apps/server/src/action-policy.ts`、`apps/server/src/background-tasks.ts` |
+| **执行模型** | 每个任务按权限档位运行（只读 / 工作区可写 / 完全，默认完全），无 OS 沙箱；档位决定能力边界，命令策略、动作策略与后台外部审批是档位之上的二次闸门；后台 shell 进程持久化并在重启后标 `lost` | `packages/core/src/permissions.ts`、`apps/server/src/action-policy.ts`、`apps/server/src/background-tasks.ts` |
 | **评测可复核** | OS 提供运行时证据与 `/api/eval/*` 桥接；题库、评分、统计和人工复核由 `hearth-eval` 维护 | [hearth-eval 结果](https://hearthproject.github.io/hearth-eval/results/) |
 
 ## 文档与证据
@@ -166,4 +166,3 @@ npm run test:web
 ## 许可
 
 Apache-2.0。见 [LICENSE](LICENSE)。
-

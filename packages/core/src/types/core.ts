@@ -124,6 +124,8 @@ export interface ConversationSettings {
   executionMode?: ExecutionMode;
   executorEnabled: Record<ExecutorId, boolean>;
   approvalMode: ApprovalMode;
+  /** 会话默认权限档位；缺省时按 approvalMode 推导（完全审批 = danger）。 */
+  permissionProfile?: PermissionProfile;
   preferredExecutorId: ExecutorId | null;
   collaborationMode?: CollaborationMode;
   agentMode?: AgentMode;
@@ -135,6 +137,7 @@ export interface ConversationSettingsPatch {
   executionMode?: ExecutionMode | undefined;
   executorEnabled?: Partial<Record<ExecutorId, boolean | undefined>> | undefined;
   approvalMode?: ApprovalMode | undefined;
+  permissionProfile?: PermissionProfile | undefined;
   preferredExecutorId?: ExecutorId | null | undefined;
   collaborationMode?: CollaborationMode | undefined;
   agentMode?: AgentMode | undefined;
@@ -163,12 +166,14 @@ export function mergeConversationSettings(
 ): ConversationSettings {
   const base = current ?? defaultConversationSettings();
   const executorEnabled = completeExecutorFlags(patch?.executorEnabled, base.executorEnabled);
+  const permissionProfile = patch?.permissionProfile ?? base.permissionProfile;
   return {
     executorEnabled,
     executionMode: patch?.executionMode ?? base.executionMode ?? "standard",
-    // Hearth always runs with full permissions: no approval gate can be
-    // reintroduced through a conversation patch or an old saved setting.
-    approvalMode: "full",
+    // 审批模式与权限档位都是会话级开关：patch 能改，旧存档的档位也保留。
+    // 档位只描述能力边界，动作策略在它之上再做一次闸门。
+    approvalMode: patch?.approvalMode ?? base.approvalMode ?? "full",
+    ...(permissionProfile ? { permissionProfile } : {}),
     preferredExecutorId: patch?.preferredExecutorId !== undefined
       ? patch.preferredExecutorId
       : base.preferredExecutorId ?? "native",

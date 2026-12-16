@@ -66,6 +66,26 @@ describe("native tool assembly", () => {
     expect(open.networkMode).toBe("open");
   });
 
+  it("honors the frozen permission profile when building native permissions", () => {
+    const prepared = { root: "/tmp/ws", outDir: "/tmp/out", inputs: [] };
+    const readOnly = nativePermissionsFor({
+      ...baseTask,
+      permissions: { readRoots: ["/tmp/read"], writeRoots: ["/tmp/write"], networkHosts: [], tools: [], profile: "read-only" }
+    }, prepared);
+    expect(readOnly.profile).toBe("read-only");
+    expect(readOnly.fullAccess).toBe(false);
+    expect(readOnly.writeRoots).toEqual([]);
+    expect(readOnly.readRoots).toContain("/tmp/read");
+
+    const scoped = nativePermissionsFor({
+      ...baseTask,
+      permissions: { readRoots: ["/tmp/ws"], writeRoots: [], networkHosts: [], tools: [], profile: "workspace" }
+    }, prepared);
+    expect(scoped.profile).toBe("workspace");
+    expect(scoped.fullAccess).toBe(false);
+    expect(scoped.writeRoots).toContain("/tmp/out");
+  });
+
   it("exposes plan tools to non-coding tasks as well", () => {
     const base = defaultTaskPermissions({ workspaceRoot: "/tmp/ws", outDir: "/tmp/out", networkHosts: [] });
     expect(base.tools).not.toContain("submit_plan");

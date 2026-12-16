@@ -443,7 +443,10 @@ export class DelegationService {
       readRoots: [...readRoots],
       writeRoots: [...writeRoots],
       networkHosts: [...networkHosts],
-      tools: [...tools]
+      tools: [...tools],
+      // 子任务继承父任务档位（只能更窄，不会凭 roots 拿到整盘写权限）。
+      profile: parentPermissions.profile ?? "danger",
+      ...(parentPermissions.approvalMode ? { approvalMode: parentPermissions.approvalMode } : {})
     };
   }
 
