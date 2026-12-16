@@ -426,6 +426,15 @@
   overflow-wrap: anywhere;
 }
 
+.inline-run-reasoning {
+  margin: 0;
+  color: var(--ink-tertiary);
+  font-size: var(--fs-11);
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .inline-run-system {
   margin: 2px 0;
   color: var(--ink-tertiary);

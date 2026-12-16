@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+### 权限档位真正生效
+
+- `resolveTaskPermissions` 不再恒返回完全权限：只读档位清空写根目录并关闭网络，工作区档位把读写收在给定 roots 内，`trusted` / `danger` 才是整盘可写（网络分别 allowlist / open）。未指定档位时仍是 `danger`，既有任务行为不变。
+- 审批模式与档位分离：`approvalMode` 只决定动作策略要不要问，档位决定能不能做；`service.permissionModeForTask` 按档位映射到 `read-only` / `workspace` / `full`。
+- 委派子任务继承父任务档位，不再因为 `readRoots` / `writeRoots` 被忽略而默认拿到完全权限；`nativePermissionsFor` 也按冻结档位收口写根目录。
+- 会话设置新增 `permissionProfile`，聊天输入区可直接切「完全权限 / 工作区可写 / 只读」；README、威胁模型、能力矩阵与工程文档同步改写。
+
+### 运行循环拆分与模型流式通道
+
+- `runAgent` 从 1445 行降到百余行：42 个可变状态收进显式 `RunState`，装配逻辑拆成 `createRunState` / `createRunContext`，每轮逻辑拆成 `runTurn` / `runTurnBody` / `requestModelTurn` / `runToolCalls` / `invokeToolCall`，并返回 `TurnOutcome` 说明是继续还是收尾。行为不变，`packages/agent-runtime` 全量用例保持通过。
+- `AgentModel` 新增可选的第五个参数 `AgentModelStream`：`reasoning` 透出推理模型的思考增量，`toolCall` 透出工具名与累计参数；不实现它的 provider 完全不受影响。
+- OpenAI 兼容协议解析 `reasoning_content` / `reasoning`，Anthropic 解析 `thinking_delta`，Responses 解析 `reasoning_summary_text.delta`；工具参数增量在回合结束前就能拿到。
+- 运行时按回合落一条 `reasoning.message`，并按 400ms 节流发出 `tool.preview`；聊天里思考折叠成「思考」一行，参数生成中先显示占位行，真正的调用开始后自动替换。
+
 ### 流式过程行收敛为一行一个动作
 
 - 折叠行改为「动词 + 关键参数 + in 路径」：检索显示引号包住的 pattern，命令显示命令行，写入显示目标文件，MCP 工具显示「服务器/方法」，未知工具退回「已调用 <工具名>」。

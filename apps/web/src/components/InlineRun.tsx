@@ -16,6 +16,7 @@ import {
   Play,
   RotateCcw,
   Search,
+  Sparkles,
   Terminal,
   TriangleAlert,
   Wrench
@@ -85,10 +86,15 @@ interface ToolDetail {
   images?: Array<{ path: string; alt?: string }>;
   /** 本任务里第一次写这个交付物：默认展开完整内容 */
   autoExpand?: boolean;
+  /** 参数还在生成中的占位行；真正的 tool.started 到达后整行消失。 */
+  preview?: boolean;
+  /** 被真正开始的调用取代，渲染前过滤掉。 */
+  superseded?: boolean;
 }
 
 export type Entry =
   | { type: "narration"; key: string; text: string }
+  | { type: "reasoning"; key: string; text: string }
   | { type: "label"; key: string; text: string; tools: ToolDetail[] }
   | { type: "system"; key: string; text: string }
   | { type: "error"; key: string; text: string };
@@ -246,7 +252,7 @@ export const InlineRun = memo(function InlineRun({ task, defaultOpen }: { task: 
         if (text) return text;
         continue;
       }
-      if (entry.type === "error") continue;
+      if (entry.type === "error" || entry.type === "reasoning") continue;
       const tool = entry.tools[0];
       if (!tool) continue;
       const command = tool.command ? firstLine(tool.command) : tool.paths?.[0];
@@ -321,6 +327,29 @@ export const InlineRun = memo(function InlineRun({ task, defaultOpen }: { task: 
                 <p key={entry.key} className="inline-run-system">{entry.text}</p>
               ) : entry.type === "error" ? (
                 <p key={entry.key} className="inline-run-trail-error"><TriangleAlert size={12} /> {entry.text}</p>
+              ) : entry.type === "reasoning" ? (
+                <div key={entry.key} className="inline-run-step">
+                  <button
+                    type="button"
+                    className="inline-run-label expandable"
+                    onClick={() => setExpandedTools((prev) => ({ ...prev, [entry.key]: !prev[entry.key] }))}
+                    aria-expanded={Boolean(expandedTools[entry.key])}
+                  >
+                    <span className="inline-run-label-mark" aria-hidden="true"><Sparkles size={11} /></span>
+                    <span className="inline-run-label-text">思考</span>
+                    {!expandedTools[entry.key] && (
+                      <code className="inline-run-label-target">{clipOneLine(entry.text, 64)}</code>
+                    )}
+                    {expandedTools[entry.key]
+                      ? <ChevronDown size={11} className="inline-run-label-chevron" />
+                      : <ChevronRight size={11} className="inline-run-label-chevron" />}
+                  </button>
+                  {expandedTools[entry.key] && (
+                    <div className="inline-run-detail">
+                      <p className="inline-run-reasoning">{entry.text}</p>
+                    </div>
+                  )}
+                </div>
               ) : (
                 <div key={entry.key} className="inline-run-step">
                   <ToolRow
@@ -727,12 +756,24 @@ export function collectEntries(events: TaskView["events"], expectedOutputs: read
   };
 
   const attachTool = (tool: ToolDetail) => {
+    supersedePreview(tool.name);
     if (lastLabel && lastLabel.tools.length === 0) {
       lastLabel.tools.push(tool);
       lastLabel = null;
       return;
     }
     entries.push({ type: "label", key: `tool:${tool.key}`, text: tool.title, tools: [tool] });
+  };
+
+  // 真实调用（开始或完成）到达后，把同名「参数生成中」的占位行标掉。
+  const supersedePreview = (name: string | undefined) => {
+    if (!name) return;
+    for (const entry of entries) {
+      if (entry.type !== "label") continue;
+      for (const item of entry.tools) {
+        if (item.preview && item.name === name) item.superseded = true;
+      }
+    }
   };
 
   for (const event of events) {
@@ -768,9 +809,35 @@ export function collectEntries(events: TaskView["events"], expectedOutputs: read
     if (kind === "budget" || kind === "turn" || kind === "dsh.start" || kind === "dsh.done" || kind === "dsh.resume" || kind === "dsh.assistant.attempt") {
       continue;
     }
+    if (kind === "reasoning") {
+      const text = typeof detail?.text === "string" && detail.text.trim() ? detail.text.trim() : message;
+      if (text) entries.push({ type: "reasoning", key: `reasoning:${event.id}`, text });
+      continue;
+    }
+    if (kind === "tool.preview") {
+      const name = detail?.title;
+      const args = typeof detail?.command === "string" ? detail.command : message;
+      // 同一工具的参数增量会连发多条，只保留最新的那条占位行。
+      supersedePreview(name ?? "");
+      entries.push({
+        type: "label",
+        key: `preview:${event.id}`,
+        text: name ?? "工具",
+        tools: [{
+          key: `preview:${event.id}`,
+          title: name ?? "工具",
+          ...(name ? { name } : {}),
+          ...(args ? { args } : {}),
+          status: "running",
+          preview: true
+        }]
+      });
+      continue;
+    }
 
     const progress = toolFromProgress(kind, detail, message, event.id, shownFiles, expectedOutputs);
     if (!progress) continue;
+    supersedePreview(progress.tool.name);
     if (progress.phase === "start") {
       const list = pendingTools.get(progress.pairKey) ?? [];
       list.push(progress.tool);
@@ -787,7 +854,7 @@ export function collectEntries(events: TaskView["events"], expectedOutputs: read
     attachTool(progress.tool);
   }
 
-  return entries;
+  return entries.filter((entry) => !(entry.type === "label" && entry.tools.every((tool) => tool.superseded)));
 }
 
 function pushSystem(entries: Entry[], eventId: string, text: string): void {

@@ -58,6 +58,10 @@ export interface AgentTurnResult {
 
 export interface AgentTurnOptions extends CompleteOptions {
   toolChoice?: "auto" | "none";
+  /** 推理模型的思考增量；不支持思考的协议不会调用。 */
+  onReasoning?: (text: string) => void;
+  /** 工具调用参数增量：id/name 先到，arguments 分片累加。 */
+  onToolCallDelta?: (delta: { index: number; id?: string; name?: string; arguments?: string }) => void;
 }
 
 
@@ -127,6 +131,14 @@ async function streamOpenAiChatTurn(
       content += delta;
       onDelta(delta);
     }
+    // DeepSeek / Qwen / OpenRouter 这类 OpenAI 兼容协议把思考放在 reasoning_content
+    // 或 reasoning 字段里；有就直接透出，没有就什么都不做。
+    const reasoning = typeof choice?.delta?.reasoning_content === "string"
+      ? choice.delta.reasoning_content
+      : typeof choice?.delta?.reasoning === "string"
+        ? choice.delta.reasoning
+        : "";
+    if (reasoning) options.onReasoning?.(reasoning);
     const calls = Array.isArray(choice?.delta?.tool_calls) ? choice.delta.tool_calls : [];
     for (const [fallbackIndex, call] of calls.entries()) {
       const index = Number.isInteger(call?.index) ? Number(call.index) : fallbackIndex;
@@ -135,6 +147,12 @@ async function streamOpenAiChatTurn(
       if (typeof call?.function?.name === "string" && call.function.name) current.name = call.function.name;
       if (typeof call?.function?.arguments === "string") current.raw += call.function.arguments;
       partialTools.set(index, current);
+      options.onToolCallDelta?.({
+        index,
+        ...(current.id ? { id: current.id } : {}),
+        ...(current.name ? { name: current.name } : {}),
+        arguments: current.raw
+      });
     }
     const legacyCall = choice?.delta?.function_call;
     if (legacyCall) {
@@ -142,6 +160,11 @@ async function streamOpenAiChatTurn(
       if (typeof legacyCall.name === "string" && legacyCall.name) current.name = legacyCall.name;
       if (typeof legacyCall.arguments === "string") current.raw += legacyCall.arguments;
       partialTools.set(0, current);
+      options.onToolCallDelta?.({
+        index: 0,
+        ...(current.name ? { name: current.name } : {}),
+        arguments: current.raw
+      });
     }
     if (typeof choice?.finish_reason === "string") finishReason = choice.finish_reason;
     usage = readUsage(payload?.usage) ?? usage;
@@ -284,6 +307,15 @@ async function streamResponsesTurn(
       const current = partial.get(key) ?? { index: Number(payload?.output_index ?? 0), id: key, name: "", raw: "" };
       current.raw += String(payload?.delta ?? "");
       partial.set(key, current);
+      options.onToolCallDelta?.({
+        index: current.index,
+        ...(current.id ? { id: current.id } : {}),
+        ...(current.name ? { name: current.name } : {}),
+        arguments: current.raw
+      });
+    } else if (type === "response.reasoning_summary_text.delta" || type === "response.reasoning_text.delta") {
+      const delta = typeof payload?.delta === "string" ? payload.delta : "";
+      if (delta) options.onReasoning?.(delta);
     } else if (type === "response.output_item.done" && payload?.item?.type === "function_call") {
       const key = String(payload.item.id ?? payload.output_index ?? 0);
       const current = partial.get(key) ?? { index: Number(payload.output_index ?? 0), id: key, name: "", raw: "" };
@@ -396,11 +428,20 @@ async function streamAnthropicTurn(
         content += text;
         onDelta(text);
       }
+      if (payload?.delta?.type === "thinking_delta" && typeof payload?.delta?.thinking === "string" && payload.delta.thinking) {
+        options.onReasoning?.(payload.delta.thinking);
+      }
       if (typeof payload?.delta?.partial_json === "string") {
         const index = Number(payload.index ?? 0);
         const current = partial.get(index) ?? { id: `tool_${index}`, name: "", raw: "" };
         current.raw += payload.delta.partial_json;
         partial.set(index, current);
+        options.onToolCallDelta?.({
+          index,
+          ...(current.id ? { id: current.id } : {}),
+          ...(current.name ? { name: current.name } : {}),
+          arguments: current.raw
+        });
       }
     } else if (type === "message_delta") {
       rawUsage = { ...rawUsage, ...payload?.usage };

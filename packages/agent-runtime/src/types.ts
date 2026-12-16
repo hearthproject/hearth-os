@@ -87,11 +87,33 @@ export interface AgentModelTurn {
   finishReason: string | null;
 }
 
+/** 工具调用参数增量。`arguments` 是累计值，不是单片增量，UI 直接渲染即可。 */
+export interface AgentModelToolCallDelta {
+  index: number;
+  id?: string;
+  name?: string;
+  arguments?: string;
+}
+
+/**
+ * 模型流式通道：正文之外的两种增量。
+ * 只实现 `onDelta` 的 provider 可以完全不碰它，运行时按需传入。
+ */
+export interface AgentModelStream {
+  text(delta: string): void;
+  /** 推理模型的思考增量。 */
+  reasoning(delta: string): void;
+  /** 工具调用名与参数增量，参数在回合结束前就能看到。 */
+  toolCall(delta: AgentModelToolCallDelta): void;
+}
+
 export type AgentModel = (
   messages: AgentMessage[],
   tools: AgentToolDefinition[],
   onDelta: (text: string) => void,
-  signal: AbortSignal
+  signal: AbortSignal,
+  /** 可选：支持思考 / 参数增量的 provider 用这个通道，不传也能跑。 */
+  stream?: AgentModelStream
 ) => Promise<AgentModelTurn>;
 
 export interface AgentToolContext {
@@ -334,6 +356,9 @@ export type RuntimeEvent =
   | { type: "turn.started"; turn: number }
   | { type: "assistant.delta"; turn: number; text: string }
   | { type: "assistant.message"; turn: number; text: string }
+  | { type: "reasoning.delta"; turn: number; text: string }
+  | { type: "reasoning.message"; turn: number; text: string }
+  | { type: "tool.preview"; turn: number; index: number; id?: string; name?: string; arguments: string }
   | { type: "tool.started"; turn: number; call: AgentToolCall }
   | { type: "tool.finished"; turn: number; call: AgentToolCall; result: AgentToolResult; durationMs: number; retries?: number; totalDurationMs?: number }
   | { type: "tool.failed"; turn: number; callId: string; name: string; code: string; retryable: boolean; message: string; retries?: number; totalDurationMs?: number }

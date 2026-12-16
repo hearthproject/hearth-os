@@ -35,6 +35,13 @@ function labelEntries(events: EventEnvelope[], expectedOutputs: readonly string[
     .filter((entry) => entry.type === "label");
 }
 
+function progress(seq: number, id: string, kind: string, message: string, detail: Record<string, unknown> = {}): EventEnvelope {
+  return {
+    ...event(seq, id, {}),
+    payload: { kind, message, detail }
+  };
+}
+
 describe("collectEntries 交付物完整展示", () => {  it("第一次写 result.md 时自动展开并保留完整正文", () => {
     const content = "# 项目介绍\n\n" + "正文".repeat(50);
     const [entry] = labelEntries(writeEvent(1, "result.md", content));
@@ -126,6 +133,61 @@ describe("collectEntries 交付物完整展示", () => {  it("第一次写 resul
 });
 
 describe("collectEntries 错误可读性", () => {
+  it("把推理模型的思考落成一行可折叠的「思考」", () => {
+    const entries = collectEntries([
+      progress(1, "reason-1", "reasoning", "先确认主题变量在哪一层被覆盖", { eventType: "reasoning.message", text: "先确认主题变量在哪一层被覆盖" })
+    ]);
+    expect(entries).toEqual([
+      { type: "reasoning", key: "reasoning:reason-1", text: "先确认主题变量在哪一层被覆盖" }
+    ]);
+  });
+
+  it("参数生成中的占位行在真正调用开始后消失", () => {
+    const entries = collectEntries([
+      progress(1, "preview-1", "tool.preview", 'write_file {"path":"result.md"', {
+        eventType: "tool.preview",
+        title: "write_file",
+        command: '{"path":"result.md"'
+      }),
+      event(2, "start-2", { executorId: "native", eventType: "tool.started", title: "write_file", input: { path: "result.md", content: "正文" } })
+      , event(3, "done-3", { executorId: "native", eventType: "tool.finished", title: "write_file", status: "completed", output: "已写入 result.md" })
+    ]);
+    expect(entries.filter((entry) => entry.type === "label")).toHaveLength(1);
+    expect(entries.some((entry) => entry.type === "label" && entry.tools.some((tool) => tool.preview))).toBe(false);
+  });
+
+  it("参数还没生成完时保留一行占位，带累计参数", () => {
+    const [entry] = labelEntries([
+      progress(1, "preview-1", "tool.preview", 'write_file {"path":"res', {
+        eventType: "tool.preview",
+        title: "write_file",
+        command: '{"path":"res'
+      })
+    ]);
+    if (entry?.type !== "label") return;
+    expect(entry.tools[0]?.preview).toBe(true);
+    expect(entry.tools[0]?.args).toBe('{"path":"res');
+    expect(entry.tools[0]?.status).toBe("running");
+  });
+
+  it("连续的参数增量只保留最新一行占位", () => {
+    const entries = collectEntries([
+      progress(1, "preview-1", "tool.preview", 'write_file {"path":"a"', {
+        eventType: "tool.preview",
+        title: "write_file",
+        command: '{"path":"a"'
+      }),
+      progress(2, "preview-2", "tool.preview", 'write_file {"path":"a","content":"x"', {
+        eventType: "tool.preview",
+        title: "write_file",
+        command: '{"path":"a","content":"x"'
+      })
+    ]);
+    const labels = entries.filter((entry) => entry.type === "label");
+    expect(labels).toHaveLength(1);
+    expect(labels[0]?.type === "label" ? labels[0].tools[0]?.args : undefined).toBe('{"path":"a","content":"x"');
+  });
+
   it("工具失败时保留错误码和具体原因", () => {
     const [entry] = labelEntries([
       event(1, "fail-1", { executorId: "native", eventType: "tool.started", title: "shell", input: { command: "python r3.py" } }),

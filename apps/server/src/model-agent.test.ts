@@ -33,6 +33,7 @@ beforeAll(async () => {
 
     if (url.pathname === "/openai/v1/chat/completions") {
       response.write(`data: ${JSON.stringify({ choices: [{ delta: { content: "查" } }] })}\n\n`);
+      response.write(`data: ${JSON.stringify({ choices: [{ delta: { reasoning_content: "先看参数" } }] })}\n\n`);
       response.write(`data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [{ index: 0, id: "call_1", function: { name: "read_file", arguments: "{\"path\":\"a" } }] } }] })}\n\n`);
       response.write(`data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [{ index: 0, function: { arguments: ".txt\"}" } }] } }] })}\n\n`);
       response.write(`data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: "tool_calls" }], usage: { prompt_tokens: 10, completion_tokens: 5 } })}\n\n`);
@@ -52,6 +53,7 @@ beforeAll(async () => {
 
     if (url.pathname === "/anthropic/v1/messages") {
       response.write(`event: message_start\ndata: ${JSON.stringify({ type: "message_start", message: { usage: { input_tokens: 7, cache_read_input_tokens: 11, cache_creation_input_tokens: 3 } } })}\n\n`);
+      response.write(`event: content_block_delta\ndata: ${JSON.stringify({ type: "content_block_delta", index: 0, delta: { type: "thinking_delta", thinking: "想一下" } })}\n\n`);
       response.write(`event: content_block_start\ndata: ${JSON.stringify({ type: "content_block_start", index: 1, content_block: { type: "tool_use", id: "call_a", name: "read_file" } })}\n\n`);
       response.write(`event: content_block_delta\ndata: ${JSON.stringify({ type: "content_block_delta", index: 1, delta: { type: "input_json_delta", partial_json: "{\"path\":\"c.txt\"}" } })}\n\n`);
       response.write(`event: content_block_stop\ndata: ${JSON.stringify({ type: "content_block_stop", index: 1 })}\n\n`);
@@ -100,6 +102,26 @@ describe("agent tool calling", () => {
     const request = seen.find((item) => item.path === "/openai/v1/chat/completions");
     expect(request?.body.tools[0].function.name).toBe("read_file");
     expect(request?.body.messages.some((item: any) => item.role === "tool" && item.tool_call_id === "call_prev")).toBe(true);
+  });
+
+  it("streams reasoning and tool arguments before the turn ends", async () => {
+    const reasoning: string[] = [];
+    const previews: Array<{ name?: string; arguments?: string }> = [];
+    const onReasoning = (text: string) => reasoning.push(text);
+    const onToolCallDelta = (delta: { name?: string; arguments?: string }) => previews.push({
+      ...(delta.name ? { name: delta.name } : {}),
+      ...(delta.arguments !== undefined ? { arguments: delta.arguments } : {})
+    });
+    const chat = await streamAgentTurn(settings("openai-chat"), messages, tools, () => undefined, { onReasoning, onToolCallDelta });
+    expect(chat.toolCalls[0]?.name).toBe("read_file");
+    expect(reasoning.join("")).toBe("先看参数");
+    expect(previews.at(-1)).toEqual({ name: "read_file", arguments: "{\"path\":\"a.txt\"}" });
+
+    const anthropicReasoning: string[] = [];
+    await streamAgentTurn(settings("anthropic-messages"), messages, tools, () => undefined, {
+      onReasoning: (text) => anthropicReasoning.push(text)
+    });
+    expect(anthropicReasoning.join("")).toBe("想一下");
   });
 
   it("assembles OpenAI Responses function calls", async () => {

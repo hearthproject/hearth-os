@@ -612,6 +612,27 @@ export function nativeProgressForEvent(event: RuntimeEvent): { kind: string; mes
       detail: { executorId: "native", eventType: "turn.started", status: "running" }
     };
   }
+  if (event.type === "reasoning.message") {
+    // 推理模型的思考内容按回合落一条，不逐 token 落库；聊天里折叠成「思考」一行。
+    return {
+      kind: "reasoning",
+      message: event.text,
+      detail: { executorId: "native", eventType: "reasoning.message", text: event.text }
+    };
+  }
+  if (event.type === "tool.preview") {
+    // 参数还在生成：先让界面看到工具名和累计参数，真正的 tool.started 到达后被替换。
+    return {
+      kind: "tool.preview",
+      message: `${event.name ?? "工具"} ${event.arguments}`.trim(),
+      detail: {
+        executorId: "native",
+        eventType: "tool.preview",
+        ...(event.name ? { title: event.name } : {}),
+        command: event.arguments
+      }
+    };
+  }
   if (event.type === "tool.selection") {
     return {
       kind: "tool",
@@ -901,7 +922,7 @@ function modelAdapter(
   onRequest?: NativeRunOptions["onModelRequest"]
 ): AgentModel {
   let turn = 0;
-  return async (messages: AgentMessage[], tools, onDelta, signal) => {
+  return async (messages: AgentMessage[], tools, onDelta, signal, stream) => {
     const turnIndex = turn;
     turn += 1;
     if (onRequest) {
@@ -951,7 +972,11 @@ function modelAdapter(
       temperature: 0.2,
       maxTokens: settings.maxOutputTokens,
       timeoutMs: 180_000,
-      reasoningEffort: settings.reasoningEffort ?? "max"
+      reasoningEffort: settings.reasoningEffort ?? "max",
+      ...(stream ? {
+        onReasoning: (delta: string) => stream.reasoning(delta),
+        onToolCallDelta: (delta: { index: number; id?: string; name?: string; arguments?: string }) => stream.toolCall(delta)
+      } : {})
     });
     return {
       content: result.content,

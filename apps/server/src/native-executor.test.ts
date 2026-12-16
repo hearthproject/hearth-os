@@ -1216,6 +1216,23 @@ describe("native execution progress", () => {
       detail: { eventType: "assistant.message", text: "▸ 读取资料\n先看现有实现。" }
     });
 
+    expect(nativeProgressForEvent({ type: "reasoning.message", turn: 2, text: "先确认主题变量" })).toMatchObject({
+      kind: "reasoning",
+      message: "先确认主题变量",
+      detail: { eventType: "reasoning.message", text: "先确认主题变量" }
+    });
+    expect(nativeProgressForEvent({
+      type: "tool.preview",
+      turn: 2,
+      index: 0,
+      name: "write_file",
+      arguments: "{\"path\":\"res"
+    })).toMatchObject({
+      kind: "tool.preview",
+      message: "write_file {\"path\":\"res",
+      detail: { eventType: "tool.preview", title: "write_file", command: "{\"path\":\"res" }
+    });
+
     const call = { id: "call-1", name: "shell", arguments: { command: "git status" }, rawArguments: "{}" };
     expect(nativeProgressForEvent({ type: "tool.started", turn: 2, call })).toMatchObject({
       kind: "tool",
