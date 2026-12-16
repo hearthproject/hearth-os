@@ -15,6 +15,7 @@ import { z } from "zod";
 import { ARTIFACT_DIR, ATTACHMENT_DIR, BACKUP_DIR, BROWSER_RECIPE_DIR, CODEX_HOME_DIR, CONTEXT_BLOB_DIR, DATA_DIR, DB_PATH, DEVICE_FRAME_DIR, DOSSIER_DIR, DSH_HOME_DIR, EXECUTOR_HOME_DIR, EXECUTOR_SETTINGS_PATH, HANDOFF_DIR, LIBRARY_MODEL_DIR, MASTER_KEY_PATH, MODEL_SETTINGS_PATH, REPO_ROOT, SKILL_DIR, SOURCE_CONTENT_DIR, SUPERVISION_PATH, WEB_DIST, WORKSPACE_DIR, WORKSTYLE_PATH } from "./config.ts";
 import { expandRefTool } from "./scheduler/runtime-events.ts";
 import type { DomainToolSources } from "./plugin-domain-tools.ts";
+import { attachCreationContinuity } from "./plugin-creation-continuity.ts";
 import { registerChatRoutes } from "./chat-routes.ts";
 import { EvidenceStore } from "./evidence/store.ts";
 import { PricingRegistry } from "./evidence/pricing.ts";
@@ -623,6 +624,7 @@ export async function buildServer(options: BuildServerOptions = {}) {
       service.bus.publish(event);
     }
   };
+  attachCreationContinuity({ pluginHost, service, store });
   pluginHost.attachDomainSources(domainSources);
   await pluginHost.initialize();
   const schedules = new ScheduleService({ service, executorAvailable: executorHealth });

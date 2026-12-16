@@ -168,6 +168,11 @@ export async function runTask(host: SchedulerHost, startingTask: TaskRecord): Pr
     const delegationJob = host.service.store.getDelegationJobByChildTask(taskId);
     const delegationJobId = delegationJob?.id ?? null;
     const delegationOwner = delegationJob ? `scheduler:${host.leases.ownerId}` : null;
+    // A creation-mode change can advance the task generation mid-run; keep the
+    // generation this run started on alive until the run ends.
+    const releasePinnedGeneration = host.pluginHost && startingTask.generationId
+      ? host.pluginHost.retainGeneration(startingTask.generationId)
+      : null;
     let delegationHeartbeat: (() => void) | null = null;
     const controller = new AbortController();
     let leaseLost = false;
@@ -689,6 +694,7 @@ export async function runTask(host: SchedulerHost, startingTask: TaskRecord): Pr
         }
       }
       host.finalizeDelegation(taskId, delegationJobId, delegationOwner);
+      releasePinnedGeneration?.();
       releasePluginRunScopesForTask(taskId);
       host.controllers.delete(taskId);
       host.cancelled.delete(taskId);
@@ -719,5 +725,4 @@ export async function runTask(host: SchedulerHost, startingTask: TaskRecord): Pr
       }
     }
 }
-
 

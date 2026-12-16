@@ -44,6 +44,8 @@ sequenceDiagram
     alt probe 通过
         H-->>C: 新 generation
         C-->>A: generationId + probes
+        H->>H: 任务 generation 前移 + 入队 continuation
+        A->>A: 本轮结束后自动续跑，新能力直接可用
     else probe 失败
         H->>H: 回滚到应用前 generation
         C-->>A: failed checks + rollback
@@ -55,6 +57,7 @@ sequenceDiagram
 
 - 先读真实契约，再写计划；计划里必须带 base generation 与回滚点。
 - probe 失败自动回滚，修复重试最多两次；同一任务自动应用最多三次，超出后停下来请求用户确认。
+- 应用成功后任务固定到新 generation，并自动续跑一轮；用户在同一个会话里继续对话就能看到新能力。
 - 生成代码、构建脚本、新增网络/文件系统权限、密钥访问需要遵守宿主返回的批准要求；声明式低风险变更可以直接应用。
 - 创建/修改宿主代码或需要进程内替换的插件必须声明 `restart-required`，不承诺热替换。
 

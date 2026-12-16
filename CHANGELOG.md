@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### 创造模式应用后续跑
+
+- `plugin_customize` 成功提交新 generation 后，宿主把任务 `generation_id` 前移并发出一条 `plugin` 来源的排队补充信息；本轮结束后调度器自动以新 generation 续跑一轮，新工具与提示词立即可用。
+- run 期间通过 `retainGeneration()` 持有启动时的 generation，自改不会让在途运行读到已被回收的运行时。
+- 同一任务自动自改上限 3 次：超过后 `plugin_customize` 返回 `SELF_MODIFICATION_LIMIT`，要求先向用户确认。
+- 新增 `plugin.self_modified` 事件与 operation 审计事件 `plugin.self.modified`；白盒验收覆盖「创建模式应用→任务 generation 前移→续跑拿到新工具」与标准模式不含插件管理工具。
+
 ### 标准模式与创造模式端到端可用
 
 - 第一方模式插件 `hearth.mode.standard` 与 `hearth.mode.creation` 随 generation 默认安装；创造模式携带「发现契约 → 计划 → 应用并 probe → 回滚」的闭环提示词，标准模式不暴露 `plugin_manager` / `plugin_customize`。

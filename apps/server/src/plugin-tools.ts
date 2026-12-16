@@ -347,6 +347,13 @@ export function createPluginCustomizerTool(host: PluginHost, generationId: strin
         if (expected !== (host.generationId ?? "")) throw new StaleGenerationError(expected, host.generationId);
         const plan = args.plan ? planFrom(args.plan) : args.planId ? await host.plans.get(String(args.planId)) : null;
         if (!plan) throw new Error("apply_and_probe 需要 plan 或 planId");
+        if (!host.canSelfModify(context.taskId ?? null)) {
+          return jsonResult({
+            ok: false,
+            error: "SELF_MODIFICATION_LIMIT",
+            nextStep: "同一任务已自动应用 3 次插件变更；向用户说明现状并请求确认后再继续。"
+          }, true);
+        }
         const approvedBuilds = Array.isArray(args.approvedBuilds) ? args.approvedBuilds.filter((item): item is string => typeof item === "string") : [];
         const requestId = clientRequestId(context, args);
         const actor = { kind: "agent" as const, id: "customizer" };
@@ -380,13 +387,29 @@ export function createPluginCustomizerTool(host: PluginHost, generationId: strin
         }
         const failed = probes.filter((probe) => !probe.ok);
         if (failed.length === 0) {
+          const continued = applied.generation.generationId !== expected;
+          if (continued) {
+            host.notifySelfModification({
+              taskId: context.taskId ?? null,
+              runId: context.runId ?? null,
+              pluginId: plan.manifest?.id ?? targets[0] ?? null,
+              operationId: applied.operation.operationId,
+              previousGenerationId: expected || null,
+              generationId: applied.generation.generationId,
+              originalRequest: plan.originalGoal
+            });
+          }
           return jsonResult({
             ok: true,
             stage: "probe",
             generationId: applied.generation.generationId,
             operation: applied.operation,
             probes,
-            rollback: null
+            rollback: null,
+            ...(continued ? {
+              continuation: true,
+              nextStep: "新能力已在本轮结束后自动续跑中生效；如果你还需要更多上下文，先简要说明本轮改动，然后继续原目标。"
+            } : {})
           });
         }
         const rollback = await host.rollback(applied.operation.operationId, `${requestId}:probe-rollback`);

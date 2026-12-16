@@ -863,7 +863,7 @@ export type TaskFollowUpMode = (typeof TASK_FOLLOW_UP_MODES)[number];
 export const TASK_FOLLOW_UP_STATUSES = ["queued", "steering", "applied", "cancelled"] as const;
 export type TaskFollowUpStatus = (typeof TASK_FOLLOW_UP_STATUSES)[number];
 
-export const TASK_FOLLOW_UP_ORIGINS = ["user", "goal", "plan"] as const;
+export const TASK_FOLLOW_UP_ORIGINS = ["user", "goal", "plan", "plugin"] as const;
 export type TaskFollowUpOrigin = (typeof TASK_FOLLOW_UP_ORIGINS)[number];
 
 export interface TaskFollowUpRecord {

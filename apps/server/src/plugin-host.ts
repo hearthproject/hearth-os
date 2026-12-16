@@ -94,6 +94,25 @@ export interface PluginHostOptions {
   secretBox?: SecretBox;
 }
 
+/** Facts reported after a creation-mode change activated a new generation. */
+export interface PluginSelfModificationInput {
+  taskId: string | null;
+  runId: string | null;
+  pluginId: string | null;
+  operationId: string;
+  previousGenerationId: string | null;
+  generationId: string;
+  originalRequest: string;
+}
+
+export interface PluginHostHooks {
+  /** Called after an agent-driven change committed a newer generation. */
+  onSelfModificationApplied?(input: PluginSelfModificationInput): void;
+}
+
+/** Automatic self-modifications allowed per task before the agent must ask. */
+export const MAX_SELF_MODIFICATIONS_PER_TASK = 3;
+
 export function defaultPluginProfile(name = "default"): HearthProfileV1 {
   return {
     schemaVersion: 1,
@@ -202,6 +221,8 @@ export class PluginHost {
   private generationReferences = new Map<string, number>();
   private operationListeners = new Set<(event: PluginOperationEventV1) => void>();
   private runtimeDiagnosticListeners = new Set<(diagnostic: PluginDiagnosticV1) => void>();
+  private hooks: PluginHostHooks = {};
+  private readonly selfModificationCounts = new Map<string, number>();
   private unsubscribes: Array<() => void> = [];
   private request: PluginGenerationRequestV1 = emptyPluginGenerationRequest();
   private initialized = false;
@@ -266,6 +287,31 @@ export class PluginHost {
     if (this.initialized) throw new Error("PluginHost 已初始化，不能再替换领域工具源");
     this.domainSources = sources;
     this.firstPartyComponents = this.buildFirstPartyComponents();
+  }
+
+  /** Attach host callbacks used by creation-mode continuity. */
+  attachHooks(hooks: PluginHostHooks): void {
+    this.hooks = { ...this.hooks, ...hooks };
+  }
+
+  /** True while the task may still change the profile without asking again. */
+  canSelfModify(taskId: string | null | undefined): boolean {
+    if (!taskId) return true;
+    return (this.selfModificationCounts.get(taskId) ?? 0) < MAX_SELF_MODIFICATIONS_PER_TASK;
+  }
+
+  /** Record a committed agent-driven change and hand it to the host hooks. */
+  notifySelfModification(input: PluginSelfModificationInput): void {
+    if (input.taskId) {
+      this.selfModificationCounts.set(input.taskId, (this.selfModificationCounts.get(input.taskId) ?? 0) + 1);
+    }
+    this.audit.record({
+      operationId: input.operationId,
+      eventType: "plugin.self.modified",
+      pluginId: input.pluginId,
+      payload: { ...input }
+    });
+    this.hooks.onSelfModificationApplied?.(input);
   }
 
   get generationId(): string | null {

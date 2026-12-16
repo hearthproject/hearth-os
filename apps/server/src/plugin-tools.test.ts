@@ -21,19 +21,22 @@ function fakeHost(probeOk: boolean) {
   }));
   const probe = vi.fn(async () => ({ pluginId: "demo.plugin", ok: probeOk, checks: [{ id: "load", status: probeOk ? "passed" : "failed", message: "" }] }));
   const rollback = vi.fn(async () => ({ operation: operation as never, generation: null }));
+  const notifySelfModification = vi.fn();
   const host = {
     generationId: "gen-1",
     plans: { get: async () => plan },
     applyPlan,
     probe,
-    rollback
+    rollback,
+    canSelfModify: () => true,
+    notifySelfModification
   } as unknown as PluginHost;
-  return { host, applyPlan, probe, rollback };
+  return { host, applyPlan, probe, rollback, notifySelfModification };
 }
 
 describe("plugin_customize", () => {
   it("applies the plan and keeps the generation when probes pass", async () => {
-    const { host, applyPlan, probe, rollback } = fakeHost(true);
+    const { host, applyPlan, probe, rollback, notifySelfModification } = fakeHost(true);
     const tool = createPluginCustomizerTool(host, "gen-1");
     const result = await tool.execute({ action: "apply_and_probe", plan, clientRequestId: "req-1" }, context);
     expect(result.isError).toBe(false);
@@ -43,6 +46,11 @@ describe("plugin_customize", () => {
     const payload = JSON.parse(result.content as string);
     expect(payload.ok).toBe(true);
     expect(payload.generationId).toBe("gen-2");
+    expect(notifySelfModification).toHaveBeenCalledWith(expect.objectContaining({
+      taskId: "task-1",
+      generationId: "gen-2",
+      previousGenerationId: "gen-1"
+    }));
   });
 
   it("rolls back the applied operation when a probe fails", async () => {
