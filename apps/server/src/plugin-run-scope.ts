@@ -1,5 +1,18 @@
 import type { TaskRecord } from "@hearth/core";
+import type { AgentTool } from "@hearth/agent-runtime";
 import type { SubagentTaskManager } from "./subagent-manager.ts";
+
+/**
+ * Delegation data prepared by the scheduler for one run.
+ *
+ * The scheduler owns manager construction (events, authorization, budget,
+ * worktrees); the subagents plugin decides which tools are exposed.
+ */
+export interface PluginSubagentRunScopeV1 {
+  manager: SubagentTaskManager;
+  lifecycleTools(): AgentTool[];
+  delegationTool(): AgentTool | null;
+}
 
 /**
  * Host data that only exists while one run is executing.
@@ -20,7 +33,7 @@ export interface PluginRunScopeV1 {
   mcpServerIds: string[];
   allowWebResearch: boolean;
   /** Per-run delegation manager, registered after the scheduler builds it. */
-  subagents: SubagentTaskManager | null;
+  subagents: PluginSubagentRunScopeV1 | null;
   registeredAt: number;
 }
 
@@ -79,8 +92,8 @@ export function registerPluginRunScope(input: PluginRunScopeInputV1): () => void
   return () => releasePluginRunScope(scope.runId);
 }
 
-/** Attach the run's delegation manager so job tools can control subagents. */
-export function setPluginRunScopeSubagents(runId: string, subagents: SubagentTaskManager | null): void {
+/** Attach the run's delegation scope so job and subagent tools can use it. */
+export function setPluginRunScopeSubagents(runId: string, subagents: PluginSubagentRunScopeV1 | null): void {
   const scope = scopes.get(runId);
   if (scope) scope.subagents = subagents;
 }

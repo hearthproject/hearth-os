@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### 子 Agent 委派工具收敛为 runTools 贡献
+
+- `subagents` 域加入 `runTools`：调度器只准备 `SubagentTaskManager`、预算与授权回调并把句柄挂到 `PluginRunScope`，由插件决定团队模式下暴露哪个委派工具与哪些成员生命周期工具。
+- 调度器不再直接向工具面推入 `agent` / `delegate_task` 与 `agent_status` 等工具；标准/创造模式的工具面过滤对委派工具同样生效。
+- 无插件宿主的调度器嵌入方（测试与内嵌调用）走 `createHostlessRunToolAgentTools`，用同一批域工厂生成工具，避免两套实现。
+
 ### 插件文档补齐
 
 - 新增[编写 Hearth 插件](docs/development/plugin-authoring.md)：manifest 字段、声明式/Worker/宿主三种入口、贡献点、运行期工具工厂与模式、生命周期、调试、诊断码与创造模式自改流程。

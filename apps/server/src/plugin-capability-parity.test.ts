@@ -41,7 +41,7 @@ const BASELINE_DOMAIN_TOOLS = [
   "browser_open",
   "web_search"
 ];
-const BASELINE_RUN_TOOLS = ["goals", "mcp", "jobs"];
+const BASELINE_RUN_TOOLS = ["goals", "mcp", "jobs", "subagents"];
 
 describe("generation capability parity", () => {
   it("keeps every previously statically assembled capability reachable from the pinned generation", async () => {

@@ -12,7 +12,8 @@ import type { DomainToolSources } from "./plugin-domain-tools.ts";
 import { PluginHost } from "./plugin-host.ts";
 import { createRunToolAgentTools } from "./plugin-domain-run-tools.ts";
 import { HearthService } from "./service.ts";
-import { registerPluginRunScope } from "./plugin-run-scope.ts";
+import { registerPluginRunScope, setPluginRunScopeSubagents } from "./plugin-run-scope.ts";
+import type { SubagentTaskManager } from "./subagent-manager.ts";
 
 const roots: Array<{ root: string; store: HearthStore; host: PluginHost }> = [];
 
@@ -84,6 +85,7 @@ function context(input: {
   taskId: string;
   goalId?: string | null;
   mcpServerIds?: string[];
+  agentMode?: "single" | "team";
 }): RunToolFactoryContextV1 {
   return {
     generationId: "gen-fixture",
@@ -94,7 +96,7 @@ function context(input: {
     goalId: input.goalId ?? null,
     mode: "build",
     executorId: "native",
-    agentMode: "team",
+    agentMode: input.agentMode ?? "team",
     mcpServerIds: input.mcpServerIds ?? [],
     signal: AbortSignal.timeout(5_000)
   };
@@ -159,6 +161,49 @@ describe("run-scoped domain tools", () => {
       taskId: task.id
     }));
     expect(unselected.map((tool) => tool.definition.name)).not.toContain("mcp__srv__echo");
+  });
+
+  it("exposes delegation tools only for team runs with a prepared manager", async () => {
+    const { host, service } = await setup();
+    const task = service.createTask({ title: "team task", goal: "delegate work" });
+    registerPluginRunScope({
+      runId: "run-team",
+      taskId: task.id,
+      generationId: host.generationId,
+      task,
+      outDir: join(tmpdir(), "hearth-run-tools-out")
+    });
+    const delegateTool = {
+      definition: { name: "agent", description: "delegate", parameters: { type: "object" } },
+      async execute() {
+        return { content: "delegated" };
+      }
+    } as const;
+    const statusTool = {
+      definition: { name: "agent_status", description: "status", parameters: { type: "object" } },
+      async execute() {
+        return { content: "status" };
+      }
+    } as const;
+    setPluginRunScopeSubagents("run-team", {
+      manager: {} as SubagentTaskManager,
+      lifecycleTools: () => [statusTool],
+      delegationTool: () => delegateTool
+    });
+
+    const teamTools = await createRunToolAgentTools(host, host.generationId, context({
+      runId: "run-team",
+      taskId: task.id,
+      agentMode: "team"
+    }));
+    expect(teamTools.map((tool) => tool.definition.name)).toEqual(expect.arrayContaining(["agent", "agent_status"]));
+
+    const singleTools = await createRunToolAgentTools(host, host.generationId, context({
+      runId: "run-team",
+      taskId: task.id,
+      agentMode: "single"
+    }));
+    expect(singleTools.map((tool) => tool.definition.name)).not.toContain("agent");
   });
 
   it("reports a failing factory without dropping the other domains", async () => {

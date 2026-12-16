@@ -55,7 +55,7 @@ flowchart LR
 | 能力基线回归 | `implemented` | `apps/server/src/plugin-capability-parity.test.ts` | 用冻结的内置工具、域工具、执行器、提示词与 runTools 清单断言 generation 可达集合；静态装配与 Shadow 比较器已删除 |
 | 工具、模型、提示词和执行器贡献 | `implemented` | `apps/server/src/plugin-tools.ts`、`apps/server/src/plugin-first-party-runtime.ts` | 第一方和插件贡献走同一运行时集合 |
 | 域工具贡献 | `implemented` | `apps/server/src/plugin-domain-tools.ts`、`apps/server/src/plugin-run-scope.ts` | `personal`、`memory`、`context`、`webSearch`、`browser`、`library`、`skills` 七个域以 generation 贡献注册真实工具；运行期数据（任务、上下文包、浏览器会话）经 `PluginRunScope` 按 runId 注入 |
-| 运行期工具贡献 | `implemented` | `apps/server/src/plugin-domain-run-tools.ts` | `goals`、`mcp`、`jobs` 三个域以 `runTools` 贡献声明工厂：generation 固定工厂 id，run 开始时按任务目标、MCP 选择与子 Agent 管理器生成工具；工厂失败只影响该域并写 notice |
+| 运行期工具贡献 | `implemented` | `apps/server/src/plugin-domain-run-tools.ts` | `goals`、`mcp`、`jobs`、`subagents` 四个域以 `runTools` 贡献声明工厂：generation 固定工厂 id，run 开始时按任务目标、MCP 选择与子 Agent 管理器生成工具；工厂失败只影响该域并写 notice |
 | 模式贡献 | `implemented` | `packages/plugin-api/src/contracts.ts`、`apps/server/src/plugin-tools.ts`、`apps/server/src/plugin-modes.ts` | `modes` 贡献声明工具白名单/黑名单、提示词白名单与 `selfModification`；第一方 `hearth.mode.standard` / `hearth.mode.creation` 默认安装，会话 `capabilityMode` 写入任务列并在 run 期固定；未命中时保持宿主默认面 |
 | 动态执行器工具边界 | `implemented` | `apps/server/src/executor-tool-gateway.ts` | 受控执行器调用经过 prepare、dispatch、settle 账本 |
 | 插件路由网关 | `implemented` | `apps/server/src/plugin-routes.ts` | 固定 Fastify 分发入口解析活动 generation 的贡献 |
@@ -103,7 +103,7 @@ flowchart LR
 
 工具面按运行上下文裁剪：`ToolDescriptorV1.enabled(surface)` 在构造 run 工具面时求值，`surface` 携带任务类型、目标、上下文包、MCP 选择和网络权限。因此 `web_search` 只在联网检索设置开启且任务确实需要公开检索时出现，`expand_ref` 只在有上下文包时出现。`requiresRunScope` 的工具在 probe 阶段标记为 skipped，不做无上下文的真实调用。
 
-`runTools` 贡献用于工具集合本身取决于 run 的能力。插件在挂载时注册 `RunToolContributionV1 { id, description, create(context) }`，manifest 只声明 `{ id, description }`；调度器在 run 开始时把任务 JSON、目标、模式、执行器、团队模式、MCP 选择和信号传给 `create()`，返回的工具按贡献所属插件包成 agent 工具。工厂抛错会被聚合成 notice（`plugin:run-tools:<domain>:<runId>`），其余域继续提供工具。目标、MCP 与后台作业是当前三个使用者；子 Agent 委派仍由调度器直接组装，因为它需要运行期回调、工作区与预算对象。
+`runTools` 贡献用于工具集合本身取决于 run 的能力。插件在挂载时注册 `RunToolContributionV1 { id, description, create(context) }`，manifest 只声明 `{ id, description }`；调度器在 run 开始时把任务 JSON、目标、模式、执行器、团队模式、MCP 选择和信号传给 `create()`，返回的工具按贡献所属插件包成 agent 工具。工厂抛错会被聚合成 notice（`plugin:run-tools:<domain>:<runId>`），其余域继续提供工具。目标是任务级、MCP 是选择级、后台作业是运行期注册级、子 Agent 是团队模式级——四者都由插件根据 run 上下文决定是否提供工具。调度器只为子 Agent 准备 `SubagentTaskManager`、预算与授权回调，并把句柄挂到 `PluginRunScope`；具体暴露 `agent`/`delegate_task` 还是生命周期工具由 subagents 插件决定。
 
 `modes` 贡献把「标准 / 创造 / 第三方模式」做成数据而不是宿主分支。贡献声明 `toolPolicy`（`include` 为 null 表示全部、`exclude` 始终生效）、`promptSectionIds`（null 表示全部提示词段）和 `selfModification`。`createPluginAgentTools(host, generation, surface, modeId)` 先按模式过滤工具，再按 run surface 过滤可用性；`selfModification=false` 的模式不会出现 `plugin_manager` / `plugin_customize`，`plugin_inspect` 始终保留。`composePluginPromptContributions` 接受 `modeId` 并按提示词白名单裁剪。模式 id 未命中时不做任何过滤（保持宿主默认面），由调用方诊断。
 
@@ -319,7 +319,6 @@ flowchart TD
 
 以下内容仍是 `partial` 或 `design intent`。
 
-- 子 Agent 委派工具仍由调度器直接组装：委派需要运行期回调、工作区、预算与授权对象，尚未收敛成 `runTools` 工厂。
 - Cordis isolate 与 intercept 已通过 `HearthPluginContext` 暴露并有单元测试，但兼容测试尚未覆盖所有 Fiber 过渡状态。
 - Worker isolation 是故障与生命周期隔离。它没有提供抵御恶意 Node 代码的完整沙箱。
 - 真实模型 smoke 尚未执行。三个中文自然语言验收尚未完成（白盒闭环已覆盖）。

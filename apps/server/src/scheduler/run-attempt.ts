@@ -23,7 +23,7 @@ import { actionDigest, decideActionPolicy, resolveAction, type ActionFileTarget,
 import { createFileArtifact, missingExpectedOutputs, publishArtifacts } from "../artifacts.ts";
 import { FIRST_PARTY_DOMAIN_PLUGIN_IDS, type FirstPartyDomain } from "../plugin-first-party-runtime.ts";
 import { diffWorkspace, formatChangeManifest, snapshotWorkspace, type WorkspaceSnapshot } from "../change-manifest.ts";
-import { BROWSER_EVIDENCE_DIR, BROWSER_EXTENSION_TOKEN_PATH, BROWSER_MCP_OUTPUT_DIR, BROWSER_PROFILE_DIR, BROWSER_STATE_PATH, CONTEXT_BLOB_DIR, DOSSIER_DIR, EXECUTOR_SETTINGS_PATH, GIT_CACHE_DIR, MASTER_KEY_PATH, MODEL_SETTINGS_PATH, REPO_ROOT, SOURCE_CONTENT_DIR, WORKSPACE_DIR } from "../config.ts";
+import { BROWSER_EVIDENCE_DIR, BROWSER_EXTENSION_TOKEN_PATH, BROWSER_MCP_OUTPUT_DIR, BROWSER_PROFILE_DIR, BROWSER_RECIPE_DIR, BROWSER_STATE_PATH, CONTEXT_BLOB_DIR, DOSSIER_DIR, EXECUTOR_SETTINGS_PATH, GIT_CACHE_DIR, MASTER_KEY_PATH, MODEL_SETTINGS_PATH, REPO_ROOT, SOURCE_CONTENT_DIR, WORKSPACE_DIR } from "../config.ts";
 import { DossierStore } from "../dossier.ts";
 import { rememberSystemContext } from "../system-context-registry.ts";
 import { TenantError, TenantRegistry } from "../tenants/quota.ts";
@@ -80,7 +80,8 @@ import { wantsDirectFileRead, wantsPublicWebResearch, wantsScreenshot } from "..
 import type { WebSearchService } from "../web-search.ts";
 import type { SkillService } from "../skills/service.ts";
 import { registerPluginRunScope, setPluginRunScopeSubagents } from "../plugin-run-scope.ts";
-import { createRunToolAgentTools } from "../plugin-domain-run-tools.ts";
+import { createHostlessRunToolAgentTools, createRunToolAgentTools, type RunToolError } from "../plugin-domain-run-tools.ts";
+import type { DomainToolSources } from "../plugin-domain-tools.ts";
 import { SqliteOperationLedger } from "../sqlite-operation-ledger.ts";
 import { TaskWorktreeService } from "../worktrees.ts";
 import { getBackgroundTaskRegistry } from "../background-tasks.ts";
@@ -104,6 +105,33 @@ function approvalKindForTask(task: TaskRecord): TaskApprovalKind | null {
 const GOAL_TOOL_NAMES = new Set(["get_goal", "create_goal", "update_goal"]);
 /** Host tools a delegated child must never receive. */
 const CHILD_EXCLUDED_TOOL_NAMES = new Set(["plugin_manager", "plugin_customize"]);
+
+/**
+ * Sources for scheduler-only embedders that run without a plugin host.
+ *
+ * Production always goes through the generation-pinned plugin contributions.
+ */
+function hostlessDomainSources(host: SchedulerHost): DomainToolSources {
+  return {
+    service: host.service,
+    ontology: host.ontology,
+    memory: host.memory,
+    goals: host.goals ?? null,
+    mcpServers: host.mcpServers ?? null,
+    background: host.backgroundTools ?? null,
+    library: host.library ?? null,
+    skills: host.skills ?? null,
+    webSearch: host.webSearch ?? null,
+    browserSessions: host.browserSessions ?? null,
+    browserEvidence: host.browserEvidence ?? null,
+    browserRecipesDir: BROWSER_RECIPE_DIR,
+    expandRefTool: (packId) => host.expandRefTool(packId),
+    emitEvent: (type, payload, context) => {
+      const event = host.service.store.appendEvent({ type, taskId: context.taskId, runId: context.runId, payload });
+      host.service.bus.publish(event);
+    }
+  };
+}
 
 interface AttemptResult {
   status: "completed" | "waiting_input" | "waiting_approval" | "waiting_budget" | "paused" | "failed" | "cancelled";
@@ -435,7 +463,6 @@ export async function runAttempt(host: SchedulerHost, input: {
         const stall = host.executorSettings().subagentStall;
         const manager = new SubagentTaskManager(4, join(taskRoot, ".hearth", "subagents", `${safeTaskId}.json`), MAX_TOTAL_SUBAGENTS, stall);
         subagentManager = manager;
-        setPluginRunScopeSubagents(runId, manager);
         for (const lost of manager.takeUnannouncedLost()) {
           const event = host.service.store.appendEvent({
             type: "subagent.failed",
@@ -458,9 +485,6 @@ export async function runAttempt(host: SchedulerHost, input: {
           manager.remainingTotal()
         ));
         const subagentTool = process.env.HEARTH_AGENT_TOOL === "0" ? createSubagentTool : createAgentTool;
-        if (subagentTool === createAgentTool && remainingSubagents > 0) {
-          extraNativeTools.push(...createAgentLifecycleTools(manager));
-        }
         controller.signal.addEventListener("abort", () => manager.cancelAll(), { once: true });
         const subagentOptions = {
           task,
@@ -539,9 +563,17 @@ export async function runAttempt(host: SchedulerHost, input: {
           }
         };
         manager.setResumeHandler(createSubagentResumeHandler(subagentOptions));
-        if (remainingSubagents > 0) extraNativeTools.push(subagentTool(subagentOptions));
+        // The subagents plugin decides which delegation tools to expose; the
+        // scheduler only prepares the manager, budget and authorization.
+        setPluginRunScopeSubagents(runId, {
+          manager,
+          lifecycleTools: () => subagentTool === createAgentTool && remainingSubagents > 0
+            ? createAgentLifecycleTools(manager)
+            : [],
+          delegationTool: () => remainingSubagents > 0 ? subagentTool(subagentOptions) : null
+        });
       }
-      extraNativeTools.push(...await createRunToolAgentTools(host.pluginHost, pinnedGenerationId, {
+      const runToolContext: import("@hearth/plugin-api").RunToolFactoryContextV1 = {
         generationId: pinnedGenerationId ?? "",
         runId,
         taskId,
@@ -553,7 +585,8 @@ export async function runAttempt(host: SchedulerHost, input: {
         agentMode: resolvedAgentMode.effective,
         mcpServerIds: selectedMcpIds,
         signal: controller.signal
-      }, (error) => {
+      };
+      const reportRunToolError = (error: RunToolError) => {
         host.capture({
           taskId,
           conversationId: task.conversationId ?? null,
@@ -565,7 +598,21 @@ export async function runAttempt(host: SchedulerHost, input: {
           provenance: { source: "plugin-run-tools", domain: error.domain, phase: "tool-binding" },
           executorEventId: `plugin:run-tools:${error.domain}:${runId}`
         });
-      }));
+      };
+      if (host.pluginHost) {
+        extraNativeTools.push(...await createRunToolAgentTools(
+          host.pluginHost,
+          pinnedGenerationId,
+          runToolContext,
+          reportRunToolError
+        ));
+      } else {
+        extraNativeTools.push(...createHostlessRunToolAgentTools(
+          hostlessDomainSources(host),
+          runToolContext,
+          reportRunToolError
+        ));
+      }
       const nativeToolPermissions = withExtraToolPermissions(nativePermissionsFor(task, prepared), extraNativeTools);
       const availableNativeTools: AgentTool[] = nativeToolCatalog({
         extraTools: extraNativeTools
