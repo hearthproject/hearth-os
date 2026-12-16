@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### 插件文档补齐
+
+- 新增[编写 Hearth 插件](docs/development/plugin-authoring.md)：manifest 字段、声明式/Worker/宿主三种入口、贡献点、运行期工具工厂与模式、生命周期、调试、诊断码与创造模式自改流程。
+- 新增[插件 API 参考](docs/reference/plugin-api.md)：常量、manifest、`HearthPluginContext`、贡献类型、generation、operation、诊断码与 HTTP 入口。
+- 侧栏补齐「插件运行时与 Generation」「编写插件」「插件 API 参考」；README 增加插件与模式入口；运行时常量表纳入自改上限与快照保留份数。
+- 插件运行时文档同步到最终状态：模式贡献、runTools、能力基线回归、package/lockfile 快照回滚与创造模式续跑。
+
 ### 回滚恢复插件包与 lockfile 快照
 
 - 安装与生成代码计划在变更前把 `plugins/installed/` 及其中 lockfile 复制到 `plugins/snapshots/`；快照保留最近 10 份，超过自动清理。

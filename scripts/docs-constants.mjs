@@ -53,6 +53,16 @@ const entries = [
     file: "packages/agent-runtime/src/runtime/helpers.ts",
     meaning: "上下文压缩预留缓冲 token",
     unit: "tokens"
+  },
+  {
+    name: "MAX_SELF_MODIFICATIONS_PER_TASK",
+    file: "apps/server/src/plugin-host.ts",
+    meaning: "创造模式同一任务自动应用插件变更的上限"
+  },
+  {
+    name: "MAX_SNAPSHOTS",
+    file: "apps/server/src/plugin-package-snapshot.ts",
+    meaning: "插件包与 lockfile 回滚快照保留份数"
   }
 ];
 

@@ -66,7 +66,7 @@ flowchart LR
 | npm、Git、tarball 和本地安装 | `implemented` | `apps/server/src/plugin-installer.ts`、`apps/server/src/plugin-package-snapshot.ts` | staging、哈希、lockfile、构建审批、超时和 Windows 进程树终止存在；安装 marker 在崩溃后恢复备份目录并重算哈希。安装与生成代码计划在变更前记录 `installed/` 与 lockfile 快照，rollback 恢复旧 generation、插件包与 lockfile（`restoredLockfile=true`），快照保留最近 10 份 |
 | Worker 生命周期隔离 | `implemented` | `apps/server/src/plugin-worker-runtime.ts`、`apps/server/src/plugin-worker-sandbox.ts` | 独立线程、RPC、内存限制、崩溃撤权、优雅退出和强制终止已有测试 |
 | 领域服务 Provider 化 | `partial` | `apps/server/src/plugin-kernel-services.ts`、`apps/server/src/plugin-first-party-runtime.ts` | `hearth.context`、`hearth.memory`、`hearth.skills`、`hearth.mcp` 已从内核总线拆到 `hearth.domain-services` 第一方 Provider，定义 `kernelOwned=false`。调度器仍直接构造 Browser、Library、Jobs、Subagents 等任务级工具，pinned ToolCatalog 迁移未完成 |
-| 自然语言真实验收 | `design intent` | `apps/server/src/plugin-tools.ts` | 操作协议和测试夹具存在。真实模型 smoke 与三个中文场景尚未执行 |
+| 自然语言验收 | `partial` | `apps/server/src/creation-mode.test.ts` | 白盒验收覆盖「创造模式应用→任务 generation 前移→续跑拿到新工具」、标准模式不含管理工具、自改上限；真实模型 smoke 与三个中文自然语言场景尚未执行 |
 | 恶意代码安全沙箱 | `design intent` | `apps/server/src/plugin-worker-runtime.ts` | Node Worker 只提供故障与生命周期隔离，不能宣称是完整安全边界 |
 
 ## 2. 固定内核与可替换边界
@@ -320,9 +320,9 @@ flowchart TD
 以下内容仍是 `partial` 或 `design intent`。
 
 - 子 Agent 委派工具仍由调度器直接组装：委派需要运行期回调、工作区、预算与授权对象，尚未收敛成 `runTools` 工厂。
-- Cordis isolate 与 intercept 由底层库提供，但 Hearth 公共投影没有暴露独立动作，兼容测试尚未覆盖所有 Fiber 过渡状态。
+- Cordis isolate 与 intercept 已通过 `HearthPluginContext` 暴露并有单元测试，但兼容测试尚未覆盖所有 Fiber 过渡状态。
 - Worker isolation 是故障与生命周期隔离。它没有提供抵御恶意 Node 代码的完整沙箱。
-- 真实模型 smoke 尚未执行。三个中文自然语言验收尚未完成。
+- 真实模型 smoke 尚未执行。三个中文自然语言验收尚未完成（白盒闭环已覆盖）。
 - 真实断电恢复尚未执行。当前覆盖的是故障注入和 operation unknown 恢复路径。
 - 网络安装测试仍需覆盖 registry 超时、断网、tarball 损坏、Git commit 缺失和 Windows 进程树异常退出。
 - 性能门槛已有自动测试和一次测量，但完整桌面启动与 200 插件冷构建仍需在最终发布环境复测。

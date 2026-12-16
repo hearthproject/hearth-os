@@ -86,6 +86,10 @@ export default {
           "link": "/development/packages"
         },
         {
+          "text": "编写插件",
+          "link": "/development/plugin-authoring"
+        },
+        {
           "text": "基准工具与 Harbor",
           "link": "/development/benchmarks"
         }
@@ -146,6 +150,10 @@ export default {
         {
           "text": "混合执行模式",
           "link": "/reference/mixed-modes"
+        },
+        {
+          "text": "插件 API 参考",
+          "link": "/reference/plugin-api"
         },
         {
           "text": "风险与停止条件",
@@ -450,6 +458,10 @@ export default {
         {
           "text": "模型接入与执行器适配",
           "link": "/architecture/system/model-and-executors"
+        },
+        {
+          "text": "插件运行时与 Generation",
+          "link": "/architecture/system/plugin-runtime"
         },
         {
           "text": "Agent 运行时",

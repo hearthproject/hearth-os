@@ -13,3 +13,5 @@
 | `WECHAT_MAX_FILE_BYTES` | 26214400 (25 MiB) | 微信单文件发送上限 | `apps/server/src/im-media.ts` |
 | `DEFAULT_MAX_FILE_BYTES` | 8388608 (8 MiB) | 资料库单文件索引上限 | `apps/server/src/library/indexer.ts` |
 | `COMPACT_BUFFER_TOKENS` | 16000 tokens | 上下文压缩预留缓冲 token | `packages/agent-runtime/src/runtime/helpers.ts` |
+| `MAX_SELF_MODIFICATIONS_PER_TASK` | 3 | 创造模式同一任务自动应用插件变更的上限 | `apps/server/src/plugin-host.ts` |
+| `MAX_SNAPSHOTS` | 10 | 插件包与 lockfile 回滚快照保留份数 | `apps/server/src/plugin-package-snapshot.ts` |

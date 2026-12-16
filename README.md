@@ -78,6 +78,15 @@ npm run first:run -- --fake
 
 桌面版：`npm run tauri:build`，产物在 `release/`。详见 [Windows 桌面版](docs/architecture/product/desktop.md)。
 
+## 插件与模式
+
+工具、运行期工具工厂、模式、模型、执行器、提示词、路由、UI、触发器和工作流都由固定 generation 里的插件贡献；内核只保留事件账本、任务持久化、operation 账本、租约、审批、副作用与密钥。会话可以选标准模式（只使用已安装能力）或创造模式（用一句话改造 Hearth 自身，应用后自动回滚或续跑）。
+
+- [插件运行时与 Generation](docs/architecture/system/plugin-runtime.md)
+- [编写 Hearth 插件](docs/development/plugin-authoring.md)
+- [插件 API 参考](docs/reference/plugin-api.md)
+- [标准模式与创造模式](docs/architecture/product/creation-mode.md)
+
 ### 可安装的 runtime
 
 `@hearth/agent-runtime` 可以打成 tarball 在另一个项目安装：
@@ -150,11 +159,11 @@ npm run test:web
 | `WECHAT_MAX_FILE_BYTES` | 26214400 (25 MiB) | 微信单文件发送上限 | `apps/server/src/im-media.ts` |
 | `DEFAULT_MAX_FILE_BYTES` | 8388608 (8 MiB) | 资料库单文件索引上限 | `apps/server/src/library/indexer.ts` |
 | `COMPACT_BUFFER_TOKENS` | 16000 tokens | 上下文压缩预留缓冲 token | `packages/agent-runtime/src/runtime/helpers.ts` |
+| `MAX_SELF_MODIFICATIONS_PER_TASK` | 3 | 创造模式同一任务自动应用插件变更的上限 | `apps/server/src/plugin-host.ts` |
+| `MAX_SNAPSHOTS` | 10 | 插件包与 lockfile 回滚快照保留份数 | `apps/server/src/plugin-package-snapshot.ts` |
 <!-- END:CONSTANTS -->
 
 ## 许可
 
 Apache-2.0。见 [LICENSE](LICENSE)。
-
-
 

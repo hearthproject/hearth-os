@@ -16,9 +16,9 @@ description: Hearth OS 文档站的分类、推荐阅读顺序、维护规则与
 | `docs/architecture/system/` | 按源码整理的运行时实现 | [源码实现](/architecture/system/) |
 | `docs/architecture/threat-model.md` | 资产、信任边界与攻击面 | [威胁模型](/architecture/threat-model) |
 | `docs/guides/` | 演示与基准测试的完整流程 | [指南](/guides/) |
-| `docs/development/` | 贡献、工程、发布、场景、包与基准工具 | [开发](/development/) |
+| `docs/development/` | 贡献、工程、发布、场景、包、插件开发与基准工具 | [开发](/development/) |
 | `docs/operations/` | 可观测性、容量、GPU 调度与运行维护 | [运维](/operations/) |
-| `docs/reference/` | 术语、FAQ、清单、常量、决策、接口与契约 | [参考](/reference/) |
+| `docs/reference/` | 术语、FAQ、清单、常量、决策、接口、插件 API 与契约 | [参考](/reference/) |
 | `docs/evidence/` | 能力矩阵与运行时技术报告 | [证据](/evidence/) |
 | `docs/releases/` | 版本状态、发布说明与安装验收 | [发布](/releases/) |
 | `docs/archive/` | ADR、旧验收、历史实验 | [归档](/archive/) |
@@ -40,4 +40,3 @@ description: Hearth OS 文档站的分类、推荐阅读顺序、维护规则与
 4. 移动或删除页面时，同步更新侧栏、正文链接、README 和脚本中的必需文件清单。
 5. 不把计划、fixture、fake model、历史快照或 compatibility aggregate 写成官方全量成绩。
 6. 提交前运行 `npm run docs:build`，确认没有死链、导航缺失或构建错误。
-
