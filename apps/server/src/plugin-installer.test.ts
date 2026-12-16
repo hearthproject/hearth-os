@@ -253,6 +253,26 @@ describe("PluginPackageInstaller failure matrix", () => {
       .rejects.toMatchObject({ code: "PACKAGE_NOT_FOUND" });
     assertClean(join(base, "plugins"));
   });
+
+  it("cleans up when a Git source cannot be cloned", async () => {
+    const base = root();
+    const installer = new PluginPackageInstaller(join(base, "plugins"));
+    await expect(installer.install({
+      kind: "git",
+      locator: join(base, "missing-repository")
+    })).rejects.toMatchObject({ code: "PACKAGE_COMMAND_FAILED" });
+    assertClean(join(base, "plugins"));
+  }, 30_000);
+
+  it("cleans up when a tarball source is missing", async () => {
+    const base = root();
+    const installer = new PluginPackageInstaller(join(base, "plugins"));
+    await expect(installer.install({
+      kind: "tarball",
+      locator: join(base, "missing-package.tgz")
+    })).rejects.toMatchObject({ code: "PACKAGE_COMMAND_FAILED" });
+    assertClean(join(base, "plugins"));
+  }, 30_000);
 });
 
 async function waitFor(predicate: () => boolean, timeoutMs: number): Promise<void> {

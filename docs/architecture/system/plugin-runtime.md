@@ -325,7 +325,7 @@ flowchart TD
 - Worker isolation 是故障与生命周期隔离。它没有提供抵御恶意 Node 代码的完整沙箱。
 - 真实模型 smoke 尚未执行。三个中文自然语言验收尚未完成（白盒闭环已覆盖）。
 - 真实断电恢复尚未执行。当前覆盖的是故障注入和 operation unknown 恢复路径。
-- 安装失败矩阵已覆盖缺失/非法 manifest、未批准构建脚本、本地来源缺失与 Windows 进程树终止；仍需覆盖 registry 超时、断网、tarball 损坏与 Git commit 缺失。
+- 安装失败矩阵已覆盖缺失/非法 manifest、未批准构建脚本、本地来源缺失、Git clone 失败、tarball 缺失与 Windows 进程树终止；仍需覆盖 registry 超时、断网、tarball 损坏与 Git commit 缺失。
 - 性能门槛已有自动测试和一次测量，但完整桌面启动与 200 插件冷构建仍需在最终发布环境复测。
 
 ## 12. 验证基线

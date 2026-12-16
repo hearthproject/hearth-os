@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### 安装失败矩阵与 Worker 威胁边界
+
+- 安装失败矩阵新增 Git clone 失败与 tarball 缺失两条离线用例，断言失败码为 `PACKAGE_COMMAND_FAILED` 且不残留安装 marker/staging。
+- 威胁模型新增「插件边界（Host 代码与 Worker）」：明确 Worker 是故障与生命周期隔离，不是恶意代码沙箱；host 插件安装即执行，必须走插件专用审批与组件解析器；内核能力不可替换。
+- 插件运行时文档同步安装失败矩阵的覆盖范围。
+
 ### browser、library、jobs 接入领域 Service 总线
 
 - 新增 `hearth.browser`、`hearth.library`、`hearth.jobs` 三个领域 Service，由 `hearth.domain-services` 提供；宿主单例只作为 provider 来源，来源缺失时 provider 存在但健康状态为 degraded。
