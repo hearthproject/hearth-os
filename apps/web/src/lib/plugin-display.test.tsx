@@ -3,6 +3,7 @@ import {
   capabilityLabel,
   groupPlugins,
   labelOf,
+  operationRequestLabel,
   OPERATION_STAGE_LABEL,
   pluginGroup,
   PLUGIN_GROUP_LABEL,
@@ -56,5 +57,13 @@ describe("plugin display helpers", () => {
     expect(capabilityLabel("prompt:hearth.prompt.native-system")).toBe("原生系统提示词");
     expect(capabilityLabel("executor:codex")).toBe("执行器 codex");
     expect(capabilityLabel("plain")).toBe("plain");
+  });
+
+  it("humanizes legacy operation descriptions", () => {
+    expect(operationRequestLabel("Initialize Hearth plugin profile")).toBe("初始化插件 profile");
+    expect(operationRequestLabel("install npm:acme")).toBe("安装插件：npm:acme");
+    expect(operationRequestLabel("enable hearth.domain.mcp")).toBe("启用插件：hearth.domain.mcp");
+    expect(operationRequestLabel(null)).toBe("插件操作");
+    expect(operationRequestLabel("由 Agent 生成的中文计划")).toBe("由 Agent 生成的中文计划");
   });
 });

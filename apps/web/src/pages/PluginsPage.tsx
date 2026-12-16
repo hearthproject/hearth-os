@@ -26,6 +26,7 @@ import {
   DIAGNOSTIC_SEVERITY_LABEL,
   groupPlugins,
   labelOf,
+  operationRequestLabel,
   OPERATION_APPLICATION_LABEL,
   OPERATION_PHASE_LABEL,
   OPERATION_STAGE_LABEL,
@@ -315,7 +316,7 @@ export function PluginsPage() {
                 <span className={`plugin-run-state ${item.application ?? item.phase}`}>
                   {item.application ? labelOf(OPERATION_APPLICATION_LABEL, item.application) : labelOf(OPERATION_PHASE_LABEL, item.phase)}
                 </span>
-                <span><strong>{item.originalRequest || labelOf(OPERATION_STAGE_LABEL, item.stage)}</strong><code>{item.operationId}</code></span>
+                <span><strong>{operationRequestLabel(item.originalRequest || labelOf(OPERATION_STAGE_LABEL, item.stage))}</strong><code>{item.operationId}</code></span>
                 <ArrowRight size={14} />
               </button>
             ))}
@@ -397,7 +398,7 @@ function OperationDetail({ operation, pluginName, onRollback, busy }: {
         </div>
         <span>{operation.application ? labelOf(OPERATION_APPLICATION_LABEL, operation.application) : labelOf(OPERATION_PHASE_LABEL, operation.phase)}</span>
       </div>
-      <p>{operation.error?.message ?? operation.originalRequest}</p>
+      <p>{operation.error?.message ?? operationRequestLabel(operation.originalRequest)}</p>
       <dl>
         <div><dt>旧 generation</dt><dd><code>{operation.oldGenerationId ?? "—"}</code></dd></div>
         <div><dt>新 generation</dt><dd><code>{operation.newGenerationId ?? "—"}</code></dd></div>

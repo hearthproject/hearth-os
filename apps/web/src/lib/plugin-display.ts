@@ -180,3 +180,21 @@ export function capabilityLabel(value: string): string {
   if (kind === "workflow") return `工作流 ${name}`;
   return name;
 }
+
+/**
+ * Humanize stored operation descriptions.
+ *
+ * Older installs recorded English verbs; keep them readable without rewriting
+ * the audit ledger.
+ */
+export function operationRequestLabel(value: string | null | undefined): string {
+  if (!value) return "插件操作";
+  if (value === "Initialize Hearth plugin profile") return "初始化插件 profile";
+  if (value.startsWith("install ")) return `安装插件：${value.slice("install ".length)}`;
+  if (value.startsWith("configure ")) return `配置插件：${value.slice("configure ".length)}`;
+  if (value.startsWith("enable ")) return `启用插件：${value.slice("enable ".length)}`;
+  if (value.startsWith("disable ")) return `停用插件：${value.slice("disable ".length)}`;
+  if (value.startsWith("remove ")) return `移除插件：${value.slice("remove ".length)}`;
+  if (value.startsWith("rollback ")) return `回滚操作：${value.slice("rollback ".length)}`;
+  return value;
+}
