@@ -367,7 +367,7 @@ export class PluginHost {
     if (!this.manager.generation || !hasKernelServices) {
       const applied = await this.manager.apply({
         request: this.request,
-        originalRequest: "Initialize Hearth plugin profile",
+        originalRequest: "初始化插件 profile",
         clientRequestId: `startup:${randomUUID()}`,
         expectedGenerationId: this.manager.generation?.generationId ?? null,
         actor: { kind: "system", id: "hearth-host" },
@@ -471,7 +471,7 @@ export class PluginHost {
     }
     const packageOperation = await this.manager.beginOperation({
       request: structuredClone(this.request),
-      originalRequest: input.originalRequest ?? `install ${input.kind}:${input.locator}`,
+      originalRequest: input.originalRequest ?? `安装 ${input.kind} 插件：${input.locator}`,
       clientRequestId: packageRequestId,
       expectedGenerationId: input.expectedGenerationId,
       ...(input.actor ? { actor: input.actor } : {})
@@ -504,7 +504,7 @@ export class PluginHost {
         : [...request.profile.entries, entry];
       const result = await this.changeRequest({
         request,
-        originalRequest: input.originalRequest ?? `install ${input.kind}:${input.locator}`,
+        originalRequest: input.originalRequest ?? `安装 ${input.kind} 插件：${input.locator}`,
         clientRequestId: `generation:${input.clientRequestId}`,
         expectedGenerationId: input.expectedGenerationId,
         ...(input.actor ? { actor: input.actor } : {}),
@@ -604,7 +604,7 @@ export class PluginHost {
     const entry = request.profile.entries.find((item) => item.pluginId === pluginId || item.id === pluginId);
     if (!entry) throw new PluginHostError("PLUGIN_NOT_FOUND", `插件 ${pluginId} 不在当前 profile`, { pluginId });
     entry.config = structuredClone(config);
-    return this.changeRequest({ request, originalRequest: `configure ${pluginId}`, ...input });
+    return this.changeRequest({ request, originalRequest: `配置插件 ${pluginId}`, ...input });
   }
 
   async enable(pluginId: string, input: { clientRequestId: string; expectedGenerationId: string }): Promise<ApplyPluginResultV1> {
@@ -612,7 +612,7 @@ export class PluginHost {
     const entry = request.profile.entries.find((item) => item.pluginId === pluginId || item.id === pluginId);
     if (!entry) throw new Error(`插件 ${pluginId} 不在当前 profile`);
     entry.enabled = true;
-    return this.changeRequest({ request, originalRequest: `enable ${pluginId}`, ...input });
+    return this.changeRequest({ request, originalRequest: `启用插件 ${pluginId}`, ...input });
   }
 
   async disable(pluginId: string, input: { clientRequestId: string; expectedGenerationId: string }): Promise<ApplyPluginResultV1> {
@@ -620,7 +620,7 @@ export class PluginHost {
     const entry = request.profile.entries.find((item) => item.pluginId === pluginId || item.id === pluginId);
     if (!entry) throw new Error(`插件 ${pluginId} 不在当前 profile`);
     entry.enabled = false;
-    return this.changeRequest({ request, originalRequest: `disable ${pluginId}`, ...input });
+    return this.changeRequest({ request, originalRequest: `停用插件 ${pluginId}`, ...input });
   }
 
   async remove(pluginId: string, input: { clientRequestId: string; expectedGenerationId: string }): Promise<ApplyPluginResultV1> {
@@ -630,7 +630,7 @@ export class PluginHost {
     request.profile.entries = request.profile.entries.filter((item) => item.pluginId !== pluginId && item.id !== pluginId);
     if (request.profile.entries.length === before) throw new Error(`插件 ${pluginId} 不在当前 profile`);
     request.manifests = request.manifests.filter((item) => item.id !== pluginId);
-    return this.changeRequest({ request, originalRequest: `remove ${pluginId}`, ...input });
+    return this.changeRequest({ request, originalRequest: `移除插件 ${pluginId}`, ...input });
   }
 
   async savePlan(plan: PluginChangePlanV1): Promise<void> {

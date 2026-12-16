@@ -6,8 +6,8 @@ import type {
   PromptSectionContributionV1
 } from "@hearth/plugin-api";
 import { HEARTH_MODE_CREATION, HEARTH_MODE_STANDARD } from "@hearth/plugin-api";
-import { builtinPluginManifest } from "./plugin-tools.ts";
-import { NATIVE_SYSTEM_PROMPT_ID } from "./plugin-first-party-runtime.ts";
+import { builtinPluginManifest } from "./plugin-manifest-factory.ts";
+import { NATIVE_SYSTEM_PROMPT_ID } from "./plugin-first-party-ids.ts";
 
 export const MODE_STANDARD_PLUGIN_ID = "hearth.mode.standard";
 export const MODE_CREATION_PLUGIN_ID = "hearth.mode.creation";
@@ -63,7 +63,7 @@ const CREATION_MODE: ModeContributionV1 = {
 };
 
 export function standardModeManifest(): HearthPluginManifestV1 {
-  const manifest = builtinPluginManifest(MODE_STANDARD_PLUGIN_ID, "Hearth Standard Mode", {
+  const manifest = builtinPluginManifest(MODE_STANDARD_PLUGIN_ID, "标准模式", {
     modes: [{
       id: STANDARD_MODE.id,
       displayName: STANDARD_MODE.displayName,
@@ -75,12 +75,12 @@ export function standardModeManifest(): HearthPluginManifestV1 {
   manifest.pluginType = "host";
   manifest.permissions.hostCode = true;
   manifest.riskLevel = "low";
-  manifest.description = "Default capability mode: every installed capability, no self-modification tools.";
+  manifest.description = "只使用已安装的能力完成任务，不提供修改 Hearth 自身的工具。";
   return manifest;
 }
 
 export function creationModeManifest(): HearthPluginManifestV1 {
-  const manifest = builtinPluginManifest(MODE_CREATION_PLUGIN_ID, "Hearth Creation Mode", {
+  const manifest = builtinPluginManifest(MODE_CREATION_PLUGIN_ID, "创造模式", {
     modes: [{
       id: CREATION_MODE.id,
       displayName: CREATION_MODE.displayName,
@@ -100,7 +100,7 @@ export function creationModeManifest(): HearthPluginManifestV1 {
   manifest.pluginType = "host";
   manifest.permissions.hostCode = true;
   manifest.riskLevel = "high";
-  manifest.description = "Creation mode: the agent may change this Hearth profile through the audited plugin pipeline.";
+  manifest.description = "允许用一句话改造 Hearth 自身：应用后自动 probe，失败回滚，成功续跑。";
   return manifest;
 }
 

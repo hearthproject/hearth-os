@@ -483,7 +483,7 @@ export class PluginManager {
         manifests: [],
         bundles: []
       },
-      originalRequest: `rollback ${operationId}`,
+      originalRequest: `回滚操作 ${operationId}`,
       clientRequestId,
       expectedGenerationId: this.currentGeneration?.generationId ?? null
     }, "rollback", target?.generationId ?? null);

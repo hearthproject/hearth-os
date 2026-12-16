@@ -5,7 +5,7 @@ import type {
   RuntimeToolContributionV1
 } from "@hearth/plugin-api";
 import { jsonToolDescriptor, runtimeToolContributionFor, toolDescriptorFor } from "./plugin-tool-bridge.ts";
-import { builtinPluginManifest } from "./plugin-tools.ts";
+import { builtinPluginManifest } from "./plugin-manifest-factory.ts";
 
 export const BUILTIN_TOOLS_PLUGIN_ID = "hearth.builtin-tools";
 
@@ -32,12 +32,12 @@ export function ensureBuiltinToolsPlugin(request: PluginGenerationRequestV1): Pl
 
 export function builtinToolsManifest() {
   const tools = createBuiltinTools().map((tool) => jsonToolDescriptor(toolDescriptorFor(tool)));
-  const manifest = builtinPluginManifest(BUILTIN_TOOLS_PLUGIN_ID, "Hearth Builtin Tools", { tools });
+  const manifest = builtinPluginManifest(BUILTIN_TOOLS_PLUGIN_ID, "内置工具", { tools });
   manifest.pluginType = "host";
   manifest.entry = null;
   manifest.permissions.hostCode = true;
   manifest.riskLevel = "critical";
-  manifest.description = "First-party tool providers exposed through the generation-pinned capability registry.";
+  manifest.description = "模型可直接调用的基础工具：读写文件、运行命令、抓网页与生成交付物。";
   return manifest;
 }
 

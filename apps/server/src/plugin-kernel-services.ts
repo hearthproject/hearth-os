@@ -13,7 +13,7 @@ import {
 import type { HearthPluginRuntime } from "@hearth/plugin-runtime";
 import type { HearthService } from "./service.ts";
 import type { PluginHost } from "./plugin-host.ts";
-import { builtinPluginManifest } from "./plugin-tools.ts";
+import { builtinPluginManifest } from "./plugin-manifest-factory.ts";
 
 export const KERNEL_SERVICES_PLUGIN_ID = "hearth.kernel-services";
 export const DOMAIN_SERVICES_PLUGIN_ID = "hearth.domain-services";
@@ -85,9 +85,9 @@ export function ensureKernelServices(request: import("@hearth/plugin-api").Plugi
 }
 
 export function kernelServicesManifest(): HearthPluginManifestV1 {
-  const manifest = builtinPluginManifest(KERNEL_SERVICES_PLUGIN_ID, "Hearth Kernel Services");
+  const manifest = builtinPluginManifest(KERNEL_SERVICES_PLUGIN_ID, "内核服务");
   manifest.pluginType = "host";
-  manifest.description = "Host-owned typed service bus for tools, models, executors, prompts, context, memory, skills, MCP, triggers, workflows, routes, UI and diagnostics.";
+  manifest.description = "内核持有的类型化服务：工具、模型、执行器、提示词、触发器、路由与诊断；插件只能消费，不能替换。";
   manifest.permissions.hostCode = true;
   manifest.riskLevel = "critical";
   manifest.services.provides = KERNEL_SERVICE_IDS.map((id) => ({ definitionId: id, version: "1.0.0", priority: 1000 }));
@@ -96,9 +96,9 @@ export function kernelServicesManifest(): HearthPluginManifestV1 {
 }
 
 export function domainServicesManifest(): HearthPluginManifestV1 {
-  const manifest = builtinPluginManifest(DOMAIN_SERVICES_PLUGIN_ID, "Hearth Domain Services");
+  const manifest = builtinPluginManifest(DOMAIN_SERVICES_PLUGIN_ID, "领域服务");
   manifest.pluginType = "host";
-  manifest.description = "First-party providers for context, memory, skills and MCP. These capabilities are not kernel-owned; disabling a provider removes the service for its dependents.";
+  manifest.description = "上下文、记忆、技能与 MCP 的第一方服务提供者；禁用后依赖它的插件进入等待。";
   manifest.permissions.hostCode = true;
   manifest.riskLevel = "critical";
   manifest.services.provides = DOMAIN_SERVICE_IDS.map((id) => ({ definitionId: id, version: "1.0.0", priority: 1000 }));

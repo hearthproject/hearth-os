@@ -11,7 +11,8 @@ import type {
   PromptSectionContributionV1,
   ProviderHealthV1
 } from "@hearth/plugin-api";
-import { builtinPluginManifest } from "./plugin-tools.ts";
+import { builtinPluginManifest } from "./plugin-manifest-factory.ts";
+import { NATIVE_SYSTEM_PROMPT_ID } from "./plugin-first-party-ids.ts";
 import {
   GENERATION_TOOL_DOMAINS,
   domainToolDescriptors,
@@ -51,7 +52,7 @@ export type FirstPartyDomain = keyof typeof FIRST_PARTY_DOMAIN_PLUGIN_IDS;
 export const FIRST_PARTY_MODELS_PLUGIN_ID = "hearth.models";
 export const FIRST_PARTY_PROMPTS_PLUGIN_ID = "hearth.prompts";
 export const FIRST_PARTY_HOOKS_PLUGIN_ID = "hearth.hooks-compat";
-export const NATIVE_SYSTEM_PROMPT_ID = "hearth.prompt.native-system";
+export { NATIVE_SYSTEM_PROMPT_ID } from "./plugin-first-party-ids.ts";
 
 /** True when the domain contributes its tools through the generation registry. */
 export function isGenerationToolDomain(domain: FirstPartyDomain): domain is GenerationToolDomain {
@@ -139,11 +140,11 @@ function executorManifest(executorId: LegacyExecutorId): HearthPluginManifestV1 
   const descriptor = EXECUTOR_DESCRIPTORS[executorId];
   const manifest = builtinPluginManifest(
     FIRST_PARTY_EXECUTOR_PLUGIN_IDS[executorId],
-    `Hearth Executor ${executorId}`,
+    descriptor.displayName,
     { executors: [{ ...descriptor, health: null }] }
   );
   manifest.pluginType = "host";
-  manifest.description = `${descriptor.description} The first-party host bridge remains compatible with the legacy executor ID while the pinned generation controls availability.`;
+  manifest.description = descriptor.description;
   manifest.permissions.hostCode = true;
   manifest.riskLevel = "critical";
   manifest.services.requires = [{ serviceId: "hearth.executors", versionRange: ">=1.0.0", optional: false }];
@@ -153,11 +154,11 @@ function executorManifest(executorId: LegacyExecutorId): HearthPluginManifestV1 
 export function firstPartyModelsManifest(): HearthPluginManifestV1 {
   const manifest = builtinPluginManifest(
     FIRST_PARTY_MODELS_PLUGIN_ID,
-    "Hearth Managed Models",
+    "托管模型",
     { models: MODEL_CONTRIBUTIONS }
   );
   manifest.pluginType = "host";
-  manifest.description = "First-party descriptors for Hearth-managed model profiles and protocols.";
+  manifest.description = "Hearth 托管模型档案的协议与能力描述。";
   manifest.permissions.hostCode = true;
   manifest.riskLevel = "critical";
   manifest.services.requires = [{ serviceId: "hearth.models", versionRange: ">=1.0.0", optional: false }];
@@ -167,32 +168,32 @@ export function firstPartyModelsManifest(): HearthPluginManifestV1 {
 export function firstPartyHooksManifest(): HearthPluginManifestV1 {
   const manifest = builtinPluginManifest(
     FIRST_PARTY_HOOKS_PLUGIN_ID,
-    "Hearth Workspace Hooks Compatibility"
+    "工作区钩子"
   );
   manifest.pluginType = "host";
-  manifest.description = "Compatibility provider for legacy .hearth/hooks.json lifecycle hooks. The kernel owns loading, trust and execution, while this generation entry controls availability.";
+  manifest.description = "兼容 .hearth/hooks.json 生命周期钩子；加载、信任与执行仍由内核负责。";
   manifest.permissions.hostCode = true;
   manifest.riskLevel = "high";
   return manifest;
 }
 
 export function firstPartyDomainManifest(domain: FirstPartyDomain, sources?: DomainToolSources): HearthPluginManifestV1 {
-  const descriptions: Record<FirstPartyDomain, string> = {
-    personal: "Personal context and ontology read tools.",
-    memory: "Memory proposal and review tools.",
-    goals: "Goal control tools for the active goal.",
-    context: "Context pack expansion tools.",
-    webSearch: "Web search and page-fetch tools.",
-    browser: "Browser automation, evidence and takeover tools.",
-    library: "Library search, browse and retrieval tools.",
-    skills: "Skill discovery, execution and curation tools.",
-    mcp: "MCP tool discovery and invocation bridge.",
-    jobs: "Background job control tools.",
-    subagents: "Subagent lifecycle and delegation tools."
+  const labels: Record<FirstPartyDomain, { name: string; description: string }> = {
+    personal: { name: "个人上下文", description: "读取个人实体、关系、决定与承诺。" },
+    memory: { name: "记忆", description: "提出记忆候选并复核已有记忆。" },
+    goals: { name: "目标", description: "读取与更新当前目标。" },
+    context: { name: "上下文包", description: "展开个人上下文包中的引用。" },
+    webSearch: { name: "联网搜索", description: "搜索公开网页并读取正文。" },
+    browser: { name: "浏览器", description: "打开网页、点击输入、截图取证与用户接管。" },
+    library: { name: "资料库", description: "搜索、浏览与读取资料库。" },
+    skills: { name: "技能", description: "发现、加载与安装技能。" },
+    mcp: { name: "MCP", description: "发现并调用 MCP 服务器工具。" },
+    jobs: { name: "后台任务", description: "查看、等待与停止后台任务。" },
+    subagents: { name: "子 Agent", description: "团队模式下委派成员并跟踪回执。" }
   };
-  const manifest = builtinPluginManifest(FIRST_PARTY_DOMAIN_PLUGIN_IDS[domain], `Hearth Domain ${domain}`);
+  const manifest = builtinPluginManifest(FIRST_PARTY_DOMAIN_PLUGIN_IDS[domain], labels[domain].name);
   manifest.pluginType = "host";
-  manifest.description = `${descriptions[domain]} The kernel service remains authoritative while this generation entry controls which new runs may bind the capability. Running tasks remain pinned to their original generation.`;
+  manifest.description = labels[domain].description;
   manifest.permissions.hostCode = true;
   manifest.riskLevel = domain === "browser" || domain === "subagents" ? "critical" : "high";
   manifest.configSchema = { type: "object", additionalProperties: false };
@@ -206,7 +207,7 @@ export function firstPartyDomainManifest(domain: FirstPartyDomain, sources?: Dom
 export function firstPartyPromptsManifest(): HearthPluginManifestV1 {
   const manifest = builtinPluginManifest(
     FIRST_PARTY_PROMPTS_PLUGIN_ID,
-    "Hearth Native Prompt Composer",
+    "原生提示词",
     {
       prompts: [{
         id: NATIVE_SYSTEM_PROMPT_ID,
@@ -219,7 +220,7 @@ export function firstPartyPromptsManifest(): HearthPluginManifestV1 {
     }
   );
   manifest.pluginType = "host";
-  manifest.description = "First-party prompt composer that reproduces the native system prompt from the task's pinned generation.";
+  manifest.description = "从任务固定的 generation 组装原生系统提示词。";
   manifest.permissions.hostCode = true;
   manifest.riskLevel = "critical";
   manifest.services.requires = [{ serviceId: "hearth.prompts", versionRange: ">=1.0.0", optional: false }];

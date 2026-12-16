@@ -74,7 +74,7 @@
 
 .plugins-generation-grid {
   display: grid;
-  grid-template-columns: repeat(5, minmax(58px, 1fr));
+  grid-template-columns: repeat(4, minmax(58px, 1fr));
   gap: 1px;
   overflow: hidden;
   border: 1px solid var(--line);
@@ -307,6 +307,46 @@
 
 .plugin-extension-page > .plugin-contribution { margin-top: var(--space-4); }
 .plugins-diagnostic-contributions { margin-top: var(--space-3); }
+
+/* Compact, grouped plugin cards: identity and status first, details on demand. */
+.plugin-card-compact { gap: 8px; }
+.plugin-card-compact .plugin-card-identity strong { font-size: var(--fs-13); }
+.plugin-card-compact .plugin-card-identity small { display: block; color: var(--ink-tertiary); font-size: 10px; }
+.plugins-grid .plugin-card-compact > p.plugin-summary {
+  min-height: 0;
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.plugin-card-meta { display: flex; flex-wrap: wrap; gap: 4px 10px; color: var(--ink-tertiary); font-size: 10px; }
+.plugin-card-meta [data-risk="high"], .plugin-card-meta [data-risk="critical"] { color: var(--risk); }
+.plugin-card-details summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--ink-tertiary);
+  font-size: 11px;
+  cursor: pointer;
+  list-style: none;
+}
+.plugin-card-details summary::-webkit-details-marker { display: none; }
+.plugin-card-details[open] summary { color: var(--ink-secondary); }
+.plugin-card-details[open] summary svg { transform: rotate(180deg); }
+.plugin-card-details code { display: block; overflow-wrap: anywhere; color: var(--ink-tertiary); font-size: 10px; }
+.plugin-capabilities-full span { font-size: 9px; }
+.plugin-mode-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; }
+.plugin-mode-card {
+  display: grid;
+  gap: 6px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-sunk);
+}
+.plugin-mode-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.plugin-mode-card p { margin: 0; color: var(--ink-secondary); font-size: var(--fs-12); }
+.plugin-mode-card small { color: var(--ink-tertiary); font-size: 10px; }
 
 @media (max-width: 1050px) {
   .plugins-hero { grid-template-columns: auto 1fr; }
