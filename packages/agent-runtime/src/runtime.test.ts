@@ -1411,3 +1411,34 @@ describe("requirePlanFirst gate", () => {
     expect(latest!.todos.some((todo) => todo.content === "理解任务目标与输入")).toBe(true);
   });
 });
+
+it("surfaces reasoning and tool previews when the model supports the stream channel", async () => {
+  const events: RuntimeEvent[] = [];
+  let calls = 0;
+  const model: AgentModel = async (_messages, _tools, _onDelta, _signal, stream) => {
+    calls += 1;
+    if (calls > 1) return turn("完成", []);
+    stream?.reasoning("先看参数");
+    stream?.text("查");
+    stream?.toolCall({ index: 0, id: "call_1", name: "echo", arguments: '{"text":"a"' });
+    return turn("", [call("echo", { text: "a" })]);
+  };
+  const result = await runAgent({
+    model,
+    tools: [{
+      definition: { name: "echo", description: "echo", parameters: {} },
+      execute: async () => ({ content: "ok" })
+    }],
+    goal: "test", systemPrompt: "system", workspaceRoot: ".", outDir: ".",
+    permissions: { tools: ["echo"], readRoots: [], writeRoots: [], networkHosts: [] },
+    budget: { maxTurns: 3, maxToolCalls: 3, maxTokens: 100_000, maxDurationMs: 30_000 },
+    onEvent: (event) => events.push(event)
+  });
+  expect(result.status).toBe("completed");
+  expect(events.filter((event) => event.type === "reasoning.message")).toEqual([
+    { type: "reasoning.message", turn: 1, text: "先看参数" }
+  ]);
+  const previews = events.filter((event): event is Extract<RuntimeEvent, { type: "tool.preview" }> => event.type === "tool.preview");
+  expect(previews.at(-1)).toMatchObject({ turn: 1, index: 0, name: "echo", arguments: '{"text":"a"' });
+  expect(events.filter((event): event is Extract<RuntimeEvent, { type: "assistant.delta" }> => event.type === "assistant.delta").map((event) => event.text).join("")).toBe("查");
+});
