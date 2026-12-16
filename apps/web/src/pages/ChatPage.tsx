@@ -353,9 +353,8 @@ export function ChatPage() {
       collaborationMode: patch.collaborationMode ?? conversationSettings.collaborationMode ?? "build",
       agentMode: patch.agentMode ?? conversationSettings.agentMode ?? "single",
       capabilityMode: patch.capabilityMode ?? conversationSettings.capabilityMode ?? "standard",
-      ...((patch.permissionProfile ?? conversationSettings.permissionProfile)
-        ? { permissionProfile: patch.permissionProfile ?? conversationSettings.permissionProfile }
-        : {}),
+      ...(patch.permissionProfile ?? conversationSettings.permissionProfile
+        ? { permissionProfile: patch.permissionProfile ?? conversationSettings.permissionProfile } : {}),
       preferredExecutorId: patch.preferredExecutorId !== undefined
         ? patch.preferredExecutorId
         : conversationSettings.preferredExecutorId
