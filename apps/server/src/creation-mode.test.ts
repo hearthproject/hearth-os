@@ -9,6 +9,8 @@ import { MemoryService } from "./memory.ts";
 import { OntologyService } from "./ontology.ts";
 import { PluginHost } from "./plugin-host.ts";
 import { attachCreationContinuity } from "./plugin-creation-continuity.ts";
+import type { FirstPartyComponentOverrides } from "./plugin-first-party-components.ts";
+import type { HearthPluginManifestV1 as ManifestV1 } from "@hearth/plugin-api";
 import { HearthService } from "./service.ts";
 import { defaultExecutorSettings } from "./executor-settings.ts";
 import type { AgentToolContext } from "@hearth/agent-runtime";
@@ -43,29 +45,15 @@ function modelSettings() {
   };
 }
 
-function creationPlan(baseGenerationId: string): PluginChangePlanV1 {
-  const manifest: HearthPluginManifestV1 = createEmptyManifest(TARGET_PLUGIN_ID, "Created Tool Plugin");
-  manifest.version = "1.0.0";
-  manifest.platform.nodeRange = ">=22.23.2";
-  manifest.pluginType = "host";
-  manifest.permissions.hostCode = true;
-  manifest.riskLevel = "high";
-  manifest.description = "Creation-mode acceptance fixture";
-  manifest.contributions.tools = [{
-    name: "echo_created",
-    description: "Echo created by the creation-mode acceptance test",
-    parameters: { type: "object" },
-    effect: "read",
-    idempotency: "supported",
-    resources: [],
-    approval: "never",
-    timeoutMs: 1_000,
-    audited: false
-  }];
+function planFor(
+  baseGenerationId: string,
+  manifest: HearthPluginManifestV1,
+  extra: Partial<PluginChangePlanV1> = {}
+): PluginChangePlanV1 {
   return {
     schemaVersion: 1,
-    planId: "creation-acceptance-plan",
-    originalGoal: "给我加一个 echo_created 工具",
+    planId: `creation-plan-${manifest.id}`,
+    originalGoal: extra.originalGoal ?? "改造 Hearth 自身",
     baseGenerationId,
     targetProfile: "default",
     manifest,
@@ -77,14 +65,43 @@ function creationPlan(baseGenerationId: string): PluginChangePlanV1 {
     dependencies: [],
     permissions: structuredClone(manifest.permissions),
     secretReferences: [],
-    verification: ["tool registered"],
+    verification: ["capability registered"],
     expectedSideEffects: ["new generation"],
     rollbackPoint: { generationId: baseGenerationId, packageSnapshot: null, lockfileSnapshot: null },
     riskLevel: "high",
     requiresApproval: false,
     approvalReasons: [],
-    createdAt: new Date().toISOString()
+    createdAt: new Date().toISOString(),
+    ...extra
   };
+}
+
+function hostManifest(id: string, name: string): ManifestV1 {
+  const manifest: ManifestV1 = createEmptyManifest(id, name);
+  manifest.version = "1.0.0";
+  manifest.platform.nodeRange = ">=22.23.2";
+  manifest.pluginType = "host";
+  manifest.permissions.hostCode = true;
+  manifest.riskLevel = "high";
+  manifest.description = "Creation-mode acceptance fixture";
+  manifest.configSchema = { type: "object", additionalProperties: true };
+  return manifest;
+}
+
+function creationPlan(baseGenerationId: string): PluginChangePlanV1 {
+  const manifest = hostManifest(TARGET_PLUGIN_ID, "Created Tool Plugin");
+  manifest.contributions.tools = [{
+    name: "echo_created",
+    description: "Echo created by the creation-mode acceptance test",
+    parameters: { type: "object" },
+    effect: "read",
+    idempotency: "supported",
+    resources: [],
+    approval: "never",
+    timeoutMs: 1_000,
+    audited: false
+  }];
+  return planFor(baseGenerationId, manifest, { originalGoal: "给我加一个 echo_created 工具" });
 }
 
 function toolContext(options: NativeRunOptions): AgentToolContext {
@@ -125,7 +142,7 @@ interface Harness {
   scheduler: HearthScheduler;
 }
 
-async function harness(runner: NativeRunner): Promise<Harness> {
+async function harness(runner: NativeRunner, overrides: FirstPartyComponentOverrides = []): Promise<Harness> {
   const root = tempRoot();
   const store = new HearthStore(join(root, "hearth.sqlite"));
   const service = new HearthService(store);
@@ -155,24 +172,27 @@ async function harness(runner: NativeRunner): Promise<Harness> {
       }),
       emitEvent: () => undefined
     },
-    firstPartyComponents: [[TARGET_PLUGIN_ID, () => (context) => {
-      context.tools.register({
-        descriptor: {
-          name: "echo_created",
-          description: "created tool",
-          parameters: { type: "object" },
-          effect: "read",
-          idempotency: "supported",
-          resources: [],
-          approval: "never",
-          timeoutMs: 1_000,
-          audited: false
-        },
-        async execute() {
-          return { content: "created" };
-        }
-      });
-    }]]
+    firstPartyComponents: [
+      [TARGET_PLUGIN_ID, () => (context) => {
+        context.tools.register({
+          descriptor: {
+            name: "echo_created",
+            description: "created tool",
+            parameters: { type: "object" },
+            effect: "read",
+            idempotency: "supported",
+            resources: [],
+            approval: "never",
+            timeoutMs: 1_000,
+            audited: false
+          },
+          async execute() {
+            return { content: "created" };
+          }
+        });
+      }],
+      ...overrides
+    ]
   });
   await pluginHost.initialize();
   service.setGenerationIdProvider(() => pluginHost.generationId);
@@ -221,6 +241,12 @@ function completed() {
 function writeDelivery(options: NativeRunOptions): void {
   mkdirSync(options.prepared.outDir, { recursive: true });
   writeFileSync(join(options.prepared.outDir, "result.md"), "完成\n", "utf8");
+}
+
+function toolByName(options: NativeRunOptions, name: string) {
+  const tool = (options.extraTools ?? []).find((candidate) => candidate.definition.name === name);
+  if (!tool) throw new Error(`当前运行缺少工具 ${name}`);
+  return tool;
 }
 
 describe("creation mode continuity", () => {
@@ -325,6 +351,248 @@ describe("creation mode continuity", () => {
       }
       expect(run.pluginHost.canSelfModify("task-limit")).toBe(false);
       expect(run.pluginHost.canSelfModify("another-task")).toBe(true);
+    } finally {
+      await run.scheduler.stop();
+      await run.pluginHost.close();
+      run.store.close();
+    }
+  }, 30_000);
+
+  it("creates a scheduled workflow from one request", async () => {
+    let firstGenerationId: string | null = null;
+    let applied = false;
+    let invocation = 0;
+    const runner: NativeRunner = async (options) => {
+      writeDelivery(options);
+      invocation += 1;
+      if (invocation === 1) {
+        const host = harnessRef!.pluginHost;
+        firstGenerationId = host.generationId;
+        const manifest = createEmptyManifest("test.creation-workflow", "Workflow Fixture");
+        manifest.version = "1.0.0";
+        manifest.platform.nodeRange = ">=22.23.2";
+        manifest.pluginType = "declarative";
+        manifest.configSchema = { type: "object", additionalProperties: true };
+        const result = await toolByName(options, "plugin_customize").execute({
+          action: "apply_and_probe",
+          plan: planFor(firstGenerationId ?? "", manifest, {
+            originalGoal: "每天 9 点整理周报",
+            trigger: { id: "nightly", kind: "cron", displayName: "每天 9 点", cron: "0 9 * * *" },
+            workflow: {
+              id: "weekly-report",
+              steps: [{
+                id: "notify",
+                kind: "notify",
+                config: { message: "周报已整理" },
+                dependsOn: [],
+                timeoutMs: 1_000,
+                retries: 0,
+                concurrencyKey: null,
+                idempotencyKey: null,
+                missedRun: "skip"
+              }]
+            }
+          }),
+          expectedGenerationId: firstGenerationId,
+          pluginIds: ["test.creation-workflow"]
+        }, toolContext(options));
+        if (result.isError) throw new Error(`定时工作流创建失败：${result.content}`);
+        applied = true;
+      }
+      return completed();
+    };
+    const run = await harness(runner);
+    harnessRef = run;
+    attachCreationContinuity({ pluginHost: run.pluginHost, service: run.service, store: run.store });
+    try {
+      const conversation = run.store.createConversation("创造", defaultConversationSettings());
+      run.store.updateConversationSettings(conversation.id, { capabilityMode: "creation" });
+      const task = run.service.createTask({
+        title: "每天九点整理周报",
+        goal: "每天 9 点自动整理周报并发通知",
+        conversationId: conversation.id
+      });
+      await waitFor(
+        () => ({ runs: invocation, task: run.service.requireTask(task.id) as TaskRecord }),
+        (value) => value.runs >= 2 && value.task.status === "completed",
+        "scheduled workflow continuation"
+      );
+      expect(applied).toBe(true);
+      const capability = run.pluginHost.capabilitiesFor();
+      expect(capability.triggerEntries.map((entry) => entry.contribution.id)).toContain("nightly");
+      expect(capability.workflowEntries.map((entry) => entry.contribution.id)).toContain("weekly-report");
+      expect(run.service.requireTask(task.id).generationId).not.toBe(firstGenerationId);
+    } finally {
+      await run.scheduler.stop();
+      await run.pluginHost.close();
+      run.store.close();
+    }
+  }, 30_000);
+
+  it("adds a prompt section and a UI contribution from one request", async () => {
+    const surfacePlugin = "test.creation-surface";
+    let firstGenerationId: string | null = null;
+    let invocation = 0;
+    const runner: NativeRunner = async (options) => {
+      writeDelivery(options);
+      invocation += 1;
+      if (invocation === 1) {
+        const host = harnessRef!.pluginHost;
+        firstGenerationId = host.generationId;
+        const manifest = hostManifest(surfacePlugin, "Surface Fixture");
+        manifest.contributions.prompts = [{
+          id: "acme.prompt",
+          title: "Acme Guidance",
+          priority: 50,
+          scope: "global",
+          characterBudget: 500,
+          dependsOn: []
+        }];
+        manifest.contributions.ui = [{
+          id: "acme-card",
+          slot: "chat.message.cards",
+          priority: 1,
+          title: "Acme",
+          icon: null,
+          visibleWhen: null,
+          renderer: "empty-state",
+          component: null,
+          props: { message: "acme" },
+          actions: [],
+          permission: null
+        }];
+        const result = await toolByName(options, "plugin_customize").execute({
+          action: "apply_and_probe",
+          plan: planFor(firstGenerationId ?? "", manifest, { originalGoal: "加一段提示词和一个卡片" }),
+          expectedGenerationId: firstGenerationId,
+          pluginIds: [surfacePlugin]
+        }, toolContext(options));
+        if (result.isError) throw new Error(`提示词/UI 创建失败：${result.content}`);
+      }
+      return completed();
+    };
+    const run = await harness(runner, [[surfacePlugin, () => (context) => {
+      context.prompts.register({
+        id: "acme.prompt",
+        title: "Acme Guidance",
+        priority: 50,
+        scope: "global",
+        characterBudget: 500,
+        dependsOn: [],
+        compose: () => "acme guidance"
+      });
+      context.ui.register({
+        id: "acme-card",
+        slot: "chat.message.cards",
+        priority: 1,
+        title: "Acme",
+        icon: null,
+        visibleWhen: null,
+        renderer: "empty-state",
+        component: null,
+        props: { message: "acme" },
+        actions: [],
+        permission: null
+      });
+    }]]);
+    harnessRef = run;
+    attachCreationContinuity({ pluginHost: run.pluginHost, service: run.service, store: run.store });
+    try {
+      const conversation = run.store.createConversation("创造", defaultConversationSettings());
+      run.store.updateConversationSettings(conversation.id, { capabilityMode: "creation" });
+      const task = run.service.createTask({
+        title: "加提示词和卡片",
+        goal: "加一段提示词和一个对话卡片",
+        conversationId: conversation.id
+      });
+      await waitFor(
+        () => ({ runs: invocation, task: run.service.requireTask(task.id) as TaskRecord }),
+        (value) => value.runs >= 2 && value.task.status === "completed",
+        "surface continuation"
+      );
+      const capability = run.pluginHost.capabilitiesFor();
+      expect(capability.prompts.map((prompt) => prompt.id)).toContain("acme.prompt");
+      expect(capability.uiEntries.map((entry) => entry.contribution.id)).toContain("acme-card");
+      expect(run.service.requireTask(task.id).generationId).not.toBe(firstGenerationId);
+    } finally {
+      await run.scheduler.stop();
+      await run.pluginHost.close();
+      run.store.close();
+    }
+  }, 30_000);
+
+  it("keeps the old generation when the probe fails", async () => {
+    const brokenPlugin = "test.creation-broken";
+    let firstGenerationId: string | null = null;
+    let probeFailed = false;
+    const runner: NativeRunner = async (options) => {
+      writeDelivery(options);
+      if (!firstGenerationId) {
+        const host = harnessRef!.pluginHost;
+        firstGenerationId = host.generationId;
+        const manifest = hostManifest(brokenPlugin, "Broken Fixture");
+        manifest.contributions.tools = [{
+          name: "echo_broken",
+          description: "tool whose probe always fails",
+          parameters: { type: "object" },
+          effect: "read",
+          idempotency: "supported",
+          resources: [],
+          approval: "never",
+          timeoutMs: 1_000,
+          audited: false
+        }];
+        const result = await toolByName(options, "plugin_customize").execute({
+          action: "apply_and_probe",
+          plan: planFor(firstGenerationId ?? "", manifest, { originalGoal: "加一个会失败的插件" }),
+          expectedGenerationId: firstGenerationId,
+          pluginIds: [brokenPlugin]
+        }, toolContext(options));
+        probeFailed = result.isError === true;
+        const payload = JSON.parse(result.content as string);
+        expect(payload.rollback?.operation?.rollback?.attempted).toBe(true);
+        expect(payload.rollback?.operation?.rollback?.ok).toBe(true);
+      }
+      return completed();
+    };
+    const run = await harness(runner, [[brokenPlugin, () => (context) => {
+      context.tools.register({
+        descriptor: {
+          name: "echo_broken",
+          description: "broken",
+          parameters: { type: "object" },
+          effect: "read",
+          idempotency: "supported",
+          resources: [],
+          approval: "never",
+          timeoutMs: 1_000,
+          audited: false
+        },
+        async execute() {
+          return { content: "broken" };
+        },
+        async probe() {
+          return { ok: false, message: "probe always fails" };
+        }
+      });
+    }]]);
+    harnessRef = run;
+    attachCreationContinuity({ pluginHost: run.pluginHost, service: run.service, store: run.store });
+    try {
+      const conversation = run.store.createConversation("创造", defaultConversationSettings());
+      run.store.updateConversationSettings(conversation.id, { capabilityMode: "creation" });
+      const task = run.service.createTask({
+        title: "会失败的改造",
+        goal: "加一个 probe 会失败的插件",
+        conversationId: conversation.id
+      });
+      await waitFor(() => run.service.requireTask(task.id).status, (status) => status === "completed", "failed-probe run");
+      expect(probeFailed).toBe(true);
+      const finalTask = run.service.requireTask(task.id);
+      expect(finalTask.generationId).toBe(firstGenerationId);
+      expect(run.pluginHost.capabilitiesFor().tools.map((tool) => tool.descriptor.name)).not.toContain("echo_broken");
+      const events = run.store.listEvents(0, task.id);
+      expect(events.some((event) => event.type === "plugin.self_modified")).toBe(false);
     } finally {
       await run.scheduler.stop();
       await run.pluginHost.close();

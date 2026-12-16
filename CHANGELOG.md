@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### 创造模式验收场景补齐
+
+- 白盒验收新增两个中文场景：每天 9 点的定时工作流（cron trigger + workflow）与提示词 + UI 卡片；应用后 trigger、workflow、提示词段和 UI contribution 都出现在固定 generation 中，并自动续跑。
+- 新增 probe 失败场景：应用后 probe 失败会回滚，任务 generation 保持不变，不写 `plugin.self_modified`，被拒能力不会出现在工具面。
+- 产品文档补充「已验证场景」表，运行时文档的验收状态同步更新。
+
 ### 子 Agent 委派工具收敛为 runTools 贡献
 
 - `subagents` 域加入 `runTools`：调度器只准备 `SubagentTaskManager`、预算与授权回调并把句柄挂到 `PluginRunScope`，由插件决定团队模式下暴露哪个委派工具与哪些成员生命周期工具。

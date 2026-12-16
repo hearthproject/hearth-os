@@ -66,4 +66,16 @@ sequenceDiagram
 - 创造模式的插件管理工具只对 `native` 执行器暴露；Codex 与 DeepSeek Harness 执行器按各自能力运行，不注入管理工具。
 - 被委派的子 Agent 不继承 `plugin_manager` / `plugin_customize`，只有 Lead 能改 profile。
 - 模式插件被禁用后，选择该模式的会话回退到默认工具面并得到 notice，而不是拿到半套能力。
-- 回滚恢复 generation 与 operation 账本状态；package 与 lockfile 的完整快照回滚见[插件运行时](../system/plugin-runtime.md)的验收缺口。
+- 回滚恢复 generation、operation 账本状态，以及插件包与 lockfile 快照（最近 10 份）；快照缺失时 generation 仍回滚并写诊断。
+
+## 已验证场景
+
+白盒验收（`apps/server/src/creation-mode.test.ts`）覆盖三个中文需求与两类失败：
+
+| 场景 | 结果 |
+|---|---|
+| 「给我加一个 echo_created 工具」 | 应用后任务 generation 前移，续跑一轮后新工具出现在工具面 |
+| 「每天 9 点整理周报」 | 生成 cron trigger 与 workflow，续跑后 trigger/workflow 均在固定 generation 中 |
+| 「加一段提示词和一个卡片」 | 新提示词段与 UI contribution 在应用后可见 |
+| probe 失败 | 自动回滚，任务 generation 不变，不写 `plugin.self_modified`，旧能力面继续可用 |
+| 标准模式 | 不出现 `plugin_manager` / `plugin_customize`，只有 `plugin_inspect` |
