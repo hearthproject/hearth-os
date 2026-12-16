@@ -151,6 +151,35 @@ describe("profile patch overlays", () => {
     await expect(host.initialize()).rejects.toMatchObject({ code: "PROFILE_PATCH_OUTSIDE_ROOT" });
   });
 
+  it("rebuilds the generation when first-party manifests changed since the last run", async () => {
+    const root = mkdtempSync(join(tmpdir(), "hearth-plugin-refresh-"));
+    const store = new HearthStore(join(root, "hearth.sqlite"));
+    const first = new PluginHost({ store, dataDir: root, hearthVersion: "0.9.1" });
+    await first.initialize();
+    const legacyRequest = structuredClone(first.currentRequest);
+    const legacyManifest = legacyRequest.manifests.find((item) => item.id === "hearth.builtin-tools");
+    if (!legacyManifest) throw new Error("missing builtin manifest");
+    legacyManifest.name = "Legacy Builtin Name";
+    const applied = await first.apply({
+      request: legacyRequest,
+      originalRequest: "写入旧版 manifest 名称",
+      clientRequestId: "legacy-manifest-name",
+      expectedGenerationId: first.generationId ?? "",
+      actor: { kind: "system", id: "test" },
+      approvedBuilds: []
+    });
+    expect(applied.generation?.entries.find((entry) => entry.pluginId === "hearth.builtin-tools")?.manifest.name)
+      .toBe("Legacy Builtin Name");
+    await first.close();
+
+    const restarted = new PluginHost({ store, dataDir: root, hearthVersion: "0.9.1" });
+    roots.push({ root, store, host: restarted });
+    await restarted.initialize();
+    expect(restarted.generation?.entries.find((entry) => entry.pluginId === "hearth.builtin-tools")?.manifest.name)
+      .toBe("内置工具");
+    expect(restarted.currentRequest.manifests.find((item) => item.id === "hearth.builtin-tools")?.name).toBe("内置工具");
+  });
+
   it("restores bundle order and patch origins from a database-only generation", async () => {
     const root = mkdtempSync(join(tmpdir(), "hearth-plugin-provenance-"));
     const store = new HearthStore(join(root, "hearth.sqlite"));

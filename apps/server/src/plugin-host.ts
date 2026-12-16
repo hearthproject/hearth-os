@@ -364,7 +364,16 @@ export class PluginHost {
       this.domainSources
     ))));
     const hasKernelServices = this.manager.generation?.entries.some((entry) => (entry.pluginId === KERNEL_SERVICES_PLUGIN_ID || entry.pluginId === DOMAIN_SERVICES_PLUGIN_ID) && entry.enabled && entry.activation !== "rejected");
-    if (!this.manager.generation || !hasKernelServices) {
+    const requested = buildGeneration(this.request, { hearthVersion: this.hearthVersion, now: this.now });
+    // First-party manifests (names, descriptions, contributions) move with the
+    // binary. When they differ from the persisted generation, rebuild it so an
+    // upgrade takes effect on the next start instead of reusing stale metadata.
+    const contentChanged = Boolean(
+      requested.generation
+      && this.manager.generation
+      && requested.generation.contentHash !== this.manager.generation.contentHash
+    );
+    if (!this.manager.generation || !hasKernelServices || contentChanged) {
       const applied = await this.manager.apply({
         request: this.request,
         originalRequest: "初始化插件 profile",
