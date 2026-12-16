@@ -12,6 +12,10 @@ import {
 } from "@hearth/plugin-api";
 import type { HearthPluginRuntime } from "@hearth/plugin-runtime";
 import type { HearthService } from "./service.ts";
+import type { LibraryService } from "./library/service.ts";
+import type { BackgroundToolService } from "./background-tools.ts";
+import type { BrowserSessionManager } from "./browser-session.ts";
+import type { BrowserEvidenceStore } from "./browser-evidence.ts";
 import type { PluginHost } from "./plugin-host.ts";
 import { builtinPluginManifest } from "./plugin-manifest-factory.ts";
 
@@ -23,7 +27,10 @@ export const DOMAIN_SERVICE_IDS: readonly HearthServiceId[] = [
   "hearth.context",
   "hearth.memory",
   "hearth.skills",
-  "hearth.mcp"
+  "hearth.mcp",
+  "hearth.browser",
+  "hearth.library",
+  "hearth.jobs"
 ];
 
 /** Kernel-owned service bus. Domain services are intentionally excluded. */
@@ -37,7 +44,13 @@ export interface KernelServiceSources {
   memory?: unknown;
   skills?: unknown;
   mcp?: unknown;
+  /** Lazily resolved because the scheduler owns browser sessions. */
+  browser?: () => { sessions: BrowserSessionManager; evidence: BrowserEvidenceStore } | null;
+  library?: () => LibraryService | null;
+  jobs?: () => BackgroundToolService | null;
 }
+
+const RESOURCE_SERVICE_IDS: readonly HearthServiceId[] = ["hearth.browser", "hearth.library", "hearth.jobs"];
 
 function schema(properties: Record<string, unknown>, required: string[] = []): JsonSchema {
   return { type: "object", properties, required, additionalProperties: true };
@@ -277,6 +290,25 @@ export function createDomainServicesComponent(input: {
 }) {
   return (context: HearthPluginContext): void => {
     for (const id of DOMAIN_SERVICE_IDS) {
+      if (RESOURCE_SERVICE_IDS.includes(id)) {
+        const resolve = resourceServiceValue(id, input.sources);
+        context.provide<unknown>({
+          definition: definition(id, false),
+          providerId: `domain:${id}`,
+          priority: 1000,
+          implementation: resolve.value,
+          async healthCheck() {
+            const started = performance.now();
+            return {
+              status: resolve.ready ? "healthy" : "degraded",
+              checkedAt: new Date().toISOString(),
+              latencyMs: Math.round(performance.now() - started),
+              message: resolve.ready ? `domain service ${id} ready` : `domain service ${id} 未接入宿主来源`
+            };
+          }
+        });
+        continue;
+      }
       context.provide<unknown>({
         definition: definition(id, false),
         providerId: `domain:${id}`,
@@ -295,4 +327,35 @@ export function createDomainServicesComponent(input: {
       });
     }
   };
+}
+
+/**
+ * Browser, library and job capabilities are host singletons; expose them as
+ * domain services so plugins depend on a service contract instead of the host
+ * object graph. Missing sources stay degraded and expose empty values.
+ */
+function resourceServiceValue(
+  id: HearthServiceId,
+  sources: KernelServiceSources
+): { ready: boolean; value: unknown } {
+  if (id === "hearth.browser") {
+    const browser = sources.browser?.() ?? null;
+    return {
+      ready: Boolean(browser?.sessions && browser.evidence),
+      value: {
+        get sessions() {
+          return sources.browser?.()?.sessions ?? null;
+        },
+        get evidence() {
+          return sources.browser?.()?.evidence ?? null;
+        }
+      }
+    };
+  }
+  if (id === "hearth.library") {
+    const library = sources.library?.() ?? null;
+    return { ready: Boolean(library), value: library ?? {} };
+  }
+  const jobs = sources.jobs?.() ?? null;
+  return { ready: Boolean(jobs), value: jobs ?? {} };
 }

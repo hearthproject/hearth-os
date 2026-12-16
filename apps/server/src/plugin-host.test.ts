@@ -256,6 +256,29 @@ describe("first-party generation providers", () => {
     }
   });
 
+  it("exposes browser, library and job capabilities through the domain service bus", async () => {
+    const { host } = await setup();
+    const providerIds = host.capabilitiesFor().providers.map((provider) => provider.definitionId);
+    expect(providerIds).toEqual(expect.arrayContaining(["hearth.browser", "hearth.library", "hearth.jobs"]));
+    const browserEntry = host.generation?.entries.find((entry) => entry.pluginId === "hearth.domain.browser");
+    expect(browserEntry?.manifest.services.requires.map((item) => item.serviceId)).toContain("hearth.browser");
+    const libraryEntry = host.generation?.entries.find((entry) => entry.pluginId === "hearth.domain.library");
+    expect(libraryEntry?.manifest.services.requires.map((item) => item.serviceId)).toContain("hearth.library");
+    // Fixture hosts wire no browser/library/job sources, so providers stay present but degraded.
+    const libraryProvider = host.capabilitiesFor().providers.find((provider) => provider.definitionId === "hearth.library");
+    expect(libraryProvider?.health?.status).toBe("degraded");
+  });
+
+  it("refuses to disable the domain service bus", async () => {
+    const { host } = await setup();
+    const generationId = host.generationId;
+    await expect(host.disable("hearth.domain-services", {
+      clientRequestId: "disable-domain-services",
+      expectedGenerationId: generationId ?? ""
+    })).rejects.toMatchObject({ code: "SERVICE_BUS_PROTECTED" });
+    expect(host.generationId).toBe(generationId);
+  });
+
   it("reproduces the native system prompt through the first-party provider", async () => {
     const { host } = await setup();
     const task = {

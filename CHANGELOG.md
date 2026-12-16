@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### browser、library、jobs 接入领域 Service 总线
+
+- 新增 `hearth.browser`、`hearth.library`、`hearth.jobs` 三个领域 Service，由 `hearth.domain-services` 提供；宿主单例只作为 provider 来源，来源缺失时 provider 存在但健康状态为 degraded。
+- browser / library / jobs 域插件的 manifest 增加 `services.requires`，工具在挂载时通过 `context.inject` 取服务，不再直接读宿主对象；`hearth.domain-services` 由插件管理器禁止停用（`SERVICE_BUS_PROTECTED`）。
+- 插件宿主在构造领域服务来源时会从 `domainSources` 派生 browser/library/jobs，测试与嵌入方无需重复接线。
+- 文档与插件 API 参考的服务列表更新为 16 个 Service。
+
 ### 收窄插件类型并移除 hostless 运行回退
 
 - `PLUGIN_TYPES` 只保留 `declarative`、`worker`、`host`；声明 `mcp` / `ui` 会在 manifest 校验阶段得到 `INVALID_PLUGIN_TYPE`。生成计划里的 UI-only 插件改为 `declarative`。

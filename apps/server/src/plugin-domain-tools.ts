@@ -208,8 +208,38 @@ function contributionFor(
 /** Register every generation-scoped tool of one domain. */
 export function createDomainToolsComponent(domain: GenerationToolDomain, sources: DomainToolSources) {
   return (context: HearthPluginContext): void => {
-    for (const tool of domainTools(domain, sources)) context.tools.register(contributionFor(domain, sources, tool));
+    const resolved = resolveInjectedSources(domain, sources, context);
+    for (const tool of domainTools(domain, resolved)) context.tools.register(contributionFor(domain, resolved, tool));
   };
+}
+
+/**
+ * Replace host-singleton fields with the domain service implementation.
+ *
+ * The service is the seam: a profile can swap the provider without changing the
+ * tool factories. Missing sources keep the domain inactive instead of binding a
+ * placeholder service.
+ */
+function resolveInjectedSources(
+  domain: GenerationToolDomain,
+  sources: DomainToolSources,
+  context: HearthPluginContext
+): DomainToolSources {
+  if (domain === "library" && sources.library) {
+    return { ...sources, library: context.inject<LibraryService>("hearth.library") };
+  }
+  if (domain === "browser" && sources.browserSessions && sources.browserEvidence) {
+    const browser = context.inject<{
+      sessions: BrowserSessionManager | null;
+      evidence: BrowserEvidenceStore | null;
+    }>("hearth.browser");
+    return {
+      ...sources,
+      browserSessions: browser.sessions ?? sources.browserSessions,
+      browserEvidence: browser.evidence ?? sources.browserEvidence
+    };
+  }
+  return sources;
 }
 
 /** JSON-only descriptors for the generation manifest (no runtime hooks). */

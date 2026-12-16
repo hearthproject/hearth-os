@@ -49,7 +49,7 @@ description: Hearth 插件契约的当前取值：manifest、HearthPluginContext
 
 ### Hearth Service ID `HearthServiceId`
 
-`hearth.tools`、`hearth.models`、`hearth.executors`、`hearth.prompts`、`hearth.context`、`hearth.memory`、`hearth.skills`、`hearth.mcp`、`hearth.triggers`、`hearth.workflows`、`hearth.routes`、`hearth.ui`、`hearth.diagnostics`
+`hearth.tools`、`hearth.models`、`hearth.executors`、`hearth.prompts`、`hearth.context`、`hearth.memory`、`hearth.skills`、`hearth.mcp`、`hearth.browser`、`hearth.library`、`hearth.jobs`、`hearth.triggers`、`hearth.workflows`、`hearth.routes`、`hearth.ui`、`hearth.diagnostics`
 
 ### 内核能力 `KernelCapability`
 

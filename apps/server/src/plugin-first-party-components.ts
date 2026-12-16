@@ -74,10 +74,20 @@ export function createDefaultFirstPartyComponentRegistry(input: {
   overrides?: FirstPartyComponentOverrides;
 }): FirstPartyComponentRegistry {
   const { kernelServices, domainSources, overrides } = input;
+  const serviceSources: KernelServiceSources = {
+    ...kernelServices,
+    ...(kernelServices.browser ? {} : {
+      browser: () => (domainSources?.browserSessions && domainSources.browserEvidence
+        ? { sessions: domainSources.browserSessions, evidence: domainSources.browserEvidence }
+        : null)
+    }),
+    ...(kernelServices.library ? {} : { library: () => domainSources?.library ?? null }),
+    ...(kernelServices.jobs ? {} : { jobs: () => domainSources?.background ?? null })
+  };
   const factories: Array<readonly [string, FirstPartyComponentFactory]> = [
     [BUILTIN_TOOLS_PLUGIN_ID, () => createBuiltinToolsComponent()],
-    [KERNEL_SERVICES_PLUGIN_ID, ({ host, runtime }) => createKernelServicesComponent({ host, runtime, sources: kernelServices })],
-    [DOMAIN_SERVICES_PLUGIN_ID, ({ host, runtime }) => createDomainServicesComponent({ host, runtime, sources: kernelServices })],
+    [KERNEL_SERVICES_PLUGIN_ID, ({ host, runtime }) => createKernelServicesComponent({ host, runtime, sources: serviceSources })],
+    [DOMAIN_SERVICES_PLUGIN_ID, ({ host, runtime }) => createDomainServicesComponent({ host, runtime, sources: serviceSources })],
     [MODE_STANDARD_PLUGIN_ID, () => createModeComponent(MODE_STANDARD_PLUGIN_ID)],
     [MODE_CREATION_PLUGIN_ID, () => createModeComponent(MODE_CREATION_PLUGIN_ID)]
   ];

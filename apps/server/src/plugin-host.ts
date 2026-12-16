@@ -640,6 +640,9 @@ export class PluginHost {
   }
 
   async disable(pluginId: string, input: { clientRequestId: string; expectedGenerationId: string }): Promise<ApplyPluginResultV1> {
+    if (pluginId === KERNEL_SERVICES_PLUGIN_ID || pluginId === DOMAIN_SERVICES_PLUGIN_ID) {
+      throw new PluginHostError("SERVICE_BUS_PROTECTED", "内核与领域能力总线不能由插件管理器停用", { pluginId });
+    }
     const request = structuredClone(this.request);
     const entry = request.profile.entries.find((item) => item.pluginId === pluginId || item.id === pluginId);
     if (!entry) throw new Error(`插件 ${pluginId} 不在当前 profile`);

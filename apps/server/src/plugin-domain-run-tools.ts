@@ -8,6 +8,7 @@ import type {
 } from "@hearth/plugin-api";
 import type { PluginHost } from "./plugin-host.ts";
 import type { DomainToolSources } from "./plugin-domain-tools.ts";
+import type { BackgroundToolService } from "./background-tools.ts";
 import { pluginRunScopeFor } from "./plugin-run-scope.ts";
 import { agentToolForContribution, runtimeToolContributionFor } from "./plugin-tool-bridge.ts";
 import { createControlGoalTools } from "./goal-tools.ts";
@@ -101,7 +102,10 @@ function contributionsForDomain(
 /** Register the run-scoped tool factory for one domain. */
 export function createDomainRunToolsComponent(domain: RunToolDomain, sources: DomainToolSources) {
   return (context: HearthPluginContext): void => {
-    context.runTools.register(runToolContribution(domain, sources));
+    const resolved = domain === "jobs" && sources.background
+      ? { ...sources, background: context.inject<BackgroundToolService>("hearth.jobs") }
+      : sources;
+    context.runTools.register(runToolContribution(domain, resolved));
   };
 }
 

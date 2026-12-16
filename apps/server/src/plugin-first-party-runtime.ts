@@ -194,6 +194,16 @@ export function firstPartyDomainManifest(domain: FirstPartyDomain, sources?: Dom
   const manifest = builtinPluginManifest(FIRST_PARTY_DOMAIN_PLUGIN_IDS[domain], labels[domain].name);
   manifest.pluginType = "host";
   manifest.description = labels[domain].description;
+  const requiredService = domain === "browser"
+    ? "hearth.browser"
+    : domain === "library"
+      ? "hearth.library"
+      : domain === "jobs"
+        ? "hearth.jobs"
+        : null;
+  if (requiredService) {
+    manifest.services.requires = [{ serviceId: requiredService, versionRange: ">=1.0.0", optional: false }];
+  }
   manifest.permissions.hostCode = true;
   manifest.riskLevel = domain === "browser" || domain === "subagents" ? "critical" : "high";
   manifest.configSchema = { type: "object", additionalProperties: false };
