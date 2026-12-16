@@ -281,6 +281,10 @@ export default {
           "link": "/archive/adr/0010-refactor-sequence"
         },
         {
+          "text": "架构决策 0011：一切皆插件",
+          "link": "/archive/adr/0011-everything-is-a-plugin"
+        },
+        {
           "text": "归档证据",
           "link": "/archive/evidence/"
         },

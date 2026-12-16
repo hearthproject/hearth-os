@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### ADR 0011：一切皆插件
+
+- 新增架构决策记录 0011，固化内核边界、宿主不识别插件 ID、generation 不可变与任务固定、模式即贡献、自改闭环、静态装配退役六条决定，并列出失败模式与退出条件。
+- ADR 索引与侧栏同步。
+
 ### 安装失败矩阵测试
 
 - 新增安装失败矩阵：缺少 `package.json` / `hearth.plugin.json`、非法 manifest、未批准构建脚本、本地来源缺失。每个用例都断言失败后不残留安装 marker，staging 目录被清理，错误码与 `pendingBuilds` 可读。

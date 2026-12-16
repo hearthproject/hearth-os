@@ -21,6 +21,7 @@ status: archived
 | [0008](/archive/adr/0008-benchmark-provenance) | benchmark provenance 与禁止伪造 | Accepted |
 | [0009](/archive/adr/0009-multi-executor-state) | 多执行器共用任务状态机 | Accepted |
 | [0010](/archive/adr/0010-refactor-sequence) | God file 拆分顺序与兼容 facade | Accepted |
+| [0011](/archive/adr/0011-everything-is-a-plugin) | 一切皆插件：generation 固定、模式即贡献、自改闭环 | Accepted |
 
 ## 写 ADR 的规则
 
@@ -28,7 +29,6 @@ status: archived
 - 必须有 `Context / Decision / Consequences / Exit criteria` 四段。
 - 涉及安全、数据、评测口径的 ADR 必须写失败模式和回滚方式。
 - ADR 不写实现细节；当前实现写在 `architecture/product/`、`architecture/system/` 或代码注释。
-
 
 
 
