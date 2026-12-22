@@ -295,7 +295,8 @@ export async function probePlugin(host: PluginHost, pluginId: string): Promise<P
       continue;
     }
     await run(`workflow:${declared.id}`, 10_000, async (context) => {
-      await runtimeWorkflow.contribution.run({}, { generationId: context.generationId, signal: context.signal, dryRun: true });
+      const input = minimalProbeInput(declared.inputSchema) as JsonObject;
+      await runtimeWorkflow.contribution.run(input, { generationId: context.generationId, signal: context.signal, dryRun: true });
       return { ok: true, message: "workflow dry-run 已通过" };
     });
   }

@@ -11,7 +11,7 @@ function hearthWorkerRuntimeMain(): void {
   if (!port) throw new Error("plugin worker requires parentPort");
 
   type Pending = { resolve(value: unknown): void; reject(error: Error): void };
-  type Handler = (payload: Record<string, unknown>) => Promise<unknown> | unknown;
+  type Handler = (payload: Record<string, unknown>, runContext?: Record<string, unknown>) => Promise<unknown> | unknown;
   type ToolHandler = (input: unknown, callContext: Record<string, unknown>) => Promise<unknown> | unknown;
 
   const pending = new Map<string, Pending>();
@@ -105,7 +105,11 @@ function hearthWorkerRuntimeMain(): void {
         }
         if (message.kind === "workflow.run") {
           const input = (value.input ?? {}) as Record<string, unknown>;
-          return await handler({ ...value, input, signal: controller.signal });
+          return await handler(input, {
+            generationId: String(value.generationId ?? workerData.generationId),
+            signal: controller.signal,
+            dryRun: value.dryRun === true
+          });
         }
         if (message.payload.hasSignal === true) {
           return await handler({ ...value, signal: controller.signal });
@@ -354,4 +358,11 @@ function hearthWorkerRuntimeMain(): void {
   });
 }
 
-export const PLUGIN_WORKER_SOURCE = `(${hearthWorkerRuntimeMain.toString()})();`;
+// tsx/esbuild rewrites function bodies with its `keepNames` helper when this
+// source is generated. `Function.prototype.toString()` therefore contains
+// references to `__name` even though the helper is not part of the function
+// itself. Define the helper in the worker's own eval scope so development
+// (`tsx src/index.ts`) and bundled production workers execute the same source.
+const WORKER_TRANSPILE_PREAMBLE = "const __name = (target) => target;";
+
+export const PLUGIN_WORKER_SOURCE = `${WORKER_TRANSPILE_PREAMBLE}\n(${hearthWorkerRuntimeMain.toString()})();`;

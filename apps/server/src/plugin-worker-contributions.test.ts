@@ -6,9 +6,11 @@ import type {
   HearthPluginContext,
   ModeContributionV1,
   RouteContributionV1,
-  RunToolContributionV1
+  RunToolContributionV1,
+  WorkflowContributionV1
 } from "@hearth/plugin-api";
 import { createWorkerPluginComponent } from "./plugin-worker-runtime.ts";
+import { PLUGIN_WORKER_SOURCE } from "./plugin-worker-sandbox.ts";
 
 const roots: string[] = [];
 const disposers: Array<() => void | Promise<void>> = [];
@@ -32,6 +34,7 @@ function fakeContext(
     routes?: RouteContributionV1[];
     modes?: ModeContributionV1[];
     runTools?: RunToolContributionV1[];
+    workflows?: WorkflowContributionV1[];
   } = {}
 ): HearthPluginContext {
   const noop = () => () => undefined;
@@ -87,7 +90,12 @@ function fakeContext(
       }
     },
     triggers: { register: () => () => undefined },
-    workflows: { register: () => () => undefined },
+    workflows: {
+      register: (contribution: WorkflowContributionV1) => {
+        input.workflows?.push(contribution);
+        return () => undefined;
+      }
+    },
     ui: { register: () => () => undefined }
   } as unknown as HearthPluginContext;
 }
@@ -106,6 +114,36 @@ async function mount(source: string, context: HearthPluginContext): Promise<void
 }
 
 describe("worker plugin native contributions", () => {
+  it("includes the esbuild keepNames helper in the generated worker source", () => {
+    expect(PLUGIN_WORKER_SOURCE).toContain("const __name = (target) => target;");
+  });
+
+  it("invokes workflow handlers with input and a separate run context", async () => {
+    const workflows: WorkflowContributionV1[] = [];
+    await mount(
+      `
+export function activate(context) {
+  context.workflows.register({
+    id: "maintainer.probe-run",
+    displayName: "Probe workflow",
+    steps: [],
+    inputSchema: { type: "object", properties: {} },
+    outputSchema: { type: "object", required: ["ok"] },
+    async run(input, runContext) {
+      return { ok: input.ok === true && runContext.dryRun === true, generationId: runContext.generationId };
+    }
+  });
+}
+`,
+      fakeContext({ workflows })
+    );
+
+    await expect(workflows[0]!.run(
+      { ok: true },
+      { generationId: "generation-test", signal: new AbortController().signal, dryRun: true }
+    )).resolves.toEqual({ ok: true, generationId: "generation-test" });
+  }, 20_000);
+
   it("registers a mode and executes a run-scoped tool with the run context", async () => {
     const routes: RouteContributionV1[] = [];
     const modes: ModeContributionV1[] = [];

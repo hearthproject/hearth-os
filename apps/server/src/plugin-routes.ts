@@ -405,7 +405,7 @@ export async function registerPluginRoutes(app: FastifyInstance, host: PluginHos
     const controller = new AbortController();
     const abort = () => controller.abort();
     request.raw.once("aborted", abort);
-    request.raw.once("close", abort);
+    reply.raw.once("close", abort);
     try {
       const result = await dispatchPluginRoute(host, {
         pluginId: request.params.pluginId,
@@ -421,7 +421,7 @@ export async function registerPluginRoutes(app: FastifyInstance, host: PluginHos
       return reply.code(result.status).send(result.body);
     } finally {
       request.raw.off("aborted", abort);
-      request.raw.off("close", abort);
+      reply.raw.off("close", abort);
     }
   });
 }
