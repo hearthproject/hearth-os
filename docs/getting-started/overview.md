@@ -49,7 +49,7 @@ Hearth 把一次工作拆成同一条链路：入口接收请求，控制层判�
 | Web 界面 | React、Vite | 适合任务卡、审批、产物和实时状态；PWA 壳与移动导航已存在，手机配对、系统推送和远程接管仍未验收 |
 | 实时更新 | Server-Sent Events | 比双向长连接更简单，适合服务端把状态变化推送到界面 |
 | 文档与数据 | 服务端 TypeScript | `cheerio`、`pdfjs-dist`、`mammoth`、`exceljs`、`docx` 在本进程完成 HTML、PDF、DOCX、XLSX、CSV 提取与生成，不引入第二套业务协议 |
-| 执行边界 | 宿主进程 + 权限档位 | 任务按只读 / 工作区 / 完全档位冻结（默认完全），无 OS 沙箱；档位决定能力边界，命令/动作策略与后台审批是之上的二次闸门，但不能当恶意代码边界 |
+| 执行边界 | 宿主进程 + 权限档位 | 任务按只读 / 工作区 / 受信任 / 完全四档冻结，默认工作区；审批模式只决定何时询问。档位约束 Hearth 工具层，但没有通用 OS 沙箱，不能当恶意代码边界 |
 
 TypeScript 是语言，Node.js 是运行时，两者不是同一层，也不是二选一。TypeScript 提供开发期的类型约束，Node.js 提供文件、网络、进程和定时能力；外部输入和持久化数据仍然需要运行时校验。
 
@@ -67,7 +67,7 @@ TypeScript 是语言，Node.js 是运行时，两者不是同一层，也不是�
 |---|---|
 | [入口与交互](../architecture/product/experience.md) | 让用户知道系统在做什么、什么时候需要自己、结果在哪里 |
 | [任务与持久执行](../architecture/product/tasks.md) | 让工作跨重启、休眠和失败继续，并且可以验证和恢复 |
-| [计划模式](../architecture/product/plans.md) | 先只读调查并产出可批准方案，批准后才进入全权限执行 |
+| [计划模式](../architecture/product/plans.md) | 先只读调查并产出可批准方案，批准后回到任务原有的权限档位执行 |
 | [计划与任务清单](../architecture/product/plan-tracking.md) | 计划步骤与 todo 清单如何同步状态，并在失败时保留原因 |
 | [目标模式](../architecture/product/goals.md) | 用一个锚点任务承载跨轮次、可恢复、独立验收的持久目标 |
 | [控制面与授权](../architecture/product/control.md) | 判断什么时候观察、建议、执行或停下，并把权限收在明确范围内 |

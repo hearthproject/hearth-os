@@ -7,31 +7,31 @@ import type { McpServerConfig } from "@hearth/core";
 import { HearthService } from "./service.ts";
 
 describe("Hearth service agent metadata", () => {
-  it("gives every chat-created task the full-access profile", () => {
+  it("gives every chat-created task the workspace profile", () => {
     const store = new HearthStore(":memory:");
     const service = new HearthService(store);
     const task = service.createTask({ title: "整理资料", goal: "整理输入资料" });
     expect(task.executorId).toBe("native");
     expect(task.taskKind).toBe("general");
     expect(task.expectedOutputs).toEqual([]);
-    expect(task.permissions?.fullAccess).toBe(true);
-    expect(task.permissions?.networkMode).toBe("open");
-    expect(task.permissions?.profile).toBe("danger");
-    expect(service.approvalModeForTask(task)).toBe("full");
+    expect(task.permissions?.fullAccess).toBe(false);
+    expect(task.permissions?.networkMode).toBe("deny");
+    expect(task.permissions?.profile).toBe("workspace");
+    expect(service.approvalModeForTask(task)).toBe("workspace");
     store.close();
   });
 
-  it("keeps workspace tasks on the same full-access profile", () => {
+  it("keeps workspace tasks on the workspace profile", () => {
     const store = new HearthStore(":memory:");
     const service = new HearthService(store);
     const root = mkdtempSync(join(tmpdir(), "hearth-service-"));
     try {
       const task = service.createTask({ title: "改代码", goal: "修改 README", workspacePath: root });
       expect(task.taskKind).toBe("workspace");
-      expect(task.permissions?.profile).toBe("danger");
-      expect(task.permissions?.approvalMode).toBe("full");
-      expect(task.permissions?.fullAccess).toBe(true);
-      expect(service.permissionModeForTask(task)).toBe("full");
+      expect(task.permissions?.profile).toBe("workspace");
+      expect(task.permissions?.approvalMode).toBe("workspace");
+      expect(task.permissions?.fullAccess).toBe(false);
+      expect(service.permissionModeForTask(task)).toBe("workspace");
     } finally {
       rmSync(root, { recursive: true, force: true });
       store.close();

@@ -37,7 +37,7 @@ import type {
   TaskStatus,
   TaskVerificationSpec
 } from "@hearth/core";
-import { assertTransition, defaultConversationSettings, TASK_STATUS_LABELS, TASK_STATUSES } from "@hearth/core";
+import { assertTransition, defaultConversationSettings, effectivePermissionProfile, TASK_STATUS_LABELS, TASK_STATUSES } from "@hearth/core";
 import { HearthStore, type PageOptions } from "@hearth/eventlog";
 import { resolveRepoPath } from "./config.ts";
 import { EventBus } from "./events.ts";
@@ -494,7 +494,7 @@ export class HearthService {
     // 任务上冻结的审批模式优先；老任务没有该字段时回落到发起会话的设置。
     const frozen = task.permissions?.approvalMode;
     if (frozen) return frozen;
-    return this.conversationSettings(task.conversationId)?.approvalMode ?? "full";
+    return this.conversationSettings(task.conversationId)?.approvalMode ?? "workspace";
   }
 
   /**
@@ -502,7 +502,7 @@ export class HearthService {
    * 也不能写；审批模式只决定「要不要问」，档位决定「能不能做」。
    */
   permissionModeForTask(task: TaskRecord): PermissionMode {
-    switch (task.permissions?.profile) {
+    switch (effectivePermissionProfile(task.permissions)) {
       case "read-only":
         return "read-only";
       case "workspace":

@@ -78,7 +78,7 @@ export const fetchUrlTool: AgentTool = {
     const url = stringArg(args, "url");
     const parsed = new URL(url);
     if (parsed.protocol !== "http:" && parsed.protocol !== "https:") throw new Error("只支持 http 或 https 网址");
-    const unrestricted = context.permissions.fullAccess === true || context.permissions.networkMode === "open";
+    const unrestricted = context.permissions.networkMode === "open";
     const allowedHosts = unrestricted ? ["*"] : context.permissions.networkHosts;
     if (!hostAllowed(parsed.hostname, allowedHosts)) {
       throw new Error(`域名未授权：${parsed.hostname}`);

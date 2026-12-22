@@ -72,7 +72,8 @@ import type {
 
 export const PENDING_SETTINGS: ConversationSettings = {
   executorEnabled: { native: true, codex: false, "deepseek-harness": false },
-  approvalMode: "full",
+  approvalMode: "workspace",
+  permissionProfile: "workspace",
   preferredExecutorId: "native",
   agentMode: "single",
   capabilityMode: "standard"

@@ -109,6 +109,46 @@ describe("describeItem", () => {
       webSearchMode: "disabled"
     });
   });
+
+  it("defaults direct SDK calls to workspace-write without network", async () => {
+    const profile: CodexProfile = {
+      codexHome: "C:\\codex",
+      configPath: "C:\\codex\\config.toml",
+      model: "test-model",
+      providerId: "openai",
+      providerName: "OpenAI",
+      baseUrl: null,
+      wireApi: null,
+      envKey: null,
+      envKeyPresent: false,
+      envKeySource: "none",
+      authSource: "openai-login",
+      canRun: true,
+      issues: []
+    };
+    let threadOptions: Record<string, unknown> | null = null;
+    const codex = {
+      startThread(options: Record<string, unknown>) {
+        threadOptions = options;
+        return {
+          id: "default-thread",
+          runStreamed() {
+            return { events: (async function* () {})() };
+          }
+        };
+      }
+    };
+    await runCodex({
+      profile,
+      codex: codex as never,
+      workingDirectory: "C:\\repo",
+      prompt: "inspect"
+    });
+    expect(threadOptions).toMatchObject({
+      sandboxMode: "workspace-write",
+      networkAccessEnabled: false
+    });
+  });
 });
 
 describe("codexMcpConfig", () => {

@@ -1,8 +1,8 @@
 ---
-title: 'Hearth 威胁模型：完全权限下的宿主边界'
+title: 'Hearth 威胁模型：四档权限下的宿主边界'
 ---
 
-# Hearth 威胁模型：完全权限下的宿主边界
+# Hearth 威胁模型：四档权限下的宿主边界
 
 版本：2026-12-04。范围是 Hearth OS 本机执行面，不覆盖云部署、第三方模型供应商内部实现或多租户隔离。
 
@@ -11,7 +11,7 @@ title: 'Hearth 威胁模型：完全权限下的宿主边界'
 | 资产 | 为什么重要 |
 | --- | --- |
 | 用户主目录、系统目录、其他项目 | 一条误命令就可能造成不可逆删除或凭据泄露 |
-| 任务工作区与交付物 | 模型应只改动任务范围内的文件，但运行时不会强制这一范围 |
+| 任务工作区与交付物 | 模型应只改动任务范围内的文件；文件工具按档位和 roots 收口，宿主仍无通用 OS 沙箱 |
 | 模型/浏览器/Registry 凭据 | 子进程不应继承宿主环境中的 secret |
 | 审批与审计记录 | 用户必须能解释后台动作与外部副作用是谁放开的 |
 | 任务租约与 checkpoint | 伪造恢复引用会绕过持久执行的状态检查 |
@@ -37,9 +37,9 @@ Hearth 宿主进程              —— 可信；持有凭据、store、schedule
 
 | # | 威胁 | 缓解 | 验证 |
 | --- | --- | --- | --- |
-| T1 | 高权限任务误删主目录 | 默认档位仍是 `danger`（与历史行为一致），无 OS 沙箱；只读 / 工作区档位由 `writeRoots` 与动作策略共同收口；所有档位都硬拒绝 `.ssh`、`.gnupg`、`master.key`、`*.pem` 等密钥路径。删除仍可能发生，靠 checkpoint 与 git 恢复 | `permissions.test.ts`、`service.test.ts`、`app.test.ts` |
+| T1 | 高权限任务误删主目录 | 新任务默认 `workspace`，只读 / 工作区档位由 `readRoots`、`writeRoots` 与动作策略共同收口；只有显式 `trusted` / `danger` 获得整盘能力。所有档位都硬拒绝 `.ssh`、`.gnupg`、`master.key`、`*.pem` 等密钥路径。原生 shell 仍受命令策略约束而非 OS 沙箱 | `permissions.test.ts`、`service.test.ts`、`app.test.ts` |
 | T2 | 模型通过工具参数改写权限字段 | 权限在任务创建时由 `resolveTaskPermissions` 冻结；工具参数只能在冻结后的 `permissions` 内动作，不能提档 | `permissions.test.ts`、`executor-adapter.test.ts` |
-| T3 | 命令写出任务工作区 | 不阻止。cwd 默认在工作区内，但 shell 可用绝对路径访问任何可写位置；文档与 UI 必须明示 | `shell-session.test.ts` |
+| T3 | 命令写出任务工作区 | 文件工具按档位 roots 收口；cwd 默认在工作区内，但原生 shell 命令仍可能用绝对路径触达当前用户可访问的位置。需要恶意代码隔离时必须使用外部 VM/容器 | `shell-session.test.ts`、`permissions.test.ts` |
 | T4 | 子进程读取宿主 API key 外传 | child env 白名单 + secret 正则过滤 + `HEARTH_*` 过滤；这是合作式过滤，不阻止显式读取文件 | `child-env` 相关单测 |
 | T5 | 命令访问任意网络 | `danger` 档位 `networkMode=open`；`workspace` / `trusted` 档位按 allowlist 或 deny，由 shell 与 fetch 工具在调用前检查 | `permissions.test.ts` |
 | T6 | 破坏性命令模式 | `command-policy.ts` 在 spawn 前拒绝已知破坏性模式；不是完整命令审计 | 命令策略单测 |
@@ -49,15 +49,15 @@ Hearth 宿主进程              —— 可信；持有凭据、store、schedule
 
 ## 4. 权限模型
 
-1. 任务创建时 `resolveTaskPermissions` 把档位冻结进 `task.permissions`：`read-only` 只读、`workspace` 工作区读写、`trusted` / `danger` 整盘可写（网络分别 allowlist / open）。未指定档位时默认 `danger`，与历史行为一致。
-2. 档位决定文件与网络的能力边界；`approvalMode`（`necessary` / `workspace` / `full`）决定动作策略要不要问。两者独立，动作策略是档位之上的第二道闸门。
-3. 委派子任务继承父任务档位，只能拿到更窄的 roots；没有把 roots 传进去就提档的路径。
+1. 任务创建时 `resolveTaskPermissions` 把档位冻结进 `task.permissions`：`read-only` 只读、`workspace` 工作区读写、`trusted` / `danger` 整盘可写（网络分别 allowlist / open）。未指定档位时默认 `workspace`。
+2. `approvalMode`（`necessary` / `workspace` / `full`）只决定动作策略要不要问，不改变文件或网络能力。`full` 不能把低权限档位提升为 `danger`。
+3. 委派、Goal、调度和 onboarding 继承或计算任务档位，只能收窄而不能借 `fullAccess`、`approvalMode=full` 或 `networkMode=open` 提权。
 4. 不存在运行中提权 API；切换档位只影响之后创建的任务，已冻结的任务不重新解析。
-5. Codex 与 DeepSeek Harness 保留各自执行器的沙箱选项；Hearth 透传解析后的档位，但不负责强制执行对方沙箱。
+5. Codex 与 DeepSeek Harness 接收解析后的四档映射；Codex 联网还受任务网络模式控制，DeepSeek Harness 当前 SDK 没有独立网络开关。
 
 ## 5. 剩余风险与不承诺
 
-- **没有内核级沙箱**：任务进程可以读写、联网到当前用户能触达的任何位置。只应在愿意暴露给 Agent 的机器与仓库上运行。
+- **没有通用内核级沙箱**：档位约束 Hearth 工具层，但不能约束主动绕过工具层的同用户进程。只应在愿意暴露给 Agent 的机器与仓库上运行。
 - **策略是协作式的**：命令策略与动作策略只约束走 Hearth 工具层的调用，无法约束故意绕过工具层的进程。
 - **共享工作区缓存**：workspace 内 `.hearth/cache` 可能被后续任务复用；任务间不是强 tenant 隔离。
 - **审计是本地 append-only 文件/事件**：能防误操作与事后追责，不能防拥有宿主文件权限的攻击者篡改。

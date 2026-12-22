@@ -149,7 +149,7 @@ export class ScheduleService {
     const prompt = cleanPrompt(input.prompt);
     const timezone = cleanTimezone(input.timezone);
     const cron = resolveCron(input.cron, prompt, timezone);
-    const approvalMode = "full" as const;
+    const approvalMode = input.approvalMode ?? "workspace";
     const executorId = input.executorId ?? "native";
     const taskKind = input.taskKind ?? "general";
     const enabled = input.enabled ?? true;

@@ -5,8 +5,8 @@ description: 'Hearth OS 的任务链路、操作账本、持久执行与运行�
 
 # 可恢复 Agent 运行时技术报告
 
-版本：0.9.0 预发布线  
-日期：2026-12-04  
+版本：源码 `0.9.1`，尚未发布；GitHub 最新 Release 为 `v0.9.0`
+日期：2026-12-22
 范围：仅 `hearth-os` 运行时；评测题库、评分器、实验编排与人工复核属于 `hearth-eval`，不在本报告内。
 
 ## 摘要
@@ -91,8 +91,11 @@ Agent Runtime（工具循环、上下文、压缩、checkpoint）
 
 ### 2.5 权限与策略边界
 
-- 任务按档位冻结权限：只读 / 工作区 / 完全（默认 `danger` + `approvalMode=full` + `networkMode=open`，与历史行为一致）；没有 OS 沙箱，运行中也不存在提权入口。
-- `resolveTaskPermissions` 决定档位边界，`approvalMode` 单独决定要不要问；命令策略与动作策略是档位之上的二次闸门。
+- 任务按只读 / 工作区 / 受信任 / 完全四档冻结权限，默认 `workspace` + `approvalMode=workspace` + `fullAccess=false`，没有网络主机时 `networkMode=deny`。
+- `approvalMode=full` 只取消常规询问，不会把低权限档位提升为 `danger`；`read-only` / `workspace` 即使收到 `fullAccess=true` 也保持 `fullAccess=false`。`trusted` / `danger` 才拥有整盘文件能力，网络分别按 allowlist / open。
+- 带显式档位的历史快照按原值继续运行；缺少档位的旧任务只有在同时带旧 `fullAccess=true` 与 `approvalMode=full` 时才兼容为 `danger`，其余任务采用工作区默认。
+- `resolveTaskPermissions` 决定档位边界，`approvalMode` 单独决定要不要问；命令策略与动作策略是档位之上的二次闸门，运行中没有提权入口。
+- Codex 把四档映射为 `read-only` / `workspace-write` / `danger-full-access`，联网另受任务网络模式控制；DeepSeek Harness 使用同一套执行器权限模式，planning 始终强制只读。
 - `command-policy.ts` 在 spawn 前拒绝已知破坏性命令模式；`action-policy.ts` 仍可拒绝具体工具动作，拒绝即终态。
 - 后台工具任务与外部副作用（GitHub 评论、PR、外部消息）仍进入 `ApprovalManager`；前台工具提示已移除。
 - child env 白名单与 secret 过滤降低凭据泄漏面，但不阻止进程显式读取宿主文件。
@@ -120,14 +123,14 @@ OS 只暴露只读或受控的 eval bridge，不 import eval 源码：
 | 崩溃点覆盖 | 8 个不同边界 | 单元/集成故障注入 |
 | 长跑矩阵 | 18 项，含 6 个崩溃注入点 | `npm run test:longrun` |
 | 真实 `SIGKILL` 演示 | 留下 `dispatched`，恢复标 `unknown`，重跑不执行工具 | `npm run demo:crash` |
-| 白盒场景 | 25 个 × 默认 3 次重复 | `npm run scenario:report`，报告 `scenario-report/1` |
+| 白盒场景 | 24 个白盒场景（P0 14、P1 10，默认 72 次运行） | `npm run scenario:report`，报告 `scenario-report/1` |
 | 场景证据 | 每次 run 写 `evidence.json` | 默认 `.hearth/scenario-runs/<timestamp>/` |
 | 跨仓契约 | `contract:check` 与 nightly 哈希比对 | 需 `HEARTH_EVAL_REPO` 或跨仓任务 |
 | 自动测试 | 单元、集成、契约、Web、场景与长跑分套通过 | 具体用例数随代码变化，以 CI 输出为准 |
 
 ### 3.1 白盒场景
 
-`scenarios/manifest.json` 是唯一真源，当前 25 个场景直接实例化 `apps/server/src` 的审批、委派、上下文、记忆、调度、本体和任务图服务，属于运行时仓库的白盒集成测试，不是评测控制面的代码。
+`scenarios/manifest.json` 是唯一真源，当前 24 个白盒场景（P0 14、P1 10，默认 72 次运行）直接实例化 `apps/server/src` 的审批、委派、上下文、记忆、调度、本体和任务图服务，属于运行时仓库的白盒集成测试，不是评测控制面的代码。
 
 运行使用内存或临时 SQLite、假用户、假偏好、假秘密和可控时钟，不读取真实账户或真实 `.hearth` 数据。每个场景声明 `id`、`title`、`mechanism`、`priority`、`fault`、`expectedInvariant`、`repeat` 和 `tags`；报告写入 `scenario-report/1` JSON，逐 run 证据按 `evidencePath` 保留。
 
@@ -149,7 +152,7 @@ OS 只暴露只读或受控的 eval bridge，不 import eval 源码：
 
 - 运行时证据主要来自一台 Windows 宿主；跨平台行为由 Node 单测覆盖，不覆盖所有桌面交互。
 - 8 个崩溃点仍是确定性 hook；真实 `SIGKILL` 只有一个样本，不能证明所有内核时序。
-- 没有 OS 级隔离：任务进程拥有当前用户权限，威胁模型只承诺策略层检查与恢复，不承诺阻止越权访问。
+- 没有 OS 级隔离：档位约束经过 Hearth 工具层的目录与网络访问，但不承诺阻止主动绕过工具层的同用户进程。
 - 白盒场景使用假用户、假偏好、假秘密和可控时钟，证明运行时内部不变量，不等同端到端真实任务能力。
 - 跨仓契约比对依赖 `HEARTH_EVAL_REPO` 或 nightly 任务；本地未设置时会跳过。
 - 具体测试用例数随代码变化，不在文档中冻结；发布前以 CI 输出为准。
@@ -166,7 +169,7 @@ npm run typecheck:scenarios
 npm test
 npm run test:merge       # 真实 git clone/commit/merge 集成套件
 npm run test:longrun     # 18 项长跑矩阵
-npm run scenario:report  # 25 个白盒场景
+npm run scenario:report  # 24 个白盒场景（默认 72 次运行）
 npm run contract:check   # 需 HEARTH_EVAL_REPO
 
 # 真实 SIGKILL 演示

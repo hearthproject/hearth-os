@@ -29,7 +29,7 @@ npm run tauri:build
 产物：
 
 - `release/Hearth_0.9.0_x64-setup.exe`：NSIS 按用户安装，免 UAC，带开始菜单快捷方式。
-- 0.9.0 安装包与便携 zip 同步发布到 [GitHub Releases](https://github.com/hearthproject/hearth-os/releases)（Pre-release），附 SHA256 校验和。
+- GitHub 最新 Release 仍是 `v0.9.0`，其中的安装包与便携 zip 附 SHA256 校验和；当前源码版本 `0.9.1` 尚未发布。
 - 安装目录：`%LOCALAPPDATA%\Programs\Hearth`，刻意与数据目录 `%LOCALAPPDATA%\Hearth` 分开。
 - WebView2 使用在线 bootstrapper；Windows 10/11 通常已自带运行时，不额外占安装体积。
 

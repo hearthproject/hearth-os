@@ -83,16 +83,6 @@ export const PLUGIN_ACTIVATION_LABEL: Record<string, string> = {
   "restart-required": "需重启"
 };
 
-export const PLUGIN_STATE_LABEL: Record<string, string> = {
-  pending: "等待激活",
-  loading: "加载中",
-  active: "运行中",
-  updating: "更新中",
-  failed: "失败",
-  unloading: "卸载中",
-  disposed: "已停止"
-};
-
 export const TRIGGER_KIND_LABEL: Record<string, string> = {
   cron: "定时",
   event: "事件",

@@ -45,6 +45,7 @@
     "typecheck": "npm run build -w @hearth/agent-runtime && tsc -p tsconfig.json --noEmit",
     "version:sync": "node scripts/sync-version.mjs --write",
     "version:check": "node scripts/sync-version.mjs --check",
+    "docs:facts:check": "node scripts/docs-facts.mjs --check",
     "tauri:build": "node scripts/build-tauri.mjs",
     "helper:windows": "node tools/windows-helper/helper.mjs",
     "docs:dev": "vitepress dev docs",

@@ -242,7 +242,8 @@ describe("GoalService", () => {
     expect(switchedTask.executorId).toBe("codex");
     expect(switchedTask.taskKind).toBe("workspace");
     expect(switchedTask.expectedOutputs).toEqual(["codex-result.md"]);
-    expect(switchedTask.networkHosts).toEqual(["api.example.com"]);
+    expect(switchedTask.networkHosts).toEqual([]);
+    expect(switchedTask.permissions?.networkMode).toBe("deny");
     expect(switchedTask.inputs.some((input) => input.kind === "workspace" && input.value === root)).toBe(true);
     expect(switchedTask.currentRunId).toBeNull();
 

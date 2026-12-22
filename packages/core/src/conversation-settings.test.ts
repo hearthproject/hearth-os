@@ -14,9 +14,9 @@ describe("mergeConversationSettings", () => {
     expect(merged.permissionProfile).toBe("read-only");
   });
 
-  it("stores a permission profile patch and defaults to none", () => {
+  it("stores a permission profile patch and defaults to workspace", () => {
     const merged = mergeConversationSettings(defaultConversationSettings(), { permissionProfile: "workspace" });
     expect(merged.permissionProfile).toBe("workspace");
-    expect(defaultConversationSettings().permissionProfile).toBeUndefined();
+    expect(defaultConversationSettings().permissionProfile).toBe("workspace");
   });
 });

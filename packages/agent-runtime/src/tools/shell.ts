@@ -55,7 +55,7 @@ export const shellTool: AgentTool = {
     const args = objectArgs(input);
     const command = stringArg(args, "command");
     const declaredEffect = shellEffectForArgs(input);
-    const networkAllowed = context.permissions.fullAccess === true || context.permissions.networkMode === "open" || context.permissions.networkHosts.length > 0;
+    const networkAllowed = context.permissions.networkMode === "open" || context.permissions.networkHosts.length > 0;
     assertSafeCommand(command, networkAllowed);
     const policy = commandPolicyIssue(command, { fullAccess: context.fullAccess === true, planMode: context.mode === "plan" });
     if (policy) throw new Error(policy);

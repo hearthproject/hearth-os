@@ -11,7 +11,7 @@ import type {
   TaskPermissions,
   TaskRecord
 } from "@hearth/core";
-import { isExecutorId } from "@hearth/core";
+import { effectivePermissionProfile, isExecutorId, isFullAccessProfile, networkModeForProfile } from "@hearth/core";
 import { redactSecrets } from "./context.ts";
 import { WORKSPACE_DIR } from "./config.ts";
 import type { HearthService } from "./service.ts";
@@ -410,6 +410,7 @@ export class DelegationService {
 
   private derivePermissions(parent: TaskRecord, workspacePolicy: DelegationWorkspacePolicy, requested?: Partial<TaskPermissions>): TaskPermissions {
     const parentPermissions = this.parentPermissions(parent);
+    const profile = effectivePermissionProfile(parentPermissions);
     const readRoots = requested?.readRoots?.length ? requested.readRoots : parentPermissions.readRoots;
     for (const root of readRoots) {
       if (!parentPermissions.readRoots.some((candidate) => pathWithin(candidate, root))) {
@@ -443,9 +444,11 @@ export class DelegationService {
       readRoots: [...readRoots],
       writeRoots: [...writeRoots],
       networkHosts: [...networkHosts],
+      networkMode: networkModeForProfile(profile, parentPermissions.networkMode, networkHosts.length > 0),
       tools: [...tools],
       // 子任务继承父任务档位（只能更窄，不会凭 roots 拿到整盘写权限）。
-      profile: parentPermissions.profile ?? "danger",
+      profile,
+      fullAccess: isFullAccessProfile(profile),
       ...(parentPermissions.approvalMode ? { approvalMode: parentPermissions.approvalMode } : {})
     };
   }

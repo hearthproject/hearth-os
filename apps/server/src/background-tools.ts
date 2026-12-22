@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { AgentTool } from "@hearth/agent-runtime";
 import type { BackgroundToolJob } from "@hearth/core";
+import { effectivePermissionProfile } from "@hearth/core";
 import type { HearthService } from "./service.ts";
 import { isBackgroundToolReadOnly } from "./tool-policy.ts";
 
@@ -69,7 +70,7 @@ export class BackgroundToolService {
     }
     const toolName = input.toolName.trim();
     if (!toolName) throw new BackgroundToolError("BACKGROUND_TOOL_NAME_REQUIRED", "必须指定工具名");
-    const fullAccess = task.permissions?.fullAccess === true || task.permissions?.profile === "danger";
+    const fullAccess = effectivePermissionProfile(task.permissions) === "danger";
     const hasExplicitToolList = task.permissions?.tools !== undefined && task.permissions.tools.length > 0;
     if (!fullAccess && hasExplicitToolList && !task.permissions!.tools.includes(toolName)) {
       throw new BackgroundToolError("BACKGROUND_TOOL_NOT_AUTHORIZED", `任务未授权工具：${toolName}`, 403);

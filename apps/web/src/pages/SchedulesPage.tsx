@@ -38,7 +38,7 @@ const EMPTY_DRAFT: ScheduleDraft = {
   name: "",
   prompt: "",
   executorId: "native",
-  approvalMode: "full",
+  approvalMode: "workspace",
   enabled: true
 };
 

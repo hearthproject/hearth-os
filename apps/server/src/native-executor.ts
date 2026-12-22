@@ -2,7 +2,7 @@ import { isTextDraftTask, DRAFT_INSTRUCTION } from "./draft-intent.ts";
 import { localTimeLine } from "./local-time.ts";
 import { nativeTaskInstructions } from "./native-task-instructions.ts";
 import type { BudgetDimension, RunBudget, RunUsage, TaskPermissions, TaskProgressDetail, TaskRecord } from "@hearth/core";
-import { EXECUTION_PROFILES, resolveContextWindowPolicy } from "@hearth/core";
+import { defaultApprovalForProfile, effectivePermissionProfile, EXECUTION_PROFILES, isFullAccessProfile, networkModeForProfile, resolveContextWindowPolicy } from "@hearth/core";
 import { existsSync, mkdirSync, readFileSync, writeFileSync, appendFileSync } from "node:fs";
 import { isAbsolute, join, resolve, sep } from "node:path";
 import {
@@ -355,14 +355,13 @@ export async function runNativeTask(options: NativeRunOptions): Promise<NativeRu
   }
   // 只有 danger 档位才把工具面整体放开；trusted 档位整盘可写但网络按 allowlist，
   // 工作区 / 只读档位连 fullAccess 都不会走到这里。
-  const fullPermission = (options.isFullPermission?.() ?? false) && (permissions.profile ?? "danger") === "danger";
+  const permissionProfile = effectivePermissionProfile(permissions);
+  const fullPermission = (options.isFullPermission?.() ?? false) && permissionProfile === "danger";
   if (fullPermission) {
     const filesystemRoot = resolve("/");
     const systemRoot = process.env.SystemDrive ? `${process.env.SystemDrive}${sep}` : filesystemRoot;
     permissions.fullAccess = true;
     permissions.approvalMode = "full";
-    permissions.networkMode = "open";
-    permissions.networkHosts = [];
     permissions.readRoots = [...new Set([filesystemRoot, systemRoot, options.prepared.root, options.prepared.outDir])];
     permissions.writeRoots = [...new Set([filesystemRoot, systemRoot, options.prepared.root, options.prepared.outDir])];
     const allTools = (options.extraTools ?? []).map((tool) => tool.definition.name);
@@ -838,10 +837,14 @@ export function nativePermissionsFor(task: TaskRecord, prepared: PreparedWorkspa
   const writeRoots = task.permissions.writeRoots ?? [];
   // 档位由任务冻结的权限决定：只读任务不拿写根目录，工作区任务只写工作区，
   // trusted / danger 才整盘可写。审批模式单独保留，作为动作策略的二次闸门。
-  const profile = task.permissions.profile ?? "danger";
+  const profile = effectivePermissionProfile(task.permissions);
   const readOnly = profile === "read-only";
-  const fullAccess = task.permissions.fullAccess
-    ?? (profile === "trusted" || profile === "danger");
+  const fullAccess = isFullAccessProfile(profile);
+  const networkMode = networkModeForProfile(
+    profile,
+    task.permissions.networkMode,
+    task.networkHosts.length > 0
+  );
   return {
     ...task.permissions,
     readRoots: [...new Set([prepared.root, ...readRoots])],
@@ -851,12 +854,11 @@ export function nativePermissionsFor(task: TaskRecord, prepared: PreparedWorkspa
         ? [...new Set([prepared.outDir, prepared.root, ...writeRoots])]
         : [...new Set([prepared.outDir, ...writeRoots])],
     networkHosts: [...task.networkHosts],
-    networkMode: task.permissions.networkMode
-      ?? (fullAccess ? "open" : task.networkHosts.length > 0 ? "allowlist" : "deny"),
+    networkMode,
     tools: [...new Set(tools)],
     profile,
     fullAccess,
-    approvalMode: task.permissions.approvalMode ?? "full"
+    approvalMode: task.permissions.approvalMode ?? defaultApprovalForProfile(profile)
   };
 }
 
@@ -1034,6 +1036,11 @@ function taskImageParts(task: TaskRecord): AgentContentPart[] {
 
 function planModeSystemPrompt(task: TaskRecord, availableTools?: string[]): string {
   const toolLine = availableTools?.length ? `可用工具：${availableTools.join("、")}。` : "";
+  const networkMode = networkModeForProfile(
+    effectivePermissionProfile(task.permissions),
+    task.permissions?.networkMode,
+    task.networkHosts.length > 0
+  );
   return [
     "你是 Hearth 的计划模式 Agent。当前阶段只做调查和规划，绝对不修改文件、不运行写入命令、不安装依赖、不提交代码。",
     "工作方式分为三步，按顺序完成：",
@@ -1044,7 +1051,7 @@ function planModeSystemPrompt(task: TaskRecord, availableTools?: string[]): stri
     "提交计划后立即结束本轮，不要问“是否继续”，不要输出“等你批准”之类的说明；用户会通过界面开始执行或继续讨论。",
     "只读命令仅限 git status/diff/log、ls、rg、cat、查看 package 脚本等；不要运行测试、构建、安装、写文件或产生任何工作区变更。",
     "最终计划使用简体中文；代码、命令、路径和标识符保持原文。",
-    task.networkHosts.length > 0 || task.permissions?.networkMode === "open" || task.permissions?.fullAccess === true
+    networkMode !== "deny"
       ? "环境允许联网取证：可以读取公开文档、查看依赖和远端仓库信息，但不得借此执行任何写操作。"
       : "任务未授权联网；不要访问网络，环境信息不足时在计划中明确说明。",
     toolLine,

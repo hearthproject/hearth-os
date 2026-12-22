@@ -14,6 +14,7 @@
     "unresolved": "error"
   },
   "ignore": [
+    ".tmp-*/**",
     "scripts/**",
     "bench/fixtures/**",
     "apps/server/src/library/mcp-main.ts",

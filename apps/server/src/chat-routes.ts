@@ -213,7 +213,7 @@ export async function registerChatRoutes(app: FastifyInstance, options: ChatRout
     const enabled: Partial<Record<ExecutorId, boolean>> = { native: true, codex: true };
     if (options.registry?.settingsForExecutorOrChat("deepseek-harness")) enabled["deepseek-harness"] = true;
     return {
-      ...defaultConversationSettings("full", enabled),
+      ...defaultConversationSettings("workspace", enabled),
       preferredExecutorId: settings.preferredExecutorId ?? "native"
     };
   };

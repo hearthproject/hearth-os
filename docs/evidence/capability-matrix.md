@@ -22,7 +22,9 @@ title: 'Hearth OS 能力证据矩阵'
 
 | 能力 | 证据等级 | 代码位置 | 测试/证据 | 已知限制 |
 | --- | --- | --- | --- | --- |
-| 权限档位生效 | implemented | `packages/core/src/permissions.ts`、`apps/server/src/service.ts`、`apps/server/src/native-executor.ts` | `packages/core/src/permissions.test.ts`、`apps/server/src/service.test.ts`、`native-executor.test.ts` | 只读 / 工作区 / 完全三档建任务时冻结；未指定时默认完全，与历史行为一致 |
+| 权限档位生效 | implemented | `packages/core/src/permissions.ts`、`apps/server/src/service.ts`、`apps/server/src/native-executor.ts` | `packages/core/src/permissions.test.ts`、`apps/server/src/service.test.ts`、`native-executor.test.ts` | 只读 / 工作区 / 受信任 / 完全四档在创建任务时冻结；未指定时默认工作区，`approvalMode=full` 只取消常规询问，不提升文件或网络权限 |
+| 外部执行器权限映射 | implemented | `apps/server/src/executor-adapter.ts`、`packages/codex-executor/src/executor.ts`、`packages/deepseek-executor/src/index.ts` | `executor-adapter.test.ts`、`codex-executor/src/executor.test.ts` | 四个权限档位分别映射到只读、工作区写、整盘三档执行器沙箱；Codex 联网还受任务网络模式和 allowlist 控制，planning 强制只读。DeepSeek Harness 当前 SDK 只暴露权限模式 |
+| 历史权限快照 | implemented | `packages/eventlog/src/store/mappers-task.ts`、`packages/core/src/permissions.ts` | `database.test.ts`、`permissions.test.ts` | 带档位的旧任务原样重载；缺少档位但同时带旧 `fullAccess=true` 与 `approvalMode=full` 的快照按 danger 兼容，其余无快照任务采用工作区默认 |
 | Scheduler 不写权限 | implemented | `apps/server/src/scheduler.ts`、`native-executor.ts` | `apps/server/src/scheduler.test.ts`、`native-executor.test.ts` | 无运行中权限变更入口 |
 | 后台审批与审计 | implemented | `apps/server/src/app.ts`、`apps/server/src/approvals.ts` | `approval-ticket.test.ts`、`background-tools.test.ts` | 前台工具提示已移除 |
 | 安全面板 | implemented | `apps/web/src/components/SecurityPanel.tsx`、`SecuritySettingsPanel.tsx` | `SecurityPanel.render.test.tsx` | — |
@@ -45,7 +47,7 @@ title: 'Hearth OS 能力证据矩阵'
 
 | 能力 | 证据等级 | 代码位置 | 测试/证据 | 已知限制 |
 | --- | --- | --- | --- | --- |
-| 白盒场景 | implemented | `scenarios/manifest.json`、`scenarios/schema/scenario-report.v1.json` | 25 个场景 × 默认 3 次重复；`npm run typecheck:scenarios`、`npm run scenario:report` | 使用假用户、假偏好、假秘密与可控时钟，不读真实账户 |
+| 白盒场景 | implemented | `scenarios/manifest.json`、`scenarios/schema/scenario-report.v1.json` | 24 个白盒场景（P0 14、P1 10，默认 72 次运行）；`npm run typecheck:scenarios`、`npm run scenario:report` | 使用假用户、假偏好、假秘密与可控时钟，不读真实账户 |
 | 场景报告 | implemented | `scenarios/schema/scenario-report.v1.json` | `scenario-report/1` JSON；默认 `.hearth/scenario-runs/<timestamp>/report.json`，逐 run 写 `evidence.json` | 报告只证明运行时内部不变量，不等同端到端能力 |
 | Eval bridge | implemented | `apps/server/src/evidence/eval-api.ts` | `/api/eval/health`、`POST /api/eval/tasks`、`GET /api/eval/tasks/:taskId`、`POST /api/eval/tasks/:taskId/cancel`、`GET /api/eval/tasks/:taskId/trace`、`GET /api/eval/tasks/:taskId/artifacts`、`POST /api/eval/judge` | 需 eval 侧主动调用；OS 不自动探测同级仓库 |
 | 桥接版本头 | implemented | `apps/server/src/evidence/eval-api.ts` | 所有响应带 `x-hearth-eval-bridge: 1.0.0`；health 返回端点清单 | 版本升级需两侧同步 |

@@ -22,7 +22,7 @@ outline: false
 
 测试和评估分开。测试是确定性的通过或失败门槛，适合每次提交运行；评估是带统计性质的质量测量，需要任务集、基线和多次比较。两者都重要，但不能混成一个只看平均分的 CI 门槛。
 
-- **Hearth OS** 负责运行时、单元/集成/契约/崩溃恢复矩阵、`scenarios/` 下 25 个直接实例化运行时服务的白盒场景、Harbor installed-agent 适配，以及 `/api/eval/*` 桥接端点。
+- **Hearth OS** 负责运行时、单元/集成/契约/崩溃恢复矩阵、`scenarios/` 下 24 个白盒场景（P0 14、P1 10，默认 72 次运行）、Harbor installed-agent 适配，以及 `/api/eval/*` 桥接端点。
 - **hearth-eval** 负责 task catalog、holdout、评分器、实验编排、SQLite、评测台、人工复核、历史结果、公开基准导入和外部 Agent 评测。
 - 两侧只通过版本化 schema 和 JSON/HTTP 通信，不 import 对方源码。OS 不自动探测同级 eval；只有设置 `HEARTH_EVAL_REPO` 时才做跨仓契约比对。
 

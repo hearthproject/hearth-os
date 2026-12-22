@@ -1,6 +1,6 @@
 import { isTextDraftTask, DRAFT_INSTRUCTION } from "../draft-intent.ts";
 import { createHash, randomUUID } from "node:crypto";
-import { EXECUTION_PROFILES } from "@hearth/core";
+import { effectivePermissionProfile, EXECUTION_PROFILES, isFullAccessProfile } from "@hearth/core";
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import type {
@@ -15,7 +15,7 @@ import type {
 } from "@hearth/agent-runtime";
 import { createBuiltinTools, deserializeAgentState, inspectJournal, journalPathFor, killWindowsProcessTree, resolveDesktopFilePath, CODING_RUN_BUDGET, type AgentTool, type AgentToolCall } from "@hearth/agent-runtime";
 import { checkpointSnapshotFromEvent, RUNTIME_CHECKPOINT_EVENT, runtimeJournalEvents, SqliteRuntimeJournal } from "../sqlite-runtime-journal.ts";
-import type { ApprovalMode, BudgetDimension, BudgetExhaustion, ContextItem, ContextSettings, ContextUsageSnapshot, DelegationJob, DelegationResult, ExecutorId, ExecutorSettings, FailureCause, FailureDiagnosis, HandoffPacket, HandoffRecord, RunBudget, RunCheckpointProof, RunCheckpointRecord, RunRecord, RunUsage, TaskError, TaskFollowUpRecord, TaskLease, TaskPauseResult, TaskProgressDetail, TaskRecord, TaskResumeReference, TeamOutcome } from "@hearth/core";
+import type { ApprovalMode, BudgetDimension, BudgetExhaustion, ContextItem, ContextSettings, ContextUsageSnapshot, DelegationJob, DelegationResult, ExecutorId, ExecutorSettings, FailureCause, FailureDiagnosis, HandoffPacket, HandoffRecord, PermissionProfile, RunBudget, RunCheckpointProof, RunCheckpointRecord, RunRecord, RunUsage, TaskError, TaskFollowUpRecord, TaskLease, TaskPauseResult, TaskProgressDetail, TaskRecord, TaskResumeReference, TeamOutcome } from "@hearth/core";
 import { runCodex } from "@hearth/codex-executor";
 import type { DshApprovalOutcome, DshApprovalRequest, DshContextEvent } from "@hearth/deepseek-executor";
 import type { HostKernel } from "../host-kernel.ts";
@@ -98,6 +98,22 @@ function approvalKindForTask(task: TaskRecord): TaskApprovalKind | null {
   if (outputs.includes("pr-preview.json")) return "github.publish-pr";
   if (outputs.includes("pr-review.md")) return "github.comment";
   return null;
+}
+
+function permissionNoteFor(profile: PermissionProfile, approvalMode: ApprovalMode): string {
+  const capability = profile === "read-only"
+    ? "只读：只能读取任务根目录，不能写文件或访问网络。"
+    : profile === "workspace"
+      ? "工作区：文件读写收在任务工作区内，网络默认关闭或仅允许任务声明的域名。"
+      : profile === "trusted"
+        ? "受信：可读写整盘文件，网络仅允许任务声明的域名。"
+        : "完全：可读写整盘文件，并默认开放网络。";
+  const approval = approvalMode === "full"
+    ? "本轮无需常规询问；外部副作用审批仍然保留。"
+    : approvalMode === "workspace"
+      ? "越出工作区、访问网络或产生外部副作用时继续请求审批。"
+      : "必要操作继续请求审批。";
+  return `\n\n权限档位：${capability}\n审批模式：${approval}`;
 }
 
 /** Builtin goal tools replaced by the goals run-tool factory for goal tasks. */
@@ -200,12 +216,8 @@ export async function runAttempt(host: SchedulerHost, input: {
       host.recordRunInput(task, run, pendingInput);
       const expectedOutputs = expectedOutputsForTask(task);
       const approvalMode = host.service.approvalModeForTask(task);
-      const fullPermission = approvalMode === "full";
-      const permissionNote = fullPermission
-        ? "\n\n完全权限：当前对话已授权你自主决策。不要向用户提问或等待确认；遇到不确定项时选择最安全、可撤销的处理方式，并在最终结果中说明假设。"
-        : approvalMode === "workspace"
-          ? "\n\n工作区权限：当前任务在隔离工作区内运行，可以直接读写工作区文件，不必为文件改动反复等待确认；运行命令、访问网络、发邮件、操作桌面等仍会请求审批。遇到需要审批的动作时继续推进其他可做的部分。"
-          : "";
+      const permissionProfile = effectivePermissionProfile(task.permissions);
+      const permissionNote = permissionNoteFor(permissionProfile, approvalMode);
       const executorModelSettings = host.modelSettingsForExecutor(executorId);
       const nativeSettings = executorId === "native" ? executorModelSettings : null;
       const dshSettings = executorId === "deepseek-harness" ? executorModelSettings : null;
@@ -672,7 +684,7 @@ export async function runAttempt(host: SchedulerHost, input: {
             ...(task.goalId ? { goalRoot: prepared.root } : {}),
             taskId,
             runId,
-            fullAccess: task.permissions?.fullAccess === true,
+            fullAccess: isFullAccessProfile(permissionProfile),
             mode: task.mode ?? "build"
           },
           taskId,
@@ -696,7 +708,7 @@ export async function runAttempt(host: SchedulerHost, input: {
         harness: effectiveHarness ?? undefined,
         degradation: host.evidence?.budgetDirective(runId, `task:${taskId}`) ?? undefined,
         signal: controller.signal,
-        fullPermission,
+        permissionProfile,
         operationLedger: ledgerForTask,
         runtimeJournal: new SqliteRuntimeJournal(host.service.store, taskId, runId),
         workspaceHooksEnabled,
@@ -728,7 +740,7 @@ export async function runAttempt(host: SchedulerHost, input: {
           ...(subagentManager?.stallNotices() ?? []),
           ...host.takeTodoEdit(taskId)
         ],
-        isFullPermission: () => task.permissions?.fullAccess === true,
+        isFullPermission: () => permissionProfile === "danger",
         contextSettings: host.context.settings(),
         nativeSettings,
         dshSettings,
@@ -1170,7 +1182,7 @@ export async function authorizeDshTool(host: SchedulerHost, input: {
     signal: AbortSignal;
   }): Promise<DshApprovalOutcome> {
     if (input.signal.aborted) return "cancelled";
-    const permissionMode = host.service.approvalModeForTask(input.task);
+    const permissionMode = host.service.permissionModeForTask(input.task);
     const policyMode = policyPermissionMode(permissionMode);
     const metadata = dshApprovalMetadata(input.request);
     const classification = classifyTool(input.request.toolName);

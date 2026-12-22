@@ -34,7 +34,7 @@ function invocation(settings: ExecutorSettings, root: string, progress: string[]
     prepared: { root } as PreparedWorkspace,
     budget: { maxTurns: 7, maxDurationMs: 90_000 } as RunBudget,
     signal: new AbortController().signal,
-    fullPermission: true,
+    permissionProfile: "workspace",
     contextSettings: {} as ContextSettings,
     nativeSettings: null,
     dshSettings: null,
@@ -133,7 +133,7 @@ describe("executor adapters", () => {
         ...invocation(defaultExecutorSettings(), root).task,
         networkHosts: []
       },
-      fullPermission: true,
+      permissionProfile: "workspace",
       nativeSettings: { protocol: "openai-chat" } as ExecutorInvocation["nativeSettings"]
     });
     expect(observedTools).toContain("ask_user");
@@ -173,6 +173,30 @@ describe("executor adapters", () => {
     });
     expect(captured.value?.threadId).toBeUndefined();
     expect(outcome.planMarkdown).toContain("调查结论");
+  });
+
+  it.each([
+    ["read-only", "read-only", false],
+    ["workspace", "workspace-write", false],
+    ["trusted", "danger-full-access", false],
+    ["danger", "danger-full-access", true]
+  ] as const)("maps the %s profile to Codex sandbox %s", async (profile, sandboxMode, networkAccessEnabled) => {
+    const root = tempRoot();
+    const captured: { value: CodexRunOptions | null } = { value: null };
+    const adapter = new CodexExecutorAdapter(async (options) => {
+      captured.value = options;
+      return { threadId: "build-thread", finalResponse: "done", usage: null, profileLabel: "codex" };
+    });
+    await adapter.execute({
+      ...invocation(defaultExecutorSettings(), root),
+      permissionProfile: profile,
+      task: {
+        ...invocation(defaultExecutorSettings(), root).task,
+        networkHosts: [],
+        permissions: { readRoots: [], writeRoots: [], networkHosts: [], tools: [], profile }
+      }
+    });
+    expect(captured.value).toMatchObject({ sandboxMode, networkAccessEnabled });
   });
 
   it("keeps native plan clarification separate from a submitted plan", async () => {
@@ -241,6 +265,36 @@ describe("executor adapters", () => {
     expect(captured.value?.resumeSessionId).toBeUndefined();
     expect(outcome.planSubmitted).toBe(true);
     expect(outcome.planMarkdown).toContain("执行步骤");
+  });
+
+  it.each([
+    ["read-only", "read-only"],
+    ["workspace", "workspace-write"],
+    ["trusted", "danger-full-access"],
+    ["danger", "danger-full-access"]
+  ] as const)("maps the %s profile to DeepSeek Harness permission %s", async (profile, permissionMode) => {
+    const root = tempRoot();
+    const captured: { value: DeepSeekHarnessRunOptions | null } = { value: null };
+    const adapter = new DeepSeekHarnessExecutorAdapter(async (options) => {
+      captured.value = options;
+      return { finalResponse: "done", planMarkdown: null, sessionId: "dsh-build", usage: null, finishReason: "completed" };
+    }, root);
+    await adapter.execute({
+      ...invocation(defaultExecutorSettings(), root),
+      permissionProfile: profile,
+      task: {
+        ...invocation(defaultExecutorSettings(), root).task,
+        networkHosts: [],
+        permissions: { readRoots: [], writeRoots: [], networkHosts: [], tools: [], profile }
+      },
+      dshSettings: {
+        protocol: "openai-chat",
+        baseUrl: "http://127.0.0.1:1",
+        model: "test-model",
+        apiKey: "test-key"
+      } as ExecutorInvocation["dshSettings"]
+    });
+    expect(captured.value).toMatchObject({ permissionMode });
   });
 
   it("surfaces a DSH clarification as waiting input instead of a plan or success", async () => {

@@ -186,6 +186,12 @@ export function agentContextFromCall(context: ToolCallContextV1): AgentToolConte
 
 /** Translate an agent tool context into the plugin call context. */
 export function callContextFromAgent(context: AgentToolContext, generationId: string): ToolCallContextV1 {
+  const profile = context.permissions.profile;
+  const fullAccess = profile === "trusted" || profile === "danger"
+    ? true
+    : profile
+      ? false
+      : context.permissions.fullAccess === true && context.permissions.approvalMode === "full";
   return {
     taskId: context.taskId ?? null,
     runId: context.runId ?? null,
@@ -194,7 +200,7 @@ export function callContextFromAgent(context: AgentToolContext, generationId: st
     workspaceRoot: context.workspaceRoot,
     outDir: context.outDir,
     goalRoot: context.goalRoot ?? null,
-    fullAccess: context.fullAccess === true || context.permissions.fullAccess === true,
+    fullAccess,
     mode: context.mode ?? "build",
     permissions: {
       readRoots: context.permissions.readRoots,
@@ -203,7 +209,7 @@ export function callContextFromAgent(context: AgentToolContext, generationId: st
       tools: context.permissions.tools,
       approvalMode: String(context.permissions.approvalMode ?? "workspace"),
       networkMode: String(context.permissions.networkMode ?? "deny"),
-      fullAccess: context.permissions.fullAccess === true
+      fullAccess
     }
   };
 }

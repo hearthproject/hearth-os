@@ -93,9 +93,9 @@ export async function runCodex(options: CodexRunOptions): Promise<CodexRunResult
     ...(profile.model ? { model: profile.model } : {}),
     workingDirectory: options.workingDirectory,
     skipGitRepoCheck: true,
-    sandboxMode: options.sandboxMode ?? "danger-full-access",
+    sandboxMode: options.sandboxMode ?? "workspace-write",
     approvalPolicy: options.approvalPolicy ?? "never",
-    networkAccessEnabled: options.networkAccessEnabled ?? true,
+    networkAccessEnabled: options.networkAccessEnabled ?? false,
     webSearchMode: "disabled"
   } as const;
   const thread = options.threadId

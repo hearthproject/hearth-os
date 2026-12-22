@@ -10,6 +10,7 @@ import type {
   TaskPermissions,
   TaskRecord
 } from "@hearth/core";
+import { effectivePermissionProfile, isFullAccessProfile, networkModeForProfile } from "@hearth/core";
 import type { AgentMessage } from "@hearth/agent-runtime";
 import { estimateTokens, type ContextService } from "./context.ts";
 import { ContextBroker } from "./context-broker.ts";
@@ -279,13 +280,16 @@ function effectivePermissions(task: TaskRecord, executorId: ExecutorId, allowCod
     networkHosts: [],
     tools: []
   };
-  const open = base.fullAccess === true || base.networkMode === "open";
+  const profile = effectivePermissionProfile(base);
+  const networkMode = networkModeForProfile(profile, base.networkMode, base.networkHosts.length > 0);
+  const open = networkMode === "open";
   return {
     readRoots: [...base.readRoots],
     writeRoots: [...base.writeRoots],
     networkHosts: executorId === "codex" && !allowCodexNetwork && !open ? [] : [...base.networkHosts],
-    networkMode: open ? "open" : base.networkMode,
-    fullAccess: base.fullAccess,
+    networkMode,
+    fullAccess: isFullAccessProfile(profile),
+    profile,
     approvalMode: base.approvalMode,
     tools: [...base.tools]
   };

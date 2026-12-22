@@ -279,6 +279,14 @@ describe("builtin tools", () => {
     await expect(tools.fetch_url!.execute({ url: "https://example.com" }, contextFor(root, join(root, "out")))).rejects.toThrow("域名未授权");
   });
 
+  it("does not treat full-access filesystem permission as unrestricted network access", async () => {
+    const root = workspace(roots);
+    const out = join(root, "out");
+    const context = contextFor(root, out);
+    context.permissions = { ...context.permissions, fullAccess: true, networkMode: "deny", networkHosts: [] };
+    await expect(mapTools().fetch_url!.execute({ url: "https://example.com" }, context)).rejects.toThrow("域名未授权");
+  });
+
   it("fetches any public host when the task has full access", async () => {
     const root = workspace(roots);
     const out = join(root, "out");
@@ -351,6 +359,23 @@ describe("builtin tools", () => {
     const out = join(root, "out");
     const tools = mapTools();
     const permissions = { ...defaultTaskPermissions({ workspaceRoot: root, outDir: out, networkHosts: [], extraTools: ["shell"] }) };
+    await expect(tools.shell!.execute({ command: "gh auth status" }, {
+      workspaceRoot: root,
+      outDir: out,
+      permissions,
+      signal: new AbortController().signal
+    })).rejects.toThrow("没有网络权限");
+  });
+
+  it("keeps trusted full-access filesystem tasks under the network allowlist", async () => {
+    const root = workspace(roots);
+    const out = join(root, "out");
+    const tools = mapTools();
+    const permissions = {
+      ...defaultTaskPermissions({ workspaceRoot: root, outDir: out, networkHosts: [], extraTools: ["shell"] }),
+      fullAccess: true,
+      networkMode: "deny" as const
+    };
     await expect(tools.shell!.execute({ command: "gh auth status" }, {
       workspaceRoot: root,
       outDir: out,

@@ -124,7 +124,7 @@ export interface ConversationSettings {
   executionMode?: ExecutionMode;
   executorEnabled: Record<ExecutorId, boolean>;
   approvalMode: ApprovalMode;
-  /** 会话默认权限档位；缺省时按 approvalMode 推导（完全审批 = danger）。 */
+  /** 会话默认权限档位；缺省或未指定时使用工作区权限。 */
   permissionProfile?: PermissionProfile;
   preferredExecutorId: ExecutorId | null;
   collaborationMode?: CollaborationMode;
@@ -145,13 +145,14 @@ export interface ConversationSettingsPatch {
 }
 
 export function defaultConversationSettings(
-  approvalMode: ApprovalMode = "full",
+  approvalMode: ApprovalMode = "workspace",
   enabled: Partial<Record<ExecutorId, boolean | undefined>> = { native: true, codex: true }
 ): ConversationSettings {
   const executorEnabled = completeExecutorFlags(enabled);
   return {
     executorEnabled,
     approvalMode,
+    permissionProfile: "workspace",
     preferredExecutorId: "native",
     executionMode: "standard",
     collaborationMode: "build",
@@ -172,8 +173,8 @@ export function mergeConversationSettings(
     executionMode: patch?.executionMode ?? base.executionMode ?? "standard",
     // 审批模式与权限档位都是会话级开关：patch 能改，旧存档的档位也保留。
     // 档位只描述能力边界，动作策略在它之上再做一次闸门。
-    approvalMode: patch?.approvalMode ?? base.approvalMode ?? "full",
-    ...(permissionProfile ? { permissionProfile } : {}),
+    approvalMode: patch?.approvalMode ?? base.approvalMode ?? "workspace",
+    permissionProfile: permissionProfile ?? "workspace",
     preferredExecutorId: patch?.preferredExecutorId !== undefined
       ? patch.preferredExecutorId
       : base.preferredExecutorId ?? "native",

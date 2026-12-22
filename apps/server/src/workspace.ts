@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { SourceItem, TaskRecord, TaskInput } from "@hearth/core";
+import { effectivePermissionProfile, networkModeForProfile } from "@hearth/core";
 import {
   prepareGitHubWorkspace,
   type CommandRunner,
@@ -340,9 +341,13 @@ export function buildTaskPrompt(
       ? `- pr-preview.json 必须是 JSON 对象，字段 title、body、branch、base 必填；branch 必须为 ${workspace.repository.branch}，base 必须为 ${workspace.repository.base}，body 必须明确链接 Issue #${workspace.repository.issue}。`
       : ""
   ].filter((line) => line !== "") : [];
-  const fullAccess = task.permissions?.fullAccess === true || task.permissions?.networkMode === "open";
-  const networkAllowed = fullAccess || (task.networkHosts.length > 0 && !workspace.repository);
-  const networkScope = fullAccess
+  const networkMode = networkModeForProfile(
+    effectivePermissionProfile(task.permissions),
+    task.permissions?.networkMode,
+    task.networkHosts.length > 0
+  );
+  const networkAllowed = networkMode === "open" || (networkMode === "allowlist" && !workspace.repository);
+  const networkScope = networkMode === "open"
     ? "任意网络"
     : task.networkHosts.includes("*")
       ? "任意公开网页"

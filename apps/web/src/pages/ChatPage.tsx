@@ -55,6 +55,7 @@ import { formatBytes, formatDuration, formatTime } from "../lib/format.ts";
 import { getChatSelection, requestChat, setChatBusy, syncChatSelection, useChatSelection } from "../lib/chat-selection.ts";
 import { copyToClipboard } from "../lib/clipboard.ts";
 import { executorLabel } from "../lib/labels.ts";
+import { confirmDangerPermission } from "../lib/permission-confirmation.ts";
 import type {
   ChatAttachment,
   ChatMessageRecord,
@@ -348,13 +349,12 @@ export function ChatPage() {
         codex: patch.executorEnabled?.codex ?? conversationSettings.executorEnabled.codex ?? false,
         "deepseek-harness": patch.executorEnabled?.["deepseek-harness"] ?? conversationSettings.executorEnabled["deepseek-harness"] ?? false
       },
-      approvalMode: patch.approvalMode ?? conversationSettings.approvalMode ?? "full",
+      approvalMode: patch.approvalMode ?? conversationSettings.approvalMode ?? "workspace",
       executionMode: patch.executionMode ?? conversationSettings.executionMode ?? "standard",
       collaborationMode: patch.collaborationMode ?? conversationSettings.collaborationMode ?? "build",
       agentMode: patch.agentMode ?? conversationSettings.agentMode ?? "single",
       capabilityMode: patch.capabilityMode ?? conversationSettings.capabilityMode ?? "standard",
-      ...(patch.permissionProfile ?? conversationSettings.permissionProfile
-        ? { permissionProfile: patch.permissionProfile ?? conversationSettings.permissionProfile } : {}),
+      permissionProfile: patch.permissionProfile ?? conversationSettings.permissionProfile ?? "workspace",
       preferredExecutorId: patch.preferredExecutorId !== undefined
         ? patch.preferredExecutorId
         : conversationSettings.preferredExecutorId
@@ -389,6 +389,7 @@ export function ChatPage() {
     patchSettings({ agentMode: next });
   }
   function choosePermissionProfile(profile: PermissionProfile) {
+    if (profile === "danger" && !confirmDangerPermission()) return;
     patchSettings({ permissionProfile: profile });
   }
 

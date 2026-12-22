@@ -62,7 +62,10 @@ export async function verifyFirstTask(
       readRoots: [root],
       writeRoots: [root, outDir],
       networkHosts: [],
+      networkMode: "deny",
       tools: ["read_file", "write_file", "edit_file", "shell", "run_tests", "todo_write", "finish_task"],
+      profile: "workspace",
+      fullAccess: false,
       approvalMode: "full"
     }
   };

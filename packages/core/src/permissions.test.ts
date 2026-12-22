@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TaskPermissions } from "./types.ts";
-import { resolveTaskPermissions } from "./permissions.ts";
+import { effectivePermissionProfile, resolveTaskPermissions } from "./permissions.ts";
 
 const base = { defaultRoot: "/tmp/task", networkHosts: [] };
 
@@ -9,12 +9,12 @@ function request(patch: Partial<TaskPermissions>): TaskPermissions {
 }
 
 describe("权限档位解析", () => {
-  it("未指定档位时保持历史行为：完全访问", () => {
+  it("未指定档位时默认使用工作区权限", () => {
     const result = resolveTaskPermissions(base);
-    expect(result.profile).toBe("danger");
-    expect(result.approvalMode).toBe("full");
-    expect(result.networkMode).toBe("open");
-    expect(result.fullAccess).toBe(true);
+    expect(result.profile).toBe("workspace");
+    expect(result.approvalMode).toBe("workspace");
+    expect(result.networkMode).toBe("deny");
+    expect(result.fullAccess).toBe(false);
     expect(result.readRoots).toEqual(["/tmp/task"]);
     expect(result.writeRoots).toEqual(["/tmp/task"]);
   });
@@ -70,7 +70,19 @@ describe("权限档位解析", () => {
     expect(result.networkMode).toBe("allowlist");
   });
 
-  it("只给审批模式时按它推导档位", () => {
+  it("danger 档位默认开放网络并拥有整盘能力", () => {
+    const result = resolveTaskPermissions({
+      defaultRoot: "/tmp/task",
+      networkHosts: [],
+      requested: request({ profile: "danger" })
+    });
+    expect(result.profile).toBe("danger");
+    expect(result.fullAccess).toBe(true);
+    expect(result.networkMode).toBe("open");
+    expect(result.approvalMode).toBe("full");
+  });
+
+  it("审批模式不再提升权限档位", () => {
     const workspace = resolveTaskPermissions({ ...base, requested: request({ approvalMode: "workspace" }) });
     expect(workspace.profile).toBe("workspace");
     expect(workspace.fullAccess).toBe(false);
@@ -81,17 +93,40 @@ describe("权限档位解析", () => {
     expect(guarded.approvalMode).toBe("necessary");
 
     const full = resolveTaskPermissions({ ...base, requested: request({ approvalMode: "full" }) });
-    expect(full.profile).toBe("danger");
-    expect(full.fullAccess).toBe(true);
+    expect(full.profile).toBe("workspace");
+    expect(full.fullAccess).toBe(false);
+    expect(full.networkMode).toBe("deny");
+    expect(full.approvalMode).toBe("full");
   });
 
-  it("显式的 fullAccess 能在档位内打开整盘写入", () => {
-    const result = resolveTaskPermissions({
-      ...base,
-      requested: request({ profile: "workspace", fullAccess: true })
-    });
-    expect(result.profile).toBe("workspace");
-    expect(result.fullAccess).toBe(true);
+  it("低权限档位不能通过 fullAccess 越级", () => {
+    for (const profile of ["read-only", "workspace"] as const) {
+      const result = resolveTaskPermissions({
+        ...base,
+        requested: request({ profile, fullAccess: true, networkMode: "open" })
+      });
+      expect(result.profile).toBe(profile);
+      expect(result.fullAccess).toBe(false);
+      expect(result.networkMode).toBe("deny");
+    }
+  });
+
+  it("trusted 与 danger 的能力由档位决定，而不是输入布尔值", () => {
+    for (const profile of ["trusted", "danger"] as const) {
+      const result = resolveTaskPermissions({
+        ...base,
+        requested: request({ profile, fullAccess: false, networkMode: "open" })
+      });
+      expect(result.fullAccess).toBe(true);
+      expect(result.networkMode).toBe(profile === "danger" ? "open" : "deny");
+    }
+  });
+
+  it("只把带旧完全权限标志的无档位快照解释为 danger", () => {
+    expect(effectivePermissionProfile(request({ approvalMode: "full" }))).toBe("workspace");
+    expect(effectivePermissionProfile(request({ approvalMode: "full", fullAccess: true }))).toBe("danger");
+    expect(effectivePermissionProfile(request({ profile: "workspace", approvalMode: "full", fullAccess: true }))).toBe("workspace");
+    expect(effectivePermissionProfile(undefined)).toBe("workspace");
   });
 
   it("子任务的 roots 不再被丢弃", () => {

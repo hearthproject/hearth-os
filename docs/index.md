@@ -23,7 +23,7 @@ Hearth OS 是一个单用户、自托管的个人 Agent 运行时。它把用户
 
 ## 仓库边界
 
-Hearth OS 负责运行时、单元/集成/契约测试、崩溃恢复矩阵、`scenarios/` 下 25 个直接实例化运行时服务的白盒场景、Harbor installed-agent 适配，以及 `/api/eval/*` 桥接端点。
+Hearth OS 负责运行时、单元/集成/契约测试、崩溃恢复矩阵、`scenarios/` 下 24 个白盒场景（P0 14、P1 10，默认 72 次运行）、Harbor installed-agent 适配，以及 `/api/eval/*` 桥接端点。
 
 题库、holdout、评分器、实验编排、SQLite、评测台、人工复核、公开 Benchmark 导入和外部 Agent 评测属于 [hearth-eval](https://hearthproject.github.io/hearth-eval/)。两侧只通过 `@hearth/eval-contract` 的版本化 schema 和 JSON/HTTP 通信，不 import 对方源码。
 

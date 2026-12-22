@@ -13,6 +13,7 @@ import type {
 import type {
   BudgetExhaustion,
   ContextSettings,
+  PermissionProfile,
   ExecutorId,
   ExecutorSettings,
   RunBudget,
@@ -22,6 +23,7 @@ import type {
   TaskRecord,
   TeamOutcome
 } from "@hearth/core";
+import { defaultApprovalForProfile, networkModeForProfile } from "@hearth/core";
 import type { CodexRunOptions, CodexRunResult } from "@hearth/codex-executor";
 import { runDeepSeekHarness, type DeepSeekHarnessRunOptions, type DeepSeekHarnessRunResult, type DshApprovalOutcome, type DshApprovalRequest, type DshContextEvent, type DshTeamMemberEvent } from "@hearth/deepseek-executor";
 import { executorHome } from "./executor-runtime.ts";
@@ -69,7 +71,7 @@ export interface ExecutorAttemptContext {
   /** Active budget degradation directive; absent/`none` means normal operation. */
   degradation?: DegradationDirective | undefined;
   signal: AbortSignal;
-  fullPermission: boolean;
+  permissionProfile: PermissionProfile;
   operationLedger?: OperationLedger;
   runtimeJournal?: JournalSink;
   /** Whether the task-pinned generation enables legacy workspace hooks. */
@@ -283,6 +285,7 @@ export class CodexExecutorAdapter implements ExecutorAdapter {
   async execute(input: ExecutorInvocation): Promise<ExecutionOutcome> {
     const planMode = input.mode === "plan";
     const resumeThreadId = planMode ? undefined : input.activeThreadId;
+    const permissionProfile = input.permissionProfile;
     const multiAgent = input.team
       ? {
           enabled: input.team.effective === "team",
@@ -295,8 +298,8 @@ export class CodexExecutorAdapter implements ExecutorAdapter {
       outDir: input.prepared.outDir,
       prompt: input.prompt,
       signal: input.signal,
-      networkAccessEnabled: planMode ? false : input.fullPermission || input.contextSettings.allowCodexNetwork,
-      sandboxMode: planMode ? "read-only" : input.fullPermission ? "danger-full-access" : "workspace-write",
+      networkAccessEnabled: planMode ? false : executorNetworkAllowed(input, permissionProfile),
+      sandboxMode: planMode ? "read-only" : sandboxModeForProfile(permissionProfile),
       approvalPolicy: "never",
       ...(input.mcpServers ? { mcpServers: input.mcpServers } : {}),
       ...(multiAgent ? { multiAgent } : {}),
@@ -358,6 +361,8 @@ export class DeepSeekHarnessExecutorAdapter implements ExecutorAdapter {
     if (!settings) throw new Error("DeepSeek Harness 还没有绑定模型，请到设置中选择模型档案");
     if (settings.protocol === "gemini") throw new Error("DeepSeek Harness 不支持 Gemini 协议");
     const planMode = input.mode === "plan";
+    const permissionProfile = input.permissionProfile;
+    const approvalMode = input.task.permissions?.approvalMode ?? defaultApprovalForProfile(permissionProfile);
     const agentTeam = input.team
       ? { enabled: input.team.effective === "team", maxMembers: 8, maxTasks: 256 }
       : undefined;
@@ -375,9 +380,9 @@ export class DeepSeekHarnessExecutorAdapter implements ExecutorAdapter {
       workingDirectory: input.prepared.root,
       outDir: input.prepared.outDir,
       prompt: input.prompt,
-      mode: planMode ? "necessary" : input.fullPermission ? "full" : "necessary",
+      mode: approvalMode === "full" ? "full" : "necessary",
       planMode,
-      permissionMode: planMode ? "read-only" : input.fullPermission ? "danger-full-access" : "workspace-write",
+      permissionMode: planMode ? "read-only" : sandboxModeForProfile(permissionProfile),
       ...(input.budget.maxTurns !== undefined ? { maxTurns: input.budget.maxTurns } : {}),
       ...(input.budget.maxDurationMs !== undefined
         ? { runBudgetSeconds: Math.max(1, Math.ceil(input.budget.maxDurationMs / 1000)) }
@@ -425,6 +430,25 @@ export class DeepSeekHarnessExecutorAdapter implements ExecutorAdapter {
   resume(input: ExecutorInvocation & { resume: AgentResumeState }): Promise<ExecutionOutcome> {
     return this.execute(input);
   }
+}
+
+function sandboxModeForProfile(profile: PermissionProfile): "read-only" | "workspace-write" | "danger-full-access" {
+  if (profile === "read-only") return "read-only";
+  if (profile === "workspace") return "workspace-write";
+  return "danger-full-access";
+}
+
+function executorNetworkAllowed(input: ExecutorInvocation, profile: PermissionProfile): boolean {
+  const taskNetworkHosts = input.task.networkHosts ?? [];
+  const mode = networkModeForProfile(
+    profile,
+    input.task.permissions?.networkMode,
+    taskNetworkHosts.length > 0
+  );
+  if (mode === "open") return true;
+  return mode === "allowlist"
+    && taskNetworkHosts.length > 0
+    && input.contextSettings.allowCodexNetwork !== false;
 }
 
 

@@ -75,7 +75,8 @@ import type {
 
 const PENDING_SETTINGS: ConversationSettings = {
   executorEnabled: { native: true, codex: false, "deepseek-harness": false },
-  approvalMode: "full",
+  approvalMode: "workspace",
+  permissionProfile: "workspace",
   preferredExecutorId: "native",
   agentMode: "single",
   capabilityMode: "standard"
@@ -624,15 +625,16 @@ export function ChatPageView({ page }: { page: Record<string, any> }) {
             />
             <label
               className="composer-executor"
-              title="权限档位决定能力边界：只读只能读，工作区只能写工作区，完全才整盘可写。审批模式另外决定要不要问你。"
+              title="权限档位决定能力边界：只读只能读，工作区只限任务范围，受信任可整盘写入但网络按白名单，完全才默认开放网络。审批模式另外决定要不要问你。"
             >
               <select
-                value={conversationSettings.permissionProfile ?? "danger"}
+                value={conversationSettings.permissionProfile ?? "workspace"}
                 onChange={(event) => choosePermissionProfile(event.target.value as PermissionProfile)}
                 disabled={!settingsReady || sending}
                 aria-label="选择权限档位"
               >
                 <option value="danger">完全权限</option>
+                <option value="trusted">受信任</option>
                 <option value="workspace">工作区可写</option>
                 <option value="read-only">只读</option>
               </select>

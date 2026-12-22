@@ -146,9 +146,9 @@ describe("unified harness API", () => {
       expect(projectInput).toContain("Ember");
       expect(projectInput).toContain(root.replace(/\\/g, "\\"));
       expect(projectTask.permissions).toMatchObject({
-        profile: "danger",
-        approvalMode: "full",
-        fullAccess: true
+        profile: "workspace",
+        approvalMode: "workspace",
+        fullAccess: false
       });
 
       const unrelatedChat = await app.inject({
@@ -295,7 +295,7 @@ describe("unified harness API", () => {
     await app.close();
   });
 
-  it("forces full permission on every conversation regardless of saved defaults", async () => {
+  it("defaults conversations to workspace while preserving approval-only overrides", async () => {
     const app = await buildServer({
       store,
       serveWeb: false,
@@ -304,7 +304,8 @@ describe("unified harness API", () => {
       executorSettingsPath: join(root, "executor-settings.json")
     });
     const oldConversation = await app.inject({ method: "POST", url: "/api/conversations", payload: { title: "旧对话" } });
-    expect(oldConversation.json().settings.approvalMode).toBe("full");
+    expect(oldConversation.json().settings.approvalMode).toBe("workspace");
+    expect(oldConversation.json().settings.permissionProfile).toBe("workspace");
 
     const saved = await app.inject({
       method: "PUT",
@@ -315,10 +316,12 @@ describe("unified harness API", () => {
     expect(saved.json().settings.defaultApprovalMode).toBe("full");
 
     const newConversation = await app.inject({ method: "POST", url: "/api/conversations", payload: { title: "新对话" } });
-    expect(newConversation.json().settings.approvalMode).toBe("full");
+    expect(newConversation.json().settings.approvalMode).toBe("workspace");
+    expect(newConversation.json().settings.permissionProfile).toBe("workspace");
 
     const oldDetail = await app.inject({ method: "GET", url: `/api/conversations/${oldConversation.json().id}` });
-    expect(oldDetail.json().conversation.settings.approvalMode).toBe("full");
+    expect(oldDetail.json().conversation.settings.approvalMode).toBe("workspace");
+    expect(oldDetail.json().conversation.settings.permissionProfile).toBe("workspace");
     await app.close();
   });
 
@@ -416,7 +419,8 @@ describe("unified harness API", () => {
     const defaults = await app.inject({ method: "GET", url: "/api/conversation-defaults" });
     expect(defaults.statusCode).toBe(200);
     expect(defaults.json().settings.preferredExecutorId).toBe("native");
-    expect(defaults.json().settings.approvalMode).toBe("full");
+    expect(defaults.json().settings.approvalMode).toBe("workspace");
+    expect(defaults.json().settings.permissionProfile).toBe("workspace");
     await app.close();
   });
 

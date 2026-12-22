@@ -48,6 +48,9 @@ jobs:
       - name: Runtime constants drift check
         run: npm run docs:constants:check
 
+      - name: Scenario documentation facts check
+        run: npm run docs:facts:check
+
       - name: Lint
         run: npm run lint 2>&1 | tee lint.log
 

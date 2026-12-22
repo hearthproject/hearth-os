@@ -73,6 +73,23 @@ describe("task workspace prompt", () => {
     const denied = buildTaskPrompt({ ...base, networkHosts: [] }, prepared, ["result.md"]);
     expect(denied).toContain("3. 当前没有网络授权");
     expect(denied).not.toContain("网络权限：允许访问");
+
+    const trustedWithoutHosts = buildTaskPrompt({
+      ...base,
+      networkHosts: [],
+      permissions: {
+        readRoots: [],
+        writeRoots: [],
+        networkHosts: [],
+        tools: [],
+        profile: "trusted",
+        fullAccess: true,
+        networkMode: "deny",
+        approvalMode: "workspace"
+      }
+    }, prepared, ["result.md"]);
+    expect(trustedWithoutHosts).toContain("3. 当前没有网络授权");
+    expect(trustedWithoutHosts).not.toContain("网络权限：允许访问");
   });
 
   it("permits minimal implementation changes without inviting unrelated repository edits", () => {

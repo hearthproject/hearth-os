@@ -33,11 +33,15 @@ import {
   GoalStateError,
   assertGoalAction,
   assertGoalTransition,
+  defaultApprovalForProfile,
   evaluateGoalEligibility,
   goalBackoffMs,
   goalEvidenceKey,
   goalProgressDigest,
+  effectivePermissionProfile,
+  isFullAccessProfile,
   isGoalTerminal,
+  networkModeForProfile,
   normalizeGoal
 } from "@hearth/core";
 import type { HearthService } from "./service.ts";
@@ -444,23 +448,29 @@ export class GoalService {
         : null;
     const inputs: TaskInput[] = task.inputs.filter((item) => item.kind !== "workspace");
     if (workspaceRoot) inputs.push({ kind: "workspace", label: "工作目录", value: workspaceRoot });
+    const profile = effectivePermissionProfile(task.permissions);
+    const inheritedNetworkHosts = task.permissions?.networkHosts ?? task.networkHosts;
+    const inheritedNetworkOpen = task.permissions?.networkMode === "open" || (profile === "danger" && task.permissions?.networkMode === undefined);
+    const networkHosts = inheritedNetworkOpen
+      ? normalized.networkHosts
+      : normalized.networkHosts.filter((host) => inheritedNetworkHosts.some((allowed) => allowed === "*" || allowed === host));
     const permissions: TaskPermissions = {
       ...(task.permissions ?? {}),
       readRoots: workspaceRoot ? [workspaceRoot] : task.permissions?.readRoots ?? [],
       writeRoots: workspaceRoot ? [workspaceRoot] : task.permissions?.writeRoots ?? [],
-      networkHosts: normalized.networkHosts,
-      networkMode: "open",
+      networkHosts,
+      networkMode: networkModeForProfile(profile, task.permissions?.networkMode, networkHosts.length > 0),
       tools: task.permissions?.tools ?? [],
-      profile: "danger",
-      fullAccess: true,
-      approvalMode: "full"
+      profile,
+      fullAccess: isFullAccessProfile(profile),
+      approvalMode: task.permissions?.approvalMode ?? defaultApprovalForProfile(profile)
     };
     const updatedTask = this.service.updateTask(task.id, {
       executorId: normalized.executorId,
       taskKind: normalized.taskKind,
       expectedOutputs: normalized.expectedOutputs,
       projectId: normalized.projectId ?? null,
-      networkHosts: normalized.networkHosts,
+      networkHosts,
       inputs,
       permissions,
       currentRunId: null,

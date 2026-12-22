@@ -13,11 +13,11 @@ Hearth 是一个以任务为中心的个人 Agent 控制面：目标、执行器
 
 **文档站：** <https://hearthproject.github.io/hearth-os/> · **源码文档入口：** [docs/](docs/) · **评测仓库与结果：** <https://hearthproject.github.io/hearth-eval/>
 
-**运行时快照（2026-12-04）**
+**运行时快照（2026-12-22）**
 
 - **140 / 145** 个生产操作已结算，**5 个 unknown** 如实保留、不自动重放。
 - **8 个崩溃注入边界 / 0 次重复副作用**，由运行时账本故障测试与 18 项长跑矩阵联合覆盖；另有真实 SIGKILL 演示。
-- **25 个白盒场景 × 默认 3 次重复**，报告为 scenario-report/1；评测题库、评分器与真实实验属于 hearth-eval，不在本仓状态快照里复制。
+- **24 个白盒场景（P0 14、P1 10，默认 72 次运行）**，报告为 scenario-report/1；评测题库、评分器与真实实验属于 hearth-eval，不在本仓状态快照里复制。
 
 一条命令启动：
 
@@ -36,7 +36,7 @@ npm ci && npm run dev
 | 主张 | 实现 | 证据 |
 |---|---|---|
 | **崩溃恢复** | `prepare → dispatch → settle` 操作账本；未结算操作在下一进程拒绝自动重放；HostKernel 阶段化恢复；检查点 + 事件回放 | `packages/agent-runtime/src/operations/`、`apps/server/src/scheduler/` |
-| **执行模型** | 每个任务按权限档位运行（只读 / 工作区可写 / 完全，默认完全），无 OS 沙箱；档位决定能力边界，命令策略、动作策略与后台外部审批是档位之上的二次闸门；后台 shell 进程持久化并在重启后标 `lost` | `packages/core/src/permissions.ts`、`apps/server/src/action-policy.ts`、`apps/server/src/background-tasks.ts` |
+| **执行模型** | 每个任务按只读 / 工作区可写 / 受信任 / 完全四档权限运行，默认工作区可写；审批模式只决定何时询问，不会提升档位。Hearth 工具层按档位限制目录与网络，但宿主进程仍无 OS 沙箱；后台 shell 进程持久化并在重启后标 `lost` | `packages/core/src/permissions.ts`、`apps/server/src/action-policy.ts`、`apps/server/src/background-tasks.ts` |
 | **评测可复核** | OS 提供运行时证据与 `/api/eval/*` 桥接；题库、评分、统计和人工复核由 `hearth-eval` 维护 | [hearth-eval 结果](https://hearthproject.github.io/hearth-eval/results/) |
 
 ## 文档与证据
@@ -56,7 +56,7 @@ npm ci && npm run dev
 
 ```bash
 npm run typecheck:scenarios   # 白盒场景类型检查
-npm run scenario:report       # 运行 25 个场景，输出 scenario-report/1
+npm run scenario:report       # 运行 24 个白盒场景，输出 scenario-report/1
 ```
 
 ## 快速开始
@@ -94,7 +94,7 @@ npm run first:run -- --fake
 ```bash
 cd packages/agent-runtime && npm pack
 # 另一个项目
-npm install ./hearth-agent-runtime-0.9.0.tgz
+npm install ./hearth-agent-runtime-0.9.1.tgz
 node -e "import('@hearth/agent-runtime').then(m => console.log(m.createBuiltinTools().length))"
 ```
 
@@ -118,19 +118,20 @@ Agent 任务同时运行上限为 3（`HEARTH_MAX_CONCURRENT_RUNS`），其余�
 ## 已知边界
 
 - 自动更新签名、Authenticode、干净机安装/卸载未验收；安装包首次运行可能触发 SmartScreen。
-- 没有内核级沙箱：任务进程拥有当前用户权限，可读写、联网到任何用户可触达的位置。
+- 没有内核级沙箱：档位约束经过 Hearth 工具层的目录与网络访问，但不能阻止主动绕过工具层的同用户进程。
 - 后台 shell 不跨宿主重启恢复终端状态：重启统一标 `lost`，不向未核验的 PID 发信号。
 - 微信入口只支持文字/语音转写入站，每轮最多 3 条出站；不是完整远程接管。
 - PWA 壳与移动底部导航已存在，真机安装、系统推送和远程接管未验收。
 - 邮件（SMTP/IMAP）已从产品移除；日历账户未接入。
 - 评测 case 已迁到独立仓库；主仓库的测试不代表真实评测实验已经运行。
-- 这是 `0.9.0` 预发布版本，不是 v1.0。
+- 当前源码版本为 `0.9.1`，尚未发布；GitHub 最新 Release 仍是 `v0.9.0`。
 
 ## 验证
 
 ```bash
 npm run version:check
 npm run docs:constants:check
+npm run docs:facts:check
 npm run lint:filesize
 npm run knip
 npm run typecheck

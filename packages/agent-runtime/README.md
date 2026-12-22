@@ -14,7 +14,7 @@ npm pack
 在另一个项目：
 
 ```bash
-npm install /path/to/hearth-agent-runtime-0.9.0.tgz
+npm install /path/to/hearth-agent-runtime-0.9.1.tgz
 ```
 
 ## 最小例子
@@ -42,4 +42,4 @@ node examples/minimal.mjs
 
 - 这个包只包含 runtime，不包含 server、Web 控制面或模型供应商适配器。
 - `@hearth/core` 已打进 `dist/index.js`；第三方依赖（canvas、pdfjs、exceljs 等）仍由 npm 解析。
-- 默认版本是 `0.9.0` 预发布；没有发布到公共 npm，先用 tarball 安装。
+- 当前源码版本是 `0.9.1`，尚未发布到公共 npm；GitHub 最新 Release 仍是 `v0.9.0`，本地先用 tarball 安装。

@@ -549,6 +549,3 @@ export async function composePluginPromptContributions(input: {
   }
   return output;
 }
-
-
-export { builtinPluginManifest } from "./plugin-manifest-factory.ts";

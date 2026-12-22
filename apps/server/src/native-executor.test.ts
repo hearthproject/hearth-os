@@ -54,7 +54,7 @@ describe("native tool assembly", () => {
       expect(wantsDirectFileRead(goal)).toBe(false);
     }
   });
-  it("keeps networkMode in native permissions and defaults to deny", () => {
+  it("keeps networkMode within the profile ceiling", () => {
     const prepared = { root: "/tmp/ws", outDir: "/tmp/out", inputs: [] };
     const deny = nativePermissionsFor(baseTask, prepared);
     expect(deny.networkMode).toBe("deny");
@@ -63,7 +63,14 @@ describe("native tool assembly", () => {
       networkHosts: ["example.com"],
       permissions: { readRoots: ["/tmp/ws"], writeRoots: ["/tmp/out"], networkHosts: ["example.com"], networkMode: "open", tools: [] }
     }, prepared);
-    expect(open.networkMode).toBe("open");
+    expect(open.networkMode).toBe("allowlist");
+
+    const danger = nativePermissionsFor({
+      ...baseTask,
+      networkHosts: ["example.com"],
+      permissions: { readRoots: ["/tmp/ws"], writeRoots: ["/tmp/out"], networkHosts: ["example.com"], tools: [], profile: "danger" }
+    }, prepared);
+    expect(danger.networkMode).toBe("open");
   });
 
   it("honors the frozen permission profile when building native permissions", () => {

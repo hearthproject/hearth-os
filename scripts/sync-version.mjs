@@ -5,6 +5,7 @@
  * 根 package.json 的 "version" 是唯一权威。本脚本把其它所有版本声明对齐到它：
  *   - 每个 workspace package.json（apps/*、packages/*）的 "version" 与 "@hearth/*" 依赖声明
  *   - apps/desktop-tauri/src-tauri/Cargo.toml 的 [package] version
+ *   - apps/desktop-tauri/src-tauri/Cargo.lock 中 hearth_desktop 的 package version
  *   - apps/desktop-tauri/src-tauri/tauri.conf.json 的 "version"
  *   - package-lock.json 的根/各 workspace 版本与 "@hearth/*" 依赖声明
  *
@@ -25,10 +26,12 @@ const write = process.argv.slice(2).includes("--write");
 const rootPkgPath = join(repoRoot, "package.json");
 const lockPath = join(repoRoot, "package-lock.json");
 const cargoPath = join(repoRoot, "apps", "desktop-tauri", "src-tauri", "Cargo.toml");
+const cargoLockPath = join(repoRoot, "apps", "desktop-tauri", "src-tauri", "Cargo.lock");
 const tauriPath = join(repoRoot, "apps", "desktop-tauri", "src-tauri", "tauri.conf.json");
 
 const DEP_SECTIONS = ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"];
 const CARGO_REL = "apps/desktop-tauri/src-tauri/Cargo.toml";
+const CARGO_LOCK_REL = "apps/desktop-tauri/src-tauri/Cargo.lock";
 const TAURI_REL = "apps/desktop-tauri/src-tauri/tauri.conf.json";
 
 const rootVersion = JSON.parse(readFileSync(rootPkgPath, "utf8")).version;
@@ -67,6 +70,12 @@ function cargoPackageVersion(text) {
   return m ? m[1] : null;
 }
 
+function cargoLockPackageVersion(text, packageName) {
+  const escaped = packageName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const m = text.match(new RegExp(`\\[\\[package\\]\\]\\r?\\nname = "${escaped}"\\r?\\nversion = "([^"]+)"`));
+  return m ? m[1] : null;
+}
+
 const workspaces = listWorkspaces();
 const diffs = [];
 const diff = (file, label, actual, expected) => {
@@ -88,6 +97,9 @@ const diff = (file, label, actual, expected) => {
 
   const cargoText = readFileSync(cargoPath, "utf8");
   diff(CARGO_REL, "[package].version", cargoPackageVersion(cargoText), rootVersion);
+
+  const cargoLockText = readFileSync(cargoLockPath, "utf8");
+  diff(CARGO_LOCK_REL, 'package "hearth_desktop".version', cargoLockPackageVersion(cargoLockText, "hearth_desktop"), rootVersion);
 
   const tauri = readJson(tauriPath);
   diff(TAURI_REL, "version", tauri.version, rootVersion);
@@ -117,7 +129,7 @@ const diff = (file, label, actual, expected) => {
 
 if (!write) {
   if (diffs.length === 0) {
-    console.log(`版本 ${rootVersion} 一致：${workspaces.length} 个 workspace + Cargo.toml + tauri.conf.json + package-lock.json`);
+    console.log(`版本 ${rootVersion} 一致：${workspaces.length} 个 workspace + Cargo.toml + Cargo.lock + tauri.conf.json + package-lock.json`);
     process.exit(0);
   }
   console.error(`检测到版本漂移（根 package.json 为 ${rootVersion}）：`);
@@ -160,6 +172,19 @@ for (const ws of workspaces) {
     writeFileSync(cargoPath, next, "utf8");
     wroteFiles += 1;
     console.log(`  改写 ${CARGO_REL}`);
+  }
+}
+
+{
+  const cargoLockText = readFileSync(cargoLockPath, "utf8");
+  if (cargoLockPackageVersion(cargoLockText, "hearth_desktop") !== rootVersion) {
+    const next = cargoLockText.replace(
+      /(\[\[package\]\]\r?\nname = "hearth_desktop"\r?\nversion = ")[^"]+(")/,
+      `$1${rootVersion}$2`
+    );
+    writeFileSync(cargoLockPath, next, "utf8");
+    wroteFiles += 1;
+    console.log(`  改写 ${CARGO_LOCK_REL}`);
   }
 }
 

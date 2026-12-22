@@ -402,7 +402,7 @@ describe("Hearth server", () => {
     await app.close();
   });
 
-  it("gives every new task full access regardless of requested roots", async () => {
+  it("uses the workspace permission profile for new tasks by default", async () => {
     const app = await buildServer({ store, serveWeb: false });
     const response = await app.inject({
       method: "POST",
@@ -414,10 +414,10 @@ describe("Hearth server", () => {
       }
     });
     expect(response.statusCode).toBe(201);
-    expect(response.json().permissions.profile).toBe("danger");
-    expect(response.json().permissions.approvalMode).toBe("full");
-    expect(response.json().permissions.fullAccess).toBe(true);
-    expect(response.json().permissions.networkMode).toBe("open");
+    expect(response.json().permissions.profile).toBe("workspace");
+    expect(response.json().permissions.approvalMode).toBe("workspace");
+    expect(response.json().permissions.fullAccess).toBe(false);
+    expect(response.json().permissions.networkMode).toBe("deny");
     await app.close();
   });
 

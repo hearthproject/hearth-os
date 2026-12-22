@@ -20,7 +20,8 @@ describe("schedule service", () => {
     expect(schedule.nextRunAt).toBe("2026-01-01T01:00:00.000Z");
     const conversation = store?.getConversation(schedule.conversationId);
     expect(conversation?.title).toBe("定时 · 每日");
-    expect(conversation?.settings.approvalMode).toBe("full");
+    expect(conversation?.settings.approvalMode).toBe("workspace");
+    expect(conversation?.settings.permissionProfile).toBe("workspace");
   });
 
   it("derives the trigger from a natural-language task description", () => {

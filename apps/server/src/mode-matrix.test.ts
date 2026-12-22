@@ -84,7 +84,7 @@ function invocation(root: string): ExecutorInvocation {
     prepared: { root } as PreparedWorkspace,
     budget: { maxTurns: 7, maxDurationMs: 60_000 },
     signal: new AbortController().signal,
-    fullPermission: true,
+    permissionProfile: "workspace",
     contextSettings: {} as ExecutorInvocation["contextSettings"],
     nativeSettings: null,
     dshSettings: null,
