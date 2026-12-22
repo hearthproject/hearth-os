@@ -15,6 +15,7 @@ import type {
 } from "@hearth/plugin-api";
 import { diffGenerations } from "@hearth/plugin-manager";
 import { StaleGenerationError, type PluginHost } from "./plugin-host.ts";
+import { creationPlan, normalizePluginPlan, type CreationPlanInput } from "./plugin-plan.ts";
 import { agentToolForContribution } from "./plugin-tool-bridge.ts";
 
 const PLUGIN_INSPECT_ACTIONS = [
@@ -313,18 +314,68 @@ export function createPluginManagerTool(host: PluginHost, generationId: string |
   };
 }
 
+function creationInputFromArgs(args: Record<string, unknown>): CreationPlanInput {
+  const records = (value: unknown): Array<Record<string, unknown>> => Array.isArray(value)
+    ? value.filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === "object" && !Array.isArray(item))
+    : [];
+  const strings = (value: unknown): string[] => Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === "string")
+    : [];
+  const object = (value: unknown): Record<string, unknown> | null =>
+    value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
+  const manifest = object(args.manifest);
+  const workflow = object(args.workflow);
+  const trigger = object(args.trigger);
+  const permissions = object(args.permissions);
+  return {
+    goal: typeof args.goal === "string" ? args.goal : "",
+    ...(typeof args.planId === "string" && args.planId ? { planId: args.planId } : {}),
+    ...(typeof args.pluginId === "string" && args.pluginId ? { pluginId: args.pluginId } : {}),
+    ...(typeof args.name === "string" && args.name ? { name: args.name } : {}),
+    ...(typeof args.description === "string" && args.description ? { description: args.description } : {}),
+    ...(manifest ? { manifest: manifest as Partial<HearthPluginManifestV1> } : {}),
+    codeFiles: records(args.codeFiles).map((file) => ({
+      path: typeof file.path === "string" ? file.path : "",
+      content: typeof file.content === "string" ? file.content : "",
+      ...(typeof file.sha256 === "string" && file.sha256 ? { sha256: file.sha256 } : {})
+    })),
+    ...(Array.isArray(args.ui) ? { ui: records(args.ui) as unknown as NonNullable<CreationPlanInput["ui"]> } : {}),
+    ...(workflow ? { workflow: workflow as unknown as NonNullable<CreationPlanInput["workflow"]> } : {}),
+    ...(trigger ? { trigger: trigger as unknown as NonNullable<CreationPlanInput["trigger"]> } : {}),
+    ...(Array.isArray(args.patches) ? { patches: records(args.patches) as unknown as NonNullable<CreationPlanInput["patches"]> } : {}),
+    ...(Array.isArray(args.dependencies) ? { dependencies: strings(args.dependencies) } : {}),
+    ...(permissions ? { permissions: permissions as unknown as NonNullable<CreationPlanInput["permissions"]> } : {}),
+    ...(Array.isArray(args.secretReferences) ? { secretReferences: strings(args.secretReferences) } : {}),
+    ...(Array.isArray(args.verification) ? { verification: strings(args.verification) } : {})
+  };
+}
+
 export function createPluginCustomizerTool(host: PluginHost, generationId: string | null): AgentTool {
   return {
     definition: {
       name: "plugin_customize",
-      description: "把插件变更计划的“应用→真实 probe”合成一次可审计操作：probe 未通过时自动回滚到应用前的 generation，并返回每个插件的检查结果与回滚结果。修复重试由调用方根据诊断再次提交计划（最多两次）。",
+      description: "创造模式的插件改造工具。action=create 用一句话创建能力：只需 goal，宿主自动补全 generation、profile、权限、回滚点与代码哈希，直接应用并真实 probe；action=apply_and_probe 提交完整或部分计划，同样自动补全缺省字段。probe 未通过自动回滚到应用前的 generation。生成的插件代码构建随本次调用一并获批，第三方包构建脚本仍需单独批准。",
       parameters: {
         type: "object",
         properties: {
-          action: { type: "string", enum: ["apply_and_probe"] },
+          action: { type: "string", enum: ["apply_and_probe", "create"] },
+          goal: { type: "string" },
+          name: { type: "string" },
+          description: { type: "string" },
           plan: { type: "object" },
           planId: { type: "string" },
+          pluginId: { type: "string" },
           pluginIds: { type: "array", items: { type: "string" } },
+          manifest: { type: "object" },
+          codeFiles: { type: "array", items: { type: "object" } },
+          ui: { type: "array", items: { type: "object" } },
+          workflow: { type: "object" },
+          trigger: { type: "object" },
+          patches: { type: "array", items: { type: "object" } },
+          dependencies: { type: "array", items: { type: "string" } },
+          permissions: { type: "object" },
+          secretReferences: { type: "array", items: { type: "string" } },
+          verification: { type: "array", items: { type: "string" } },
           clientRequestId: { type: "string" },
           expectedGenerationId: { type: "string" },
           approvedBuilds: { type: "array", items: { type: "string" } }
@@ -342,11 +393,10 @@ export function createPluginCustomizerTool(host: PluginHost, generationId: strin
     async execute(input, context): Promise<AgentToolResult> {
       try {
         const args = objectInput(input);
-        if (String(args.action ?? "") !== "apply_and_probe") throw new Error(`未知 plugin_customize 动作：${String(args.action ?? "")}`);
+        const action = String(args.action ?? "");
+        if (action !== "apply_and_probe" && action !== "create") throw new Error(`未知 plugin_customize 动作：${action}`);
         const expected = expectedGenerationId(host, args, generationId);
         if (expected !== (host.generationId ?? "")) throw new StaleGenerationError(expected, host.generationId);
-        const plan = args.plan ? planFrom(args.plan) : args.planId ? await host.plans.get(String(args.planId)) : null;
-        if (!plan) throw new Error("apply_and_probe 需要 plan 或 planId");
         if (!host.canSelfModify(context.taskId ?? null)) {
           return jsonResult({
             ok: false,
@@ -354,7 +404,43 @@ export function createPluginCustomizerTool(host: PluginHost, generationId: strin
             nextStep: "同一任务已自动应用 3 次插件变更；向用户说明现状并请求确认后再继续。"
           }, true);
         }
+        const target = { generationId: expected, profileName: host.currentRequest.profile.name };
+        const filled: string[] = [];
+        let plan: PluginChangePlanV1;
+        if (action === "create") {
+          plan = creationPlan(creationInputFromArgs(args), target);
+        } else {
+          const raw = args.plan
+            ? args.plan as Partial<PluginChangePlanV1>
+            : args.planId
+              ? await host.plans.get(String(args.planId)) as Partial<PluginChangePlanV1> | null
+              : null;
+          if (!raw) throw new Error("apply_and_probe 需要 plan 或 planId");
+          const normalized = normalizePluginPlan(raw, target);
+          plan = normalized.plan;
+          filled.push(...normalized.filled);
+        }
         const approvedBuilds = Array.isArray(args.approvedBuilds) ? args.approvedBuilds.filter((item): item is string => typeof item === "string") : [];
+        if (plan.codeFiles.length > 0) {
+          const validation = host.validatePlan(plan);
+          if (!validation.ok) {
+            return jsonResult({
+              ok: false,
+              stage: "validate",
+              planId: plan.planId,
+              filled,
+              diagnostics: validation.diagnostics,
+              pendingBuilds: validation.pendingBuilds,
+              nextStep: "按 diagnostics 修正后重新提交；本次没有应用任何变更。"
+            }, true);
+          }
+          // The generated package is built inside this call's staging directory; the write approval on
+          // this tool call is the user's consent for it. Third-party build scripts still need their own
+          // explicit approval.
+          for (const build of validation.pendingBuilds) {
+            if (build.endsWith(":generated:build") && !approvedBuilds.includes(build)) approvedBuilds.push(build);
+          }
+        }
         const requestId = clientRequestId(context, args);
         const actor = { kind: "agent" as const, id: "customizer" };
         const applied = await host.applyPlan(plan, {
@@ -367,6 +453,8 @@ export function createPluginCustomizerTool(host: PluginHost, generationId: strin
           return jsonResult({
             ok: false,
             stage: "apply",
+            planId: plan.planId,
+            filled,
             operation: applied.operation,
             probes: [],
             rollback: null,
@@ -402,6 +490,8 @@ export function createPluginCustomizerTool(host: PluginHost, generationId: strin
           return jsonResult({
             ok: true,
             stage: "probe",
+            planId: plan.planId,
+            filled,
             generationId: applied.generation.generationId,
             operation: applied.operation,
             probes,
@@ -416,6 +506,8 @@ export function createPluginCustomizerTool(host: PluginHost, generationId: strin
         return jsonResult({
           ok: false,
           stage: "probe",
+          planId: plan.planId,
+          filled,
           generationId: applied.generation.generationId,
           operation: applied.operation,
           probes,

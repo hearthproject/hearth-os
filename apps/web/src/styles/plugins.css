@@ -178,6 +178,8 @@
 .plugins-install-form label { display: grid; gap: 4px; min-width: 0; }
 .plugins-install-form label span { color: var(--ink-tertiary); font-size: var(--fs-11); }
 .plugins-install-form input, .plugins-install-form select { width: 100%; border: 1px solid var(--line); border-radius: var(--radius); padding: 7px 8px; background: var(--surface); color: var(--ink); font: inherit; }
+.plugins-create-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+.plugins-create-form input { width: 100%; border: 1px solid var(--line); border-radius: var(--radius); padding: 9px 10px; background: var(--surface); color: var(--ink); font: inherit; }
 .plugins-safety-note { margin: 10px 0 0; color: var(--ink-tertiary); font-size: var(--fs-11); }
 
 .plugins-ui-slots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
@@ -363,6 +365,7 @@
   .plugins-hero-mark { display: none; }
   .plugins-generation-grid { grid-template-columns: repeat(2, 1fr); }
   .plugins-install-form { grid-template-columns: 1fr; }
+  .plugins-create-form { grid-template-columns: 1fr; }
   .plugin-run { grid-template-columns: 75px 1fr auto; }
   .plugin-run > span:nth-of-type(2),
   .plugin-run small { display: none; }

@@ -2,9 +2,18 @@
 
 ## Unreleased
 
+### 一句话创建插件能力
+
+- `plugin_customize` 新增 `create` 动作：只给 `goal`（以及要交付的 `codeFiles`、`ui`、`workflow`、`trigger` 等贡献）即可创建插件；宿主按当前 generation 与 profile 补全 manifest、权限默认值、回滚点、插件 id 与代码哈希，再应用并真实 probe，失败自动回滚。
+- `apply_and_probe` 接受部分计划：缺省的 `baseGenerationId`、`targetProfile`、数组字段、`rollbackPoint`、`riskLevel` 自动补全；显式写出的 generation、权限或 secret 冲突仍照旧报错，不会被补全掩盖。
+- `codeFiles[].sha256` 改为可选，省略时由宿主按内容计算；填了仍校验，篡改继续报 `CODE_FILE_HASH_MISMATCH`。
+- 生成插件默认平台改为 `>=22.13.0`，与 Hearth 的 Node 要求一致，不再被 `createEmptyManifest` 的窄范围挡掉；生成代码的构建随本次 `plugin_customize` 调用一并获批，第三方包的构建脚本仍需单独批准。
+- 插件中心新增「一句话创建能力」入口：输入一句需求后新建创造模式会话并预填该句，落地为 `plugin_customize.create`。
+- 白盒验收新增真实 worker 工具用例：只给 `goal` 与 `index.js`（不写 sha256/manifest 细节）即可创建 `echo_created` 工具，续跑一轮后真实调用返回 `echo:one sentence`。
+
 ### 权限档位真正生效
 
-- `resolveTaskPermissions` 不再恒返回完全权限：只读档位清空写根目录并关闭网络，工作区档位把读写收在给定 roots 内，`trusted` / `danger` 才是整盘可写（网络分别 allowlist / open）。未指定档位时仍是 `danger`，既有任务行为不变。
+- `resolveTaskPermissions` 不再恒返回完全权限：只读档位清空写根目录并关闭网络，工作区档位把读写收在给定 roots 内，`trusted` / `danger` 才是整盘可写（网络分别 allowlist / open）。未指定档位时默认 `workspace`，`approvalMode=full` 不会提升档位；已有显式权限快照保持不变。
 - 审批模式与档位分离：`approvalMode` 只决定动作策略要不要问，档位决定能不能做；`service.permissionModeForTask` 按档位映射到 `read-only` / `workspace` / `full`。
 - 委派子任务继承父任务档位，不再因为 `readRoots` / `writeRoots` 被忽略而默认拿到完全权限；`nativePermissionsFor` 也按冻结档位收口写根目录。
 - 会话设置新增 `permissionProfile`，聊天输入区可直接切「完全权限 / 工作区可写 / 只读」；README、威胁模型、能力矩阵与工程文档同步改写。

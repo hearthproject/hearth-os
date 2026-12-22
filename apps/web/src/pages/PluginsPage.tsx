@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { useLocation } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
@@ -16,6 +16,7 @@ import {
   RotateCcw,
   ShieldAlert,
   Square,
+  Sparkles,
   Trash2
 } from "lucide-react";
 import type { PluginOperationV1 } from "@hearth/plugin-api";
@@ -48,9 +49,11 @@ function mutationId(): string {
 
 export function PluginsPage() {
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const [installKind, setInstallKind] = useState<InstallKind>("npm");
   const [locator, setLocator] = useState("");
   const [version, setVersion] = useState("");
+  const [createGoal, setCreateGoal] = useState("");
   const [selectedOperation, setSelectedOperation] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ tone: "ok" | "error"; message: string } | null>(null);
 
@@ -140,6 +143,15 @@ export function PluginsPage() {
     onSettled: refresh
   });
 
+  const createMutation = useMutation({
+    mutationFn: async (goal: string) => {
+      const conversation = await api.createConversation("一句话创建能力", { capabilityMode: "creation" });
+      return { conversation, goal };
+    },
+    onSuccess: ({ conversation, goal }) => navigate("/", { state: { conversationId: conversation.id, draft: goal } }),
+    onError: (error) => setNotice({ tone: "error", message: errorMessage(error) })
+  });
+
   const operation = operationsQuery.data?.operations.find((item) => item.operationId === selectedOperation) ?? null;
 
   return (
@@ -197,6 +209,37 @@ export function PluginsPage() {
             </article>
           ))}
         </div>
+      </section>
+
+      <section className="plugins-section">
+        <div className="plugins-section-head">
+          <div>
+            <h2>一句话创建能力</h2>
+            <p>直接开一个创造模式会话：描述你要的工具、卡片或定时任务，Agent 生成插件、应用并真实探测；失败会自动回滚。</p>
+          </div>
+          <Sparkles size={18} />
+        </div>
+        <form
+          className="plugins-create-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const goal = createGoal.trim();
+            if (goal) createMutation.mutate(goal);
+          }}
+        >
+          <input
+            aria-label="一句话描述要创建的能力"
+            value={createGoal}
+            onChange={(event) => setCreateGoal(event.target.value)}
+            placeholder="例如：加一个把当前对话整理成周报的工具"
+          />
+          <button className="primary-button" type="submit" disabled={!createGoal.trim() || createMutation.isPending}>
+            {createMutation.isPending ? <Loader2 size={15} className="spin" /> : <Sparkles size={15} />} 创建能力
+          </button>
+        </form>
+        <p className="plugins-safety-note">
+          创建过程使用当前模型与 native 执行器；生成代码与其构建随创建调用一并审批，第三方包的构建脚本仍需单独批准。
+        </p>
       </section>
 
       {inspectQuery.isLoading ? (

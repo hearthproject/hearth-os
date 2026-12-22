@@ -214,7 +214,8 @@ export interface PluginChangePlanV1 {
   codeFiles: Array<{
     path: string;
     content: string;
-    sha256: string;
+    /** Optional integrity check. Omitted for one-sentence creation; the host hashes the content itself. */
+    sha256?: string;
   }>;
   dependencies: string[];
   permissions: HearthPluginManifestV1["permissions"];

@@ -156,6 +156,56 @@ export function activate(context) {
 }
 ```
 
+### 3.1 创建真实 Hearth 项目任务
+
+需要把插件动作变成 Hearth Task 时，在 manifest 的 required services 中声明 `hearth.tasks`，再通过宿主的类型化 Service 读取。插件不能传项目路径代替 Hearth 项目 ID，也不能伪造 caller。
+
+```js
+export function activate(context) {
+  const tasks = context.inject("hearth.tasks");
+  context.routes.register({
+    id: "create-task",
+    method: "POST",
+    path: "/tasks",
+    permissions: [],
+    async handler(request) {
+      const result = await tasks.create({
+        clientRequestId: "acme-task-1",
+        projectId: request.body.projectId,
+        title: "修复失败检查",
+        goal: "复现、修复并验证问题",
+        requestedProfile: "workspace",
+        networkHosts: []
+      });
+      return { status: 201, body: { task: result.task, replayed: result.replayed } };
+    }
+  });
+}
+```
+
+Service 规则：
+
+- `listProjects`、`listExecutors`、`create`、`list`、`get`、`followUp`、`cancel` 是公开方法。
+- `create` 强制 `projectId` 和 `taskKind=workspace`，权限只接受 `read-only` 或 `workspace`。
+- `clientRequestId` 是插件命名空间内的稳定幂等键。相同键返回原任务，请求内容变化返回 `IDEMPOTENCY_CONFLICT`。
+- `list/get/followUp/cancel` 只能读取当前 caller 插件创建的任务。
+- caller 由宿主生成，不在插件输入中传递，也不能由插件覆盖。
+- 网络默认拒绝。只有显式 `networkHosts` 保留 allowlist。
+
+### 3.2 动态 Route
+
+Route manifest 的 path 可以包含单段动态参数，例如 `/tasks/:id`、`/tasks/:id/follow-up`。动态参数只匹配一个非空安全段，不跨 `/`，handler 从 `request.path` 读取具体值。宿主按活动 generation 的 method 和 path 匹配，发现多个同等匹配时拒绝模糊分发。
+
+Route 仍只挂在 `/api/ext/<pluginId>/*` 下。插件无法通过 path 或 query 指定另一个插件的 Route。
+
+### 3.3 原生插件页与受控数据 renderer
+
+`shell.page.main` 贡献显示在 `/plugins/<pluginId>`，页面只消费 manifest 声明的 UI contribution，不加载插件提供的浏览器 JavaScript。
+
+- `form` 从当前插件的 GET Route 读取 `fields`、`values` 和 `options`，向当前插件的 mutation Route 提交 JSON。宿主 renderer 只显示 `text`、`textarea`、`select`、`checkbox`、`number`。
+- `remote-table` 从当前插件的 GET Route 读取 `rows`。列为固定 key/label，页面隐藏或 contribution 卸载时停止轮询并取消请求。
+- `source`、`submit`、action path 和成功后跳转都经过当前插件前缀校验。错误只显示稳定 code。
+
 ## 4. 配置、状态与权限
 
 - `configSchema` 是 JSON Schema；安装/启用时宿主用 AJV 校验 entry 的 `config`，`replace` patch 是整体替换而不是深合并。
@@ -208,11 +258,23 @@ npm run dev                       # 启动本地服务与 Web
 
 ## 7. 在创造模式里自改
 
-创造模式下 Agent 可以按同一条流水线修改 profile：`plugin_inspect` 发现真实契约 → 生成 `PluginChangePlanV1` → `plugin_manager.plan` 预检 → `plugin_customize.apply_and_probe` 应用并 probe。失败会自动回滚；成功后任务 generation 前移并自动续跑一轮，新能力下一轮直接可用。同一任务自动应用上限 3 次。
+创造模式下 Agent 可以按同一条流水线修改 profile：`plugin_inspect` 发现真实契约 → `plugin_customize` 应用并 probe。失败会自动回滚；成功后任务 generation 前移并自动续跑一轮，新能力下一轮直接可用。同一任务自动应用上限 3 次。
 
-计划里要写全：`manifest`、`patches`、`workflow`、`trigger`、`ui`、`codeFiles`、`dependencies`、`permissions`、`secretReferences`、`verification`、`expectedSideEffects`、`rollbackPoint`、`riskLevel`。宿主会检查 schema、依赖、平台、版本、Provider 冲突、构建脚本审批与 generation 基线，过期计划直接被拒绝。
+两种动作：
 
-边界：生成代码与构建脚本需要显式批准；宿主代码与需要重启的插件必须如实声明；子 Agent 不继承插件管理工具；不要声称能热替换正在运行的执行器模块。
+- `create`：一句话直达。只给 `goal` 与真正要交付的贡献（`codeFiles`、`ui`、`workflow`、`trigger`、`patches`、`dependencies`），宿主按当前 generation 与 profile 补全 `manifest`（id、版本、来源、类型、入口、平台、权限默认值）、`rollbackPoint` 与代码哈希。这是默认路径。
+- `apply_and_probe`：需要精细控制或复用已保存计划时使用。计划缺省字段同样自动补全（`baseGenerationId`、`targetProfile`、数组字段、`rollbackPoint`、`riskLevel`），显式写出的字段仍按原样校验；`baseGenerationId` 过期、`plan.permissions` 与 `manifest.permissions` 不一致等冲突照旧报错，不会被补全掩盖。
+
+细节约束：
+
+- `codeFiles[].sha256` 可选；省略时宿主计算，填写后必须匹配，篡改仍报 `CODE_FILE_HASH_MISMATCH`。
+- 生成的插件代码在本次调用的 staging 目录内构建，其构建随本次工具调用一并获批；第三方包的构建脚本仍需单独批准。
+- 生成插件默认平台是 `>=22.13.0`（与 Hearth 的 Node 要求一致），需要更严格的范围时在 `manifest.platform` 显式声明。
+- 宿主仍会检查 schema、依赖、Provider 冲突与 generation 基线；probe 失败自动回滚，修复重试最多两次。
+
+入口：插件中心「一句话创建能力」会新建创造模式会话并预填需求，等价于手动切换创造模式后说出这句话。
+
+边界：宿主代码与需要重启的插件必须如实声明；子 Agent 不继承插件管理工具；不要声称能热替换正在运行的执行器模块。
 
 ## 8. 发布前检查
 

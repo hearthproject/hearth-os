@@ -7,7 +7,7 @@ import {
   type PluginGenerationRequestV1,
   type WorkflowStepV1
 } from "@hearth/plugin-api";
-import { preparePluginPlan } from "./plugin-plan.ts";
+import { creationPlan, normalizePluginPlan, preparePluginPlan, type PlanTarget } from "./plugin-plan.ts";
 
 function sha256(value: string): string {
   return createHash("sha256").update(value).digest("hex");
@@ -213,5 +213,80 @@ describe("preparePluginPlan", () => {
       "WORKFLOW_STEP_DUPLICATE",
       "WORKFLOW_DEPENDENCY_CYCLE"
     ]));
+  });
+});
+
+const target: PlanTarget = { generationId: "generation-1", profileName: "default", now: "2026-12-22T00:00:00.000Z" };
+
+describe("one-sentence creation plans", () => {
+  it("builds a worker plan from a goal and one code file, then prepares it without extra fields", () => {
+    const plan = creationPlan({
+      goal: "加一个 echo 工具",
+      codeFiles: [{ path: "index.js", content: "export function activate() {}\n" }]
+    }, target);
+
+    expect(plan.originalGoal).toBe("加一个 echo 工具");
+    expect(plan.baseGenerationId).toBe("generation-1");
+    expect(plan.targetProfile).toBe("default");
+    expect(plan.rollbackPoint.generationId).toBe("generation-1");
+    expect(plan.manifest?.pluginType).toBe("worker");
+    expect(plan.manifest?.entry).toBe("index.js");
+    expect(plan.manifest?.version).toBe("0.1.0");
+    expect(plan.manifest?.source.kind).toBe("local");
+    expect(plan.permissions).toEqual(plan.manifest?.permissions);
+    expect(plan.codeFiles[0]?.sha256).toBeUndefined();
+
+    const prepared = preparePluginPlan({ plan, currentRequest: profile() });
+    expect(prepared.diagnostics.filter((item) => item.severity === "error")).toEqual([]);
+    expect(prepared.manifest?.id).toBe(plan.manifest?.id);
+    expect(prepared.generatedFiles).toEqual([{
+      path: "index.js",
+      content: "export function activate() {}\n",
+      sha256: sha256("export function activate() {}\n")
+    }]);
+    expect(prepared.pendingBuilds).toEqual([`${plan.manifest?.id}@0.1.0:generated:build`]);
+  });
+
+  it("fills omitted fields of a partial plan while keeping explicit permissions verifiable", () => {
+    const partial = {
+      originalGoal: "加一张卡片",
+      ui: [{
+        id: "card",
+        slot: "chat.message.cards",
+        priority: 5,
+        title: "卡片",
+        icon: null,
+        visibleWhen: null,
+        renderer: "empty-state",
+        component: null,
+        props: { message: "hi" },
+        actions: [],
+        permission: null
+      }]
+    } as unknown as Partial<PluginChangePlanV1>;
+    const normalized = normalizePluginPlan(partial, target);
+    expect(normalized.filled).toEqual(expect.arrayContaining(["baseGenerationId", "targetProfile", "rollbackPoint"]));
+    expect(normalized.plan.baseGenerationId).toBe("generation-1");
+    expect(normalized.plan.targetProfile).toBe("default");
+    expect(normalized.plan.codeFiles).toEqual([]);
+    expect(normalized.plan.riskLevel).toBe("medium");
+
+    const prepared = preparePluginPlan({ plan: normalized.plan, currentRequest: profile() });
+    expect(prepared.diagnostics.filter((item) => item.severity === "error")).toEqual([]);
+    expect(prepared.manifest?.pluginType).toBe("declarative");
+    expect(prepared.manifest?.contributions.ui[0]?.id).toBe("card");
+  });
+
+  it("still rejects a tampered hash while accepting an omitted one", () => {
+    const plan = creationPlan({
+      goal: "两个文件",
+      codeFiles: [
+        { path: "index.js", content: "export function activate() {}\n" },
+        { path: "extra.js", content: "export const value = 1;\n", sha256: sha256("something else") }
+      ]
+    }, target);
+    const prepared = preparePluginPlan({ plan, currentRequest: profile() });
+    expect(prepared.diagnostics.map((item) => item.code)).toContain("CODE_FILE_HASH_MISMATCH");
+    expect(prepared.generatedFiles.map((file) => file.path)).toEqual(["index.js"]);
   });
 });

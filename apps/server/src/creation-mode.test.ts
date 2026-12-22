@@ -599,6 +599,112 @@ describe("creation mode continuity", () => {
       run.store.close();
     }
   }, 30_000);
+
+  it("creates a real worker tool from one sentence and calls it after the continuation", async () => {
+    const workerSource = [
+      "export function activate(context) {",
+      "  context.tools.register({",
+      "    descriptor: {",
+      "      name: \"echo_created\",",
+      "      description: \"Echo text created from one sentence\",",
+      "      parameters: { type: \"object\", properties: { text: { type: \"string\" } }, additionalProperties: false },",
+      "      effect: \"read\",",
+      "      idempotency: \"supported\",",
+      "      resources: [],",
+      "      approval: \"never\",",
+      "      timeoutMs: 5000,",
+      "      audited: false",
+      "    },",
+      "    async execute(input) { return { content: `echo:${String(input?.text ?? \"\")}` }; },",
+      "    async probe() { return { ok: true, message: \"worker echo is reachable\" }; }",
+      "  });",
+      "}",
+      ""
+    ].join("\n");
+    const toolNames: string[][] = [];
+    const appliedPayloads: Array<Record<string, unknown>> = [];
+    let echoed: string | null = null;
+    let firstGenerationId: string | null = null;
+    const runner: NativeRunner = async (options) => {
+      writeDelivery(options);
+      const names = (options.extraTools ?? []).map((tool) => tool.definition.name);
+      toolNames.push(names);
+      if (toolNames.length === 1) {
+        const host = harnessRef!.pluginHost;
+        firstGenerationId = host.generationId;
+        const result = await toolByName(options, "plugin_customize").execute({
+          action: "create",
+          goal: "加一个 echo_created 工具，把输入文本原样回显",
+          manifest: {
+            name: "一句话 Echo 工具",
+            contributions: {
+              tools: [{
+                name: "echo_created",
+                description: "Echo text created from one sentence",
+                parameters: { type: "object", properties: { text: { type: "string" } }, additionalProperties: false },
+                effect: "read",
+                idempotency: "supported",
+                resources: [],
+                approval: "never",
+                timeoutMs: 5_000,
+                audited: false
+              }],
+              runTools: [],
+              modes: [],
+              models: [],
+              executors: [],
+              prompts: [],
+              routes: [],
+              ui: [],
+              triggers: [],
+              workflows: []
+            }
+          },
+          codeFiles: [{ path: "index.js", content: workerSource }],
+          expectedGenerationId: firstGenerationId
+        }, toolContext(options));
+        if (result.isError) throw new Error(`一句话创建工具失败：${result.content}`);
+        appliedPayloads.push(JSON.parse(result.content as string) as Record<string, unknown>);
+      } else {
+        expect(names).toContain("echo_created");
+        const echo = toolByName(options, "echo_created");
+        const output = await echo.execute({ text: "one sentence" }, toolContext(options));
+        echoed = String(output.content);
+      }
+      return completed();
+    };
+    const run = await harness(runner);
+    harnessRef = run;
+    attachCreationContinuity({ pluginHost: run.pluginHost, service: run.service, store: run.store });
+    try {
+      const conversation = run.store.createConversation("创造", defaultConversationSettings());
+      run.store.updateConversationSettings(conversation.id, { capabilityMode: "creation" });
+      const task = run.service.createTask({
+        title: "一句话加工具",
+        goal: "加一个 echo_created 工具，把输入文本原样回显",
+        conversationId: conversation.id
+      });
+      await waitFor(
+        () => ({ runs: toolNames.length, task: run.service.requireTask(task.id) as TaskRecord }),
+        (value) => value.runs >= 2 && value.task.status === "completed",
+        "worker tool continuation"
+      );
+      const appliedPayload = appliedPayloads[0];
+      expect(appliedPayload?.ok).toBe(true);
+      expect(appliedPayload?.continuation).toBe(true);
+      expect((appliedPayload?.operation as { application?: string } | undefined)?.application).toBe("applied");
+      expect(echoed).toContain("echo:one sentence");
+      const finalTask = run.service.requireTask(task.id);
+      expect(finalTask.generationId).not.toBe(firstGenerationId);
+      expect(run.pluginHost.capabilitiesFor().tools.map((tool) => tool.descriptor.name)).toContain("echo_created");
+      const events = run.store.listEvents(0, task.id);
+      expect(events.some((event) => event.type === "plugin.self_modified")).toBe(true);
+    } finally {
+      await run.scheduler.stop();
+      await run.pluginHost.close();
+      run.store.close();
+    }
+  }, 30_000);
 });
 
 /** Fixture pointer so the scripted runner can reach the same plugin host. */

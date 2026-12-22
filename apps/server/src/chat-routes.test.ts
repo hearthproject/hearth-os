@@ -256,6 +256,14 @@ describe("unified harness API", () => {
     });
     expect(modeSwitched.json().settings.capabilityMode).toBe("creation");
 
+    const createdWithMode = await app.inject({
+      method: "POST",
+      url: "/api/conversations",
+      payload: { title: "一句话创建能力", settings: { capabilityMode: "creation" } }
+    });
+    expect(createdWithMode.statusCode).toBe(201);
+    expect(createdWithMode.json().settings.capabilityMode).toBe("creation");
+
     const invalid = await app.inject({
       method: "PATCH",
       url: `/api/conversations/${id}`,

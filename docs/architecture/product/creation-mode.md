@@ -56,6 +56,9 @@ sequenceDiagram
 规则：
 
 - 先读真实契约，再写计划；计划里必须带 base generation 与回滚点。
+- `plugin_customize` 提供两种动作：`create` 用一句话直达（只给 `goal` 和真正要交付的贡献，宿主按当前 generation 与 profile 补全 manifest、权限、回滚点、插件 id 与代码哈希），`apply_and_probe` 提交完整或部分计划（缺省字段同样自动补全，显式字段仍按原样校验）。
+- `codeFiles[].sha256` 可选：省略时宿主按内容计算，填了就必须匹配，篡改仍报 `CODE_FILE_HASH_MISMATCH`。
+- 生成的插件代码在本次调用的 staging 目录内构建，其构建随本次工具调用一并获批；第三方包的构建脚本仍需单独批准。
 - probe 失败自动回滚，修复重试最多两次；同一任务自动应用最多三次，超出后停下来请求用户确认。
 - 应用成功后任务固定到新 generation，并自动续跑一轮；用户在同一个会话里继续对话就能看到新能力。
 - 生成代码、构建脚本、新增网络/文件系统权限、密钥访问需要遵守宿主返回的批准要求；声明式低风险变更可以直接应用。
@@ -70,12 +73,17 @@ sequenceDiagram
 
 ## 已验证场景
 
-白盒验收（`apps/server/src/creation-mode.test.ts`）覆盖三个中文需求与两类失败：
+白盒验收（`apps/server/src/creation-mode.test.ts`）覆盖五种需求与两类失败：
 
 | 场景 | 结果 |
 |---|---|
-| 「给我加一个 echo_created 工具」 | 应用后任务 generation 前移，续跑一轮后新工具出现在工具面 |
+| 「给我加一个 echo_created 工具」（宿主组件夹具） | 应用后任务 generation 前移，续跑一轮后新工具出现在工具面 |
 | 「每天 9 点整理周报」 | 生成 cron trigger 与 workflow，续跑后 trigger/workflow 均在固定 generation 中 |
 | 「加一段提示词和一个卡片」 | 新提示词段与 UI contribution 在应用后可见 |
+| 「加一个 echo_created 工具」但只给一句话 + `index.js`（不写 sha256/manifest 细节） | 宿主补全 worker manifest 并应用，续跑一轮后真实调用该工具返回 `echo:one sentence` |
 | probe 失败 | 自动回滚，任务 generation 不变，不写 `plugin.self_modified`，旧能力面继续可用 |
 | 标准模式 | 不出现 `plugin_manager` / `plugin_customize`，只有 `plugin_inspect` |
+
+## 一句话入口
+
+插件中心顶部提供「一句话创建能力」：输入一句需求后新建一个创造模式会话并预填这句话。创建走 `plugin_customize.create`，用户只需描述能力，不需要写计划、manifest 或哈希。入口仍遵守本文的审批与回滚边界，也不会把标准模式会话静默升级成可自改。

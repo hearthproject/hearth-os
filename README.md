@@ -80,7 +80,7 @@ npm run first:run -- --fake
 
 ## 插件与模式
 
-工具、运行期工具工厂、模式、模型、执行器、提示词、路由、UI、触发器和工作流都由固定 generation 里的插件贡献；内核只保留事件账本、任务持久化、operation 账本、租约、审批、副作用与密钥。会话可以选标准模式（只使用已安装能力）或创造模式（用一句话改造 Hearth 自身，应用后自动回滚或续跑）。
+工具、运行期工具工厂、模式、模型、执行器、提示词、路由、UI、触发器和工作流都由固定 generation 里的插件贡献；内核只保留事件账本、任务持久化、operation 账本、租约、审批、副作用与密钥。会话可以选标准模式（只使用已安装能力）或创造模式（用一句话改造 Hearth 自身，应用后自动回滚或续跑）；插件中心的「一句话创建能力」直接开一个创造模式会话，`plugin_customize.create` 只要求一句话与要交付的贡献，宿主补全计划字段并 probe，失败回滚、成功续跑。
 
 - [插件运行时与 Generation](docs/architecture/system/plugin-runtime.md)
 - [编写 Hearth 插件](docs/development/plugin-authoring.md)

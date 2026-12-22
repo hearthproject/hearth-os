@@ -9,9 +9,12 @@ import {
   type HearthPluginManifestV1,
   type JsonObject,
   type JsonValue,
+  type PluginPatchOperationV1,
   type PluginChangePlanV1,
   type PluginDiagnosticV1,
   type PluginGenerationRequestV1,
+  type PluginRiskLevel,
+  type UiContributionV1,
   type WorkflowStepV1
 } from "@hearth/plugin-api";
 import { contentHash } from "@hearth/plugin-manager";
@@ -285,10 +288,11 @@ export function preparePluginPlan(input: {
     seenPaths.add(safe);
     totalBytes += Buffer.byteLength(file.content, "utf8");
     const actual = createHash("sha256").update(file.content).digest("hex");
-    if (actual !== file.sha256.toLowerCase()) {
+    const declared = typeof file.sha256 === "string" ? file.sha256.trim().toLowerCase() : "";
+    if (declared && actual !== declared) {
       diagnostics.push(diagnostic("CODE_FILE_HASH_MISMATCH", `代码文件 ${safe} 的 sha256 不匹配`, {
         stage: "code",
-        details: { expected: file.sha256, actual }
+        details: { expected: declared, actual }
       }));
       continue;
     }
@@ -385,4 +389,230 @@ export function preparePluginPlan(input: {
     pendingBuilds: [...new Set(pendingBuilds)],
     approvalReasons: [...new Set(approvalReasons)]
   };
+}
+
+const CREATION_DEFAULT_VERSION = "0.1.0";
+/**
+ * Node floor for agent-generated plugins. They run in the host process and only need the same Node
+ * line Hearth already requires, so the narrow `createEmptyManifest` default must not reject them.
+ */
+const GENERATED_PLUGIN_NODE_RANGE = ">=22.13.0";
+
+/** Where a creation plan is anchored: the generation it starts from and the profile it targets. */
+export interface PlanTarget {
+  generationId: string;
+  profileName: string;
+  now?: string;
+}
+
+type PermissionOverride = Partial<Omit<HearthPluginManifestV1["permissions"], "filesystem">> & {
+  filesystem?: Partial<HearthPluginManifestV1["permissions"]["filesystem"]>;
+};
+
+/** The one-sentence creation request: a goal plus whichever contributions the agent can describe. */
+export interface CreationPlanInput {
+  goal: string;
+  planId?: string;
+  pluginId?: string;
+  name?: string;
+  description?: string;
+  manifest?: Partial<HearthPluginManifestV1> | null;
+  codeFiles?: Array<{ path: string; content: string; sha256?: string }>;
+  ui?: UiContributionV1[];
+  workflow?: { id: string; steps: WorkflowStepV1[] } | null;
+  trigger?: JsonObject | null;
+  patches?: PluginPatchOperationV1[];
+  dependencies?: string[];
+  permissions?: PermissionOverride;
+  secretReferences?: string[];
+  verification?: string[];
+  expectedSideEffects?: string[];
+  riskLevel?: PluginRiskLevel;
+}
+
+function permissionsWithDefaults(
+  base: HearthPluginManifestV1["permissions"],
+  override: PermissionOverride | undefined
+): HearthPluginManifestV1["permissions"] {
+  if (!override) return structuredClone(base);
+  return {
+    filesystem: { ...base.filesystem, ...(override.filesystem ?? {}) },
+    networkHosts: override.networkHosts ?? base.networkHosts,
+    secrets: override.secrets ?? base.secrets,
+    processes: override.processes ?? base.processes,
+    buildScripts: override.buildScripts ?? base.buildScripts,
+    hostCode: override.hostCode ?? base.hostCode,
+    crossVersionOverride: override.crossVersionOverride ?? base.crossVersionOverride
+  };
+}
+
+function codePaths(codeFiles: Array<{ path: string }>): Set<string> {
+  return new Set(codeFiles.map((file) => file.path.replaceAll("\\", "/")));
+}
+
+/**
+ * Complete a possibly partial manifest from the creation request. The agent may send only a name and
+ * a few permissions; everything else (id, version, source, type, entry, risk) gets a safe default.
+ */
+function manifestWithDefaults(input: {
+  manifest?: Partial<HearthPluginManifestV1> | null | undefined;
+  pluginId?: string | undefined;
+  name?: string | undefined;
+  description?: string | undefined;
+  goal: string;
+  planId: string;
+  codeFiles: Array<{ path: string }>;
+  permissions?: PermissionOverride | undefined;
+  riskLevel?: PluginRiskLevel | undefined;
+}): HearthPluginManifestV1 {
+  const partial = input.manifest ?? {};
+  const id = partial.id ?? input.pluginId ?? generatedPluginId(input.planId);
+  const name = partial.name ?? input.name ?? (input.goal.slice(0, 48) || id);
+  const base = createEmptyManifest(id, name);
+  const paths = codePaths(input.codeFiles);
+  const inferredType: HearthPluginManifestV1["pluginType"] = input.codeFiles.length ? "worker" : "declarative";
+  const pluginType = partial.pluginType ?? inferredType;
+  const entry = partial.entry ?? (input.codeFiles.length && paths.has("index.js") ? "index.js" : null);
+  return {
+    ...base,
+    ...partial,
+    id,
+    name,
+    version: partial.version ?? CREATION_DEFAULT_VERSION,
+    description: partial.description || input.description || input.goal,
+    pluginType,
+    entry,
+    source: partial.source ?? {
+      kind: "local",
+      locator: `generated:${input.planId}`,
+      integrity: null,
+      resolvedSha256: null,
+      commit: null,
+      lockfile: null
+    },
+    permissions: permissionsWithDefaults(base.permissions, input.permissions ?? partial.permissions),
+    platform: partial.platform ?? { os: ["any"], arch: ["any"], nodeRange: GENERATED_PLUGIN_NODE_RANGE },
+    riskLevel: input.riskLevel ?? partial.riskLevel ?? (input.codeFiles.length ? "high" : "medium"),
+    build: partial.build ?? base.build,
+    configSchema: partial.configSchema ?? base.configSchema,
+    contributions: { ...base.contributions, ...(partial.contributions ?? {}) }
+  };
+}
+
+function creationPlanId(goal: string, now: string): string {
+  return `plan-${createHash("sha256").update(`${goal}\u0000${now}`).digest("hex").slice(0, 16)}`;
+}
+
+/**
+ * Build a complete {@link PluginChangePlanV1} from a one-sentence request. Callers only supply the
+ * goal and the contributions they actually mean; generation, profile, rollback point, permissions and
+ * created-at are filled from the running host so the plan is valid on the first try.
+ */
+export function creationPlan(input: CreationPlanInput, target: PlanTarget): PluginChangePlanV1 {
+  const goal = typeof input.goal === "string" ? input.goal.trim() : "";
+  if (!goal) throw new Error("一句话创建插件需要 goal：用一句话说明要什么能力");
+  const now = target.now ?? new Date().toISOString();
+  const planId = typeof input.planId === "string" && input.planId.trim() ? input.planId.trim() : creationPlanId(goal, now);
+  const codeFiles = (Array.isArray(input.codeFiles) ? input.codeFiles : [])
+    .filter((file) => file && typeof file.path === "string" && typeof file.content === "string")
+    .map((file) => ({ path: file.path, content: file.content, ...(typeof file.sha256 === "string" && file.sha256 ? { sha256: file.sha256 } : {}) }));
+  const manifest = manifestWithDefaults({
+    manifest: input.manifest ?? null,
+    pluginId: input.pluginId,
+    name: input.name,
+    description: input.description,
+    goal,
+    planId,
+    codeFiles,
+    permissions: input.permissions,
+    riskLevel: input.riskLevel
+  });
+  return {
+    schemaVersion: 1,
+    planId,
+    originalGoal: goal,
+    baseGenerationId: target.generationId,
+    targetProfile: target.profileName,
+    manifest,
+    patches: input.patches ?? [],
+    workflow: input.workflow ?? null,
+    trigger: input.trigger ?? null,
+    ui: input.ui ?? [],
+    codeFiles,
+    dependencies: input.dependencies ?? [],
+    permissions: structuredClone(manifest.permissions),
+    secretReferences: input.secretReferences ?? [],
+    verification: input.verification ?? [],
+    expectedSideEffects: input.expectedSideEffects ?? [],
+    rollbackPoint: { generationId: target.generationId, packageSnapshot: null, lockfileSnapshot: null },
+    riskLevel: input.riskLevel ?? manifest.riskLevel,
+    requiresApproval: false,
+    approvalReasons: [],
+    createdAt: now
+  };
+}
+
+function arrayOf<T>(value: unknown): T[] {
+  return Array.isArray(value) ? value as T[] : [];
+}
+
+/**
+ * Fill the fields a model commonly omits when it hands over a plan, without papering over real
+ * conflicts: an explicit permission mismatch or stale generation still fails validation later.
+ */
+export function normalizePluginPlan(
+  input: Partial<PluginChangePlanV1>,
+  target: PlanTarget
+): { plan: PluginChangePlanV1; filled: string[] } {
+  const now = target.now ?? new Date().toISOString();
+  const filled: string[] = [];
+  const plan = structuredClone(input) as PluginChangePlanV1;
+  const set = <K extends keyof PluginChangePlanV1>(key: K, value: PluginChangePlanV1[K] | undefined) => {
+    if (plan[key] === undefined || plan[key] === null || (typeof plan[key] === "string" && plan[key].trim() === "")) {
+      plan[key] = value as PluginChangePlanV1[K];
+      filled.push(String(key));
+    }
+  };
+  plan.schemaVersion = 1;
+  plan.codeFiles = arrayOf<PluginChangePlanV1["codeFiles"][number]>(plan.codeFiles)
+    .filter((file) => file && typeof file === "object" && typeof file.path === "string" && typeof file.content === "string");
+  if (plan.manifest && typeof plan.manifest === "object") {
+    plan.manifest = manifestWithDefaults({
+      manifest: plan.manifest,
+      pluginId: undefined,
+      name: undefined,
+      description: undefined,
+      goal: typeof plan.originalGoal === "string" ? plan.originalGoal : "",
+      planId: typeof plan.planId === "string" && plan.planId ? plan.planId : "plan-normalized",
+      codeFiles: plan.codeFiles
+    });
+  } else {
+    plan.manifest = null;
+  }
+  set("planId", creationPlanId(typeof plan.originalGoal === "string" ? plan.originalGoal : "plan", now));
+  set("originalGoal", plan.manifest?.description || plan.manifest?.name || "一句话创建插件");
+  set("baseGenerationId", target.generationId);
+  set("targetProfile", target.profileName);
+  set("createdAt", now);
+  set("patches", []);
+  set("workflow", null);
+  set("trigger", null);
+  set("ui", []);
+  set("dependencies", []);
+  set("secretReferences", []);
+  set("verification", []);
+  set("expectedSideEffects", []);
+  set("permissions", plan.manifest ? structuredClone(plan.manifest.permissions) : permissionsWithDefaults(
+    createEmptyManifest("hearth.normalized.plan").permissions,
+    undefined
+  ));
+  set("rollbackPoint", {
+    generationId: target.generationId,
+    packageSnapshot: null,
+    lockfileSnapshot: null
+  });
+  set("riskLevel", plan.manifest?.riskLevel ?? (plan.codeFiles.length ? "high" : "medium"));
+  set("requiresApproval", false);
+  set("approvalReasons", []);
+  return { plan, filled };
 }
