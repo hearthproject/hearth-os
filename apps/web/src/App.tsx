@@ -40,6 +40,7 @@ export default function App() {
             <Route path="schedules" element={<Suspended><SchedulesPage /></Suspended>} />
             <Route path="evidence" element={<Suspended><EvidencePage /></Suspended>} />
             <Route path="plugins" element={<Suspended><PluginsPage /></Suspended>} />
+            <Route path="plugins/:pluginId" element={<Suspended><PluginExtensionPage /></Suspended>} />
             <Route path="ext/*" element={<Suspended><PluginExtensionPage /></Suspended>} />
             <Route path="observability" element={<Navigate to="/settings?tab=diagnostics" replace />} />
             <Route path="connections" element={<Suspended><ConnectionsPage /></Suspended>} />

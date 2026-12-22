@@ -3,7 +3,7 @@ import { watch, type FSWatcher } from "node:fs";
 import { resolve } from "node:path";
 import { Cron } from "croner";
 import type { AgentToolEffect, OperationLedger } from "@hearth/agent-runtime";
-import type { EventEnvelope, ExecutorId, TaskRecord } from "@hearth/core";
+import type { EventEnvelope } from "@hearth/core";
 import type { HearthStore } from "@hearth/eventlog";
 import {
   WorkflowKeyedLockV1,
@@ -18,6 +18,7 @@ import {
 import type { HearthService } from "./service.ts";
 import type { PluginHost } from "./plugin-host.ts";
 import { SqliteOperationLedger } from "./sqlite-operation-ledger.ts";
+import type { PluginTaskService } from "./plugin-task-service.ts";
 
 export class PluginAutomationError extends Error {
   constructor(
@@ -265,17 +266,20 @@ export class PluginAutomationService {
   private readonly controllers = new Map<string, AbortController>();
   private readonly running = new Set<Promise<void>>();
   private readonly stepLock = new WorkflowKeyedLockV1();
+  private readonly tasks: (() => PluginTaskService | null) | undefined;
   private ticking = false;
   private frozen = true;
 
   constructor(input: {
     host: PluginHost;
     service: HearthService;
+    tasks?: () => PluginTaskService | null;
     tickMs?: number;
     now?: () => Date;
   }) {
     this.host = input.host;
     this.service = input.service;
+    this.tasks = input.tasks;
     this.store = input.service.store;
     this.ledger = new SqliteOperationLedger(this.store);
     this.now = input.now ?? (() => new Date());
@@ -545,7 +549,7 @@ export class PluginAutomationService {
         (entry.pluginId === run.pluginId && run.workflowId === `${entry.pluginId}:default`);
     });
     if (!workflowEntry) {
-      const task = this.createPromptTask(run, triggerConfig);
+      const task = await this.createPromptTask(run, triggerConfig, signal);
       this.finishRun(run.id, "completed", { taskId: task.id, mode: "prompt" }, null);
       return;
     }
@@ -685,14 +689,16 @@ export class PluginAutomationService {
           return { status: "passed", output: jsonValue({ eventId: event.seq }) };
         }
         case "agent": {
-          const task = this.service.createTask({
+          const prompt = String(config.prompt ?? config.goal ?? "").trim();
+          if (!prompt) throw new Error("agent step 必须提供 prompt 或 goal");
+          const task = await this.createAutomationTask(run, config, {
+            operation: `step:${step.id}`,
             title: String(config.title ?? `插件工作流：${run.workflowId}`),
-            goal: String(config.prompt ?? config.goal ?? ""),
-            textInput: String(config.prompt ?? config.goal ?? ""),
-            executorId: typeof config.executorId === "string" ? config.executorId as ExecutorId : "native",
-            generationId: run.generationId,
-            taskKind: "general",
-            expectedOutputs: ["result.md"]
+            prompt,
+            expectedOutputs: Array.isArray(config.expectedOutputs)
+              ? config.expectedOutputs.filter((item): item is string => typeof item === "string")
+              : ["result.md"],
+            signal: timeout.signal
           });
           return { status: "passed", output: jsonValue({ taskId: task.id }) };
         }
@@ -704,7 +710,14 @@ export class PluginAutomationService {
           const service = runtime.resolveService<Record<string, unknown>>(serviceId);
           const implementation = service[method];
           if (typeof implementation !== "function") throw new Error(`服务 ${serviceId} 不提供方法 ${method}`);
-          const value = await (implementation as (...args: unknown[]) => Promise<unknown>).call(service, config.args ?? null, { signal: timeout.signal, runId: run.id });
+          const invocation = serviceId === "hearth.tasks"
+            ? {
+                caller: { pluginId: run.pluginId, generationId: run.generationId },
+                signal: timeout.signal,
+                runId: run.id
+              }
+            : { signal: timeout.signal, runId: run.id };
+          const value = await (implementation as (...args: unknown[]) => Promise<unknown>).call(service, config.args ?? null, invocation);
           return { status: "passed", output: jsonValue(value) };
         }
         case "tool": {
@@ -773,17 +786,59 @@ export class PluginAutomationService {
     }
   }
 
-  private createPromptTask(run: PluginWorkflowRunRecord, triggerConfig: JsonObject): TaskRecord {
+  private async createPromptTask(run: PluginWorkflowRunRecord, triggerConfig: JsonObject, signal: AbortSignal) {
     const prompt = String(triggerConfig.prompt ?? run.input.prompt ?? `执行插件 ${run.pluginId} 的自动化`);
-    return this.service.createTask({
+    return await this.createAutomationTask(run, triggerConfig, {
+      operation: "prompt",
       title: String(triggerConfig.title ?? `插件触发：${run.pluginId}/${run.triggerId}`),
-      goal: prompt,
-      textInput: prompt,
-      executorId: typeof triggerConfig.executorId === "string" ? triggerConfig.executorId as ExecutorId : "native",
-      generationId: run.generationId,
-      taskKind: "general",
-      expectedOutputs: ["result.md"]
+      prompt,
+      expectedOutputs: ["result.md"],
+      signal
     });
+  }
+
+  private async createAutomationTask(
+    run: PluginWorkflowRunRecord,
+    config: JsonObject,
+    input: {
+      operation: string;
+      title: string;
+      prompt: string;
+      expectedOutputs: string[];
+      signal: AbortSignal;
+    }
+  ) {
+    const tasks = this.tasks?.() ?? null;
+    if (!tasks) throw new Error("hearth.tasks 服务不可用，插件自动化不能创建无项目任务");
+    const generation = this.host.manager.generations().find((item) => item.generationId === run.generationId);
+    const pluginEntry = generation?.entries.find((item) => item.pluginId === run.pluginId);
+    const automation = isObject(pluginEntry?.config.automation) ? pluginEntry.config.automation : {};
+    const projectId = typeof config.projectId === "string"
+      ? config.projectId
+      : typeof run.input.projectId === "string"
+        ? run.input.projectId
+        : typeof automation.projectId === "string"
+          ? automation.projectId
+          : "";
+    if (!projectId.trim()) {
+      throw new Error("插件自动化缺少 automation.projectId，不能创建维护任务");
+    }
+    const executorId = typeof config.executorId === "string" ? config.executorId : "native";
+    const capabilityMode = typeof config.capabilityMode === "string" ? config.capabilityMode : "standard";
+    const result = await tasks.create({
+      clientRequestId: `workflow:${run.id}:${input.operation}`,
+      projectId,
+      title: input.title,
+      goal: input.prompt,
+      executorId,
+      capabilityMode,
+      expectedOutputs: input.expectedOutputs,
+      requestedProfile: "workspace"
+    }, {
+      caller: { pluginId: run.pluginId, generationId: run.generationId },
+      signal: input.signal
+    });
+    return result.task;
   }
 
   private finishRun(runId: string, status: "completed" | "failed" | "cancelled", output: JsonValue, error: string | { message: string; taskId?: string } | null): void {

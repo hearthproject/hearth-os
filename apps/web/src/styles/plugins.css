@@ -372,3 +372,129 @@
   .plugins-diagnostics article { grid-template-columns: 1fr; }
   .plugins-diagnostics article small { grid-column: auto; }
 }
+
+/* Native plugin pages and controlled data renderers. */
+.plugin-extension-page {
+  max-width: 1120px;
+}
+
+.plugin-extension-page > .plugin-contribution {
+  margin-top: var(--space-4);
+}
+
+.plugin-form {
+  display: grid;
+  gap: 12px;
+}
+
+.plugin-form label {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+
+.plugin-form label > span {
+  color: var(--ink-secondary);
+  font-size: var(--fs-12);
+  font-weight: 650;
+}
+
+.plugin-form input,
+.plugin-form textarea,
+.plugin-form select {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 8px 9px;
+  background: var(--surface-sunk);
+  color: var(--ink);
+  font: inherit;
+}
+
+.plugin-form textarea {
+  min-height: 130px;
+  resize: vertical;
+}
+
+.plugin-form input:focus,
+.plugin-form textarea:focus,
+.plugin-form select:focus {
+  border-color: var(--accent);
+  outline: 2px solid var(--ember-tint);
+}
+
+.plugin-form small {
+  color: var(--ink-tertiary);
+  font-size: 10px;
+}
+
+.plugin-form-check {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+}
+
+.plugin-form-check input {
+  width: auto;
+}
+
+.plugin-form-check small {
+  grid-column: 2;
+}
+
+.plugin-form > .primary-button {
+  justify-self: start;
+}
+
+.plugin-inline-error,
+.plugin-inline-success {
+  margin: 0;
+  border-radius: 5px;
+  padding: 8px 10px;
+  font-size: var(--fs-11);
+}
+
+.plugin-inline-error {
+  color: var(--risk);
+  background: var(--risk-tint);
+}
+
+.plugin-inline-success {
+  color: var(--ok);
+  background: var(--ok-tint);
+}
+
+.plugin-table-wrap:has(.plugin-table) {
+  max-width: 100%;
+  overflow: auto;
+}
+
+.plugin-table th {
+  color: var(--ink-tertiary);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.plugin-table tbody tr:hover {
+  background: var(--surface-sunk);
+}
+
+.plugin-table td {
+  overflow-wrap: anywhere;
+  vertical-align: top;
+}
+
+@media (max-width: 720px) {
+  .plugin-contribution {
+    padding: 10px;
+  }
+
+  .plugin-form {
+    gap: 10px;
+  }
+
+  .plugin-form > .primary-button {
+    width: 100%;
+  }
+}

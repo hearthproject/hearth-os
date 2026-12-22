@@ -16,7 +16,7 @@ import type {
 } from "@hearth/plugin-api";
 import { PLUGIN_WORKER_SOURCE } from "./plugin-worker-sandbox.ts";
 
-type WorkerRegistrationKind = "service" | "tool" | "model" | "executor" | "prompt" | "route" | "trigger" | "workflow" | "ui";
+type WorkerRegistrationKind = "service" | "tool" | "runTool" | "mode" | "model" | "executor" | "prompt" | "route" | "trigger" | "workflow" | "ui";
 
 interface WorkerRegistration {
   type: "registered";
@@ -25,6 +25,12 @@ interface WorkerRegistration {
   descriptor: Record<string, unknown>;
   hasProbe?: boolean;
   methodNames?: string[];
+}
+
+interface WorkerRuntimeToolDescriptor {
+  descriptor: Record<string, unknown>;
+  executionToken: string;
+  hasProbe?: boolean;
 }
 
 interface WorkerInbound {
@@ -38,6 +44,7 @@ interface WorkerInbound {
   descriptor?: Record<string, unknown>;
   hasProbe?: boolean;
   methodNames?: string[];
+  parentId?: string;
 }
 
 interface PendingCall {
@@ -121,13 +128,16 @@ class WorkerPluginBridge {
   }
 
   async start(): Promise<void> {
-    await this.ready;  }
+    await this.ready;
+  }
 
   async register(context: HearthPluginContext): Promise<void> {
     for (const registration of this.registrations) {
       switch (registration.kind) {
         case "service": this.registerService(context, registration); break;
         case "tool": this.registerTool(context, registration); break;
+        case "runTool": this.registerRunTool(context, registration); break;
+        case "mode": this.track(context.modes.register(registration.descriptor as never)); break;
         case "model": this.registerModel(context, registration); break;
         case "executor": this.registerExecutor(context, registration); break;
         case "prompt": this.registerPrompt(context, registration); break;
@@ -216,9 +226,10 @@ class WorkerPluginBridge {
       else this.finish(message.id, deserializeError(message.error));
       return;
     }
-    const request = message as unknown as { type: "host-request"; id: string; method: string; payload?: Record<string, unknown> };
+    const request = message as unknown as { type: "host-request"; id: string; method: string; payload?: Record<string, unknown>; parentId?: string };
     if (request.type !== "host-request") return;
-    void this.handleHostRequest(request.method, request.payload ?? {})
+    const parentSignal = request.parentId ? this.pending.get(request.parentId)?.signal : undefined;
+    void this.handleHostRequest(request.method, request.payload ?? {}, parentSignal)
       .then((value) => this.worker.postMessage({ type: "response", id: request.id, ok: true, value }))
       .catch((error) => this.worker.postMessage({ type: "response", id: request.id, ok: false, error: serializeError(error) }));
   }
@@ -256,7 +267,7 @@ class WorkerPluginBridge {
     else call.resolve(value);
   }
 
-  private async handleHostRequest(method: string, payload: Record<string, unknown>): Promise<unknown> {
+  private async handleHostRequest(method: string, payload: Record<string, unknown>, parentSignal?: AbortSignal): Promise<unknown> {
     switch (method) {
       case "state.get": return this.options.context.state.get(String(payload.key), payload.fallback as never);
       case "state.set": return this.options.context.state.set(String(payload.key), payload.value as never);
@@ -273,9 +284,24 @@ class WorkerPluginBridge {
         return null;
       }
       case "service.invoke": {
-        const service = this.options.context.inject<Record<string, unknown>>(String(payload.serviceId));
-        const methodValue = service[String(payload.method)];
-        if (typeof methodValue !== "function") throw new Error(`service ${String(payload.serviceId)} has no method ${String(payload.method)}`);
+        const serviceId = String(payload.serviceId);
+        const methodName = String(payload.method);
+        const service = this.options.context.inject<Record<string, unknown>>(serviceId);
+        const methodValue = service[methodName];
+        if (typeof methodValue !== "function") throw new Error(`service ${serviceId} has no method ${methodName}`);
+        if (serviceId === "hearth.tasks") {
+          const taskMethods = new Set(["listProjects", "listExecutors", "create", "list", "get", "followUp", "cancel"]);
+          if (!taskMethods.has(methodName)) throw new Error(`hearth.tasks has no method ${methodName}`);
+          const supplied = Array.isArray(payload.args) ? payload.args : [];
+          const input = supplied.length > 0 ? supplied[0] : undefined;
+          return await (methodValue as (input: unknown, context: { caller: { pluginId: string; generationId: string }; signal?: AbortSignal }) => Promise<unknown>).call(service, input, {
+            caller: {
+              pluginId: this.options.pluginId,
+              generationId: this.options.generationId
+            },
+            ...(parentSignal ? { signal: parentSignal } : {})
+          });
+        }
         return await methodValue.apply(service, Array.isArray(payload.args) ? payload.args : []);
       }
       case "callback.call": {
@@ -304,6 +330,62 @@ class WorkerPluginBridge {
           probeContext.signal
         ) as never
       } : {})
+    }));
+  }
+
+  private registerRunTool(context: HearthPluginContext, registration: WorkerRegistration): void {
+    const descriptor = registration.descriptor as { id: string; description: string };
+    this.track(context.runTools.register({
+      id: registration.key,
+      description: descriptor.description,
+      create: async (factoryContext) => {
+        const created = await this.invoke(
+          "runTool.create",
+          registration.key,
+          { value: contextValue(factoryContext), hasSignal: true },
+          factoryContext.signal
+        );
+        if (!Array.isArray(created)) throw new Error(`runTool ${registration.key} 未返回工具数组`);
+        return (created as WorkerRuntimeToolDescriptor[]).map((item) => {
+          const descriptor = item.descriptor as { name: string; timeoutMs?: number };
+          if (typeof descriptor?.name !== "string" || !descriptor.name) {
+            throw new Error(`runTool ${registration.key} 返回了无效工具描述`);
+          }
+          return {
+            descriptor: item.descriptor as never,
+            execute: async (input, callContext: ToolCallContextV1) => await this.invoke(
+              "runTool.execute",
+              registration.key,
+              {
+                value: {
+                  executionToken: item.executionToken,
+                  toolName: descriptor.name,
+                  input,
+                  context: contextValue(callContext)
+                },
+                hasSignal: true
+              },
+              callContext.signal,
+              descriptor.timeoutMs ?? 120_000
+            ) as ToolResultV1,
+            ...(item.hasProbe ? {
+              probe: async (probeContext: ContributionProbeContextV1) => await this.invoke(
+                "runTool.probe",
+                registration.key,
+                {
+                  value: {
+                    executionToken: item.executionToken,
+                    toolName: descriptor.name,
+                    context: contextValue(probeContext)
+                  },
+                  hasSignal: true
+                },
+                probeContext.signal
+              ) as never
+            } : {})
+          };
+        });
+      }
     }));
   }
 
@@ -430,7 +512,8 @@ class WorkerPluginBridge {
 }
 
 export function createWorkerPluginComponent(input: Omit<WorkerPluginBridgeOptions, "context">): RuntimePluginComponentV1 {
-  return async (context): Promise<HearthDisposable> => {    const bridge = new WorkerPluginBridge({ ...input, context });
+  return async (context): Promise<HearthDisposable> => {
+    const bridge = new WorkerPluginBridge({ ...input, context });
     try {
       await bridge.start();
       await bridge.register(context);

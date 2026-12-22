@@ -58,9 +58,10 @@ flowchart LR
 | 运行期工具贡献 | `implemented` | `apps/server/src/plugin-domain-run-tools.ts` | `goals`、`mcp`、`jobs`、`subagents` 四个域以 `runTools` 贡献声明工厂：generation 固定工厂 id，run 开始时按任务目标、MCP 选择与子 Agent 管理器生成工具；工厂失败只影响该域并写 notice |
 | 模式贡献 | `implemented` | `packages/plugin-api/src/contracts.ts`、`apps/server/src/plugin-tools.ts`、`apps/server/src/plugin-modes.ts` | `modes` 贡献声明工具白名单/黑名单、提示词白名单与 `selfModification`；第一方 `hearth.mode.standard` / `hearth.mode.creation` 默认安装，会话 `capabilityMode` 写入任务列并在 run 期固定；未命中时保持宿主默认面 |
 | 动态执行器工具边界 | `implemented` | `apps/server/src/executor-tool-gateway.ts` | 受控执行器调用经过 prepare、dispatch、settle 账本 |
-| 插件路由网关 | `implemented` | `apps/server/src/plugin-routes.ts` | 固定 Fastify 分发入口解析活动 generation 的贡献 |
-| UI contribution | `implemented` | `apps/web/src/lib/plugin-contributions.tsx` | 十个固定 slot。宿主解释本地 renderer 和第一方白名单组件 |
-| 插件中心 | `implemented` | `apps/web/src/pages/PluginsPage.tsx` | 展示插件、generation、诊断、operation、权限和回滚入口 |
+| 插件任务服务 | `implemented` | `apps/server/src/plugin-task-service.ts`、`apps/server/src/plugin-kernel-services.ts` | `hearth.tasks` 以 caller scope、插件任务归属、请求 hash 与 `read-only/workspace` 上限创建真实项目任务 |
+| 插件路由网关 | `implemented` | `apps/server/src/plugin-routes.ts` | 固定 Fastify 分发入口解析活动 generation 的贡献；支持单段 `:name` 动态 Route，并拒绝模糊匹配 |
+| UI contribution | `implemented` | `apps/web/src/lib/plugin-contributions.tsx`、`apps/web/src/lib/plugin-renderers.tsx` | 固定 slot。宿主解释本地 renderer 和第一方白名单组件；原生插件页支持受控 `form` 与 `remote-table` |
+| 插件中心 | `implemented` | `apps/web/src/pages/PluginsPage.tsx` | 展示插件、generation、诊断、operation、权限和回滚入口，并提供 `/plugins/:pluginId` 原生页面 |
 | 自然语言管理工具 | `partial` | `apps/server/src/plugin-tools.ts`、`apps/server/src/plugin-creation-continuity.ts` | `plugin_inspect`、`plugin_manager` 提供 inspect、plan、apply、probe、rollback 原子动作；`plugin_customize` 把 apply→probe 合成一次操作并在 probe 失败时自动回滚。成功提交后把任务 generation 前移、入队一条 continuation 并写 `plugin.self_modified`，同一任务自动应用上限 3 次。生成代码计划在应用前记录插件包与 lockfile 快照，回滚时一并恢复 |
 | Trigger 与 workflow 核心 | `partial` | `apps/server/src/plugin-automations.ts`、`packages/plugin-api/src/workflow.ts` | cron、event、webhook、file-change、manual、七种 step、`runOn`、`concurrencyKey` 串行、step 级 `idempotencyKey`、`missedRun` 的 skip/run-once 和持久 run 已实现；真实外部源与全部场景端到端覆盖仍缺 |
 | npm、Git、tarball 和本地安装 | `implemented` | `apps/server/src/plugin-installer.ts`、`apps/server/src/plugin-package-snapshot.ts` | staging、哈希、lockfile、构建审批、超时和 Windows 进程树终止存在；安装 marker 在崩溃后恢复备份目录并重算哈希。安装与生成代码计划在变更前记录 `installed/` 与 lockfile 快照，rollback 恢复旧 generation、插件包与 lockfile（`restoredLockfile=true`），快照保留最近 10 份 |
@@ -83,6 +84,7 @@ flowchart LR
 | `on`、`emit`、`parallel`、`serial`、`bail`、`waterfall` | 使用 Cordis 事件语义 |
 | `tools`、`models`、`executors`、`prompts` | 注册可撤销能力贡献 |
 | `routes`、`ui`、`triggers`、`workflows` | 注册宿主解释的扩展入口 |
+| `inject("hearth.tasks")` | 在 caller scope 内列项目、执行器、创建、查询、Follow-up 与取消真实项目任务 |
 | `state` | 访问按插件命名空间隔离的 JSON KV |
 | `secrets` | 只读取 manifest 已声明的 secret reference |
 | `diagnostics`、`logger` | 写结构化诊断和日志 |
@@ -239,8 +241,9 @@ package 操作先持久化 `started`。进程在外部副作用窗口崩溃后�
 | 模型 | 第一方协议描述和动态 model contribution。真实模型请求仍由现有模型适配层发起 |
 | 执行器 | `native`、`codex`、`deepseek-harness` 作为第一方 Provider，新 executor ID 走动态 registry |
 | 提示词 | prompt provider 按优先级和 scope 组合。原生 executor 从固定 generation 读取 section |
-| 路由 | 固定 Fastify 网关按 `/api/ext/<pluginId>/*` 解析 contribution。卸载后活动 generation 返回 404 语义 |
-| UI | Web 宿主读取 contribution snapshot，只解释固定 renderer、固定 slot 和本地组件白名单 |
+| 路由 | 固定 Fastify 网关按 `/api/ext/<pluginId>/*` 解析 contribution，支持单段动态参数并拒绝跨插件 path 与模糊匹配。卸载后活动 generation 返回 404 语义 |
+| UI | Web 宿主读取 contribution snapshot，只解释固定 renderer、固定 slot 和本地组件白名单。`shell.page.main` 提供 `/plugins/<pluginId>`，`form` 与 `remote-table` 只访问当前插件 Route |
+| 任务 | `hearth.tasks` Kernel Service 使用宿主注入的 caller 创建项目任务。插件只能申请 `read-only` 或 `workspace`，任务列表按插件归属过滤，重放由 `clientRequestId` 与 request hash 约束 |
 | 自动化 | trigger 和 workflow 记录持久化到 SQLite。插件禁用后新触发停止进入队列，已启动 run 固定旧 generation。`runOn` 决定哪个触发器类型可以启动 workflow；同一 `concurrencyKey` 的 step 串行；`idempotencyKey` 在 `plugin_workflow_step_keys` 中复用已结算输出；`missedRun` 只接受 `skip` / `run-once` |
 | 诊断 | runtime、generation、operation 和 package 层产生稳定 code、severity、nextStep 与修复动作 |
 
@@ -267,13 +270,15 @@ Worker 插件不直接 `import()` 到宿主。`createWorkerPluginComponent()` �
 | RPC 方向 | 支持内容 |
 |---|---|
 | Worker 到宿主 | state、secret、diagnostic、logger、service invoke、callback |
-| Worker 注册 | service、tool、model、executor、prompt、route、trigger、workflow、UI |
+| Worker 注册 | service、tool、runTool、mode、model、executor、prompt、route、trigger、workflow、UI |
 | Host 到 Worker | contribution invoke、probe、workflow run、abort、dispose |
 | 执行器回调 | `callTool`、`onProgress` 回到宿主 gateway |
 
 Worker 使用 512 MB old generation 和 64 MB young generation 限制。异常退出会拒绝待处理调用、撤销 contribution、写 `WORKER_CRASHED` 诊断并保留宿主进程。dispose 先尝试优雅退出，两秒后调用 `terminate()`。
 
 Node Worker 与宿主共享同一进程安全域。文件权限、网络、密钥和进程访问仍依赖 manifest 权限、宿主 RPC 校验、来源信任和操作系统边界。当前实现提供故障隔离和生命周期隔离，恶意代码防护仍属于 `design intent`。
+
+Worker 调用 `hearth.tasks` 时，宿主 bridge 注入当前 Worker 的 `pluginId` 与 `generationId`。插件输入不能覆盖这个 caller。RunTools 工厂和每次工具调用通过 execution token 回到 Worker 内现有的真实实现，并把父调用信号传递给宿主 Service，取消任务时中止下游调用。
 
 ## 9. 完整任务 trace
 

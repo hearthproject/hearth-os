@@ -62,6 +62,8 @@ export interface CreateTaskInput {
   inputs?: TaskInput[];
   url?: string;
   networkHosts?: string[];
+  /** Host callers may disable text-based network inference and supply an exact allowlist. */
+  autoNetworkHosts?: boolean;
   conversationId?: string;
   executorId?: ExecutorId;
   /** Defaults to the host generation active when the task is created. */
@@ -216,10 +218,10 @@ export class HearthService {
       inputs.push({ kind: "file", label: file.label, value: file.path });
     }
     let networkHosts = input.networkHosts ?? [];
-    if (wantsGithubAccess([input.title, input.goal, input.textInput].filter(Boolean).join("\n"))) {
+    if (input.autoNetworkHosts !== false && wantsGithubAccess([input.title, input.goal, input.textInput].filter(Boolean).join("\n"))) {
       networkHosts = [...new Set([...networkHosts, ...GITHUB_NETWORK_HOSTS])];
     }
-    if (wantsPublicWebResearch([input.title, input.goal, input.textInput].filter(Boolean).join("\n"))) {
+    if (input.autoNetworkHosts !== false && wantsPublicWebResearch([input.title, input.goal, input.textInput].filter(Boolean).join("\n"))) {
       networkHosts = [...new Set([...networkHosts, "*"])];
     }
     if (input.url) {

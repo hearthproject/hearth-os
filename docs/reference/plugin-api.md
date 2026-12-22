@@ -49,7 +49,7 @@ description: Hearth 插件契约的当前取值：manifest、HearthPluginContext
 
 ### Hearth Service ID `HearthServiceId`
 
-`hearth.tools`、`hearth.models`、`hearth.executors`、`hearth.prompts`、`hearth.context`、`hearth.memory`、`hearth.skills`、`hearth.mcp`、`hearth.browser`、`hearth.library`、`hearth.jobs`、`hearth.triggers`、`hearth.workflows`、`hearth.routes`、`hearth.ui`、`hearth.diagnostics`
+`hearth.tools`、`hearth.models`、`hearth.executors`、`hearth.prompts`、`hearth.context`、`hearth.memory`、`hearth.skills`、`hearth.mcp`、`hearth.browser`、`hearth.library`、`hearth.jobs`、`hearth.tasks`、`hearth.triggers`、`hearth.workflows`、`hearth.routes`、`hearth.ui`、`hearth.diagnostics`
 
 ### 内核能力 `KernelCapability`
 
@@ -59,11 +59,11 @@ description: Hearth 插件契约的当前取值：manifest、HearthPluginContext
 
 ### UI slot `UiSlot`
 
-`shell.nav.main`、`shell.nav.footer`、`settings.tabs`、`settings.sections`、`chat.composer.actions`、`chat.tool.views`、`chat.message.cards`、`library.views`、`schedule.trigger.forms`、`diagnostics.sections`
+`shell.nav.main`、`shell.nav.footer`、`shell.page.main`、`settings.tabs`、`settings.sections`、`chat.composer.actions`、`chat.tool.views`、`chat.message.cards`、`library.views`、`schedule.trigger.forms`、`diagnostics.sections`
 
 ### 宿主 renderer `HostRenderer`
 
-`form`、`table`、`workflow`、`tool-result`、`diagnostic-list`、`empty-state`
+`form`、`table`、`remote-table`、`workflow`、`tool-result`、`diagnostic-list`、`empty-state`
 
 ### 受信本地组件 `TrustedLocalComponent`
 
@@ -148,6 +148,24 @@ Patch 操作只有四种：`insert`、`replace`、`disable`、`remove`。`replac
 
 工厂输入：`generationId`、`runId`、`taskId`、`task`（JSON）、`outDir`、`goalId`、`mode`、`executorId`、`agentMode`、`mcpServerIds`、`signal`。工厂抛错只写 notice，不影响其它域。
 
+### `hearth.tasks` Service
+
+`hearth.tasks` 是 Kernel Service，插件必须在 `services.requires` 中声明后才能通过 `context.inject("hearth.tasks")` 读取。
+
+| 方法 | 结果 |
+|---|---|
+| `listProjects({ availableOnly? })` | 可用 Hearth 项目摘要 |
+| `listExecutors()` | 执行器能力摘要 |
+| `create(input)` | `{ task, replayed, scheduled }` |
+| `list({ status?, limit? })` | 当前 caller 创建的任务 |
+| `get({ taskId })` | Task、Run、Approval、Effect、Checkpoint、Worktree 摘要 |
+| `followUp({ taskId, message, clientRequestId })` | 新 Follow-up |
+| `cancel({ taskId, reason?, clientRequestId })` | 取消结果 |
+
+`create` 的权限只允许 `read-only` 与 `workspace`。项目任务固定 `taskKind=workspace`，`projectId` 必填。`externalRef` 使用 `plugin:<pluginId>:<clientRequestId>`，规范化请求 hash 防止同键不同请求。caller 由 Worker bridge、workflow 或 tool 注册作用域注入，插件不能传入自己的 `pluginId`。
+
+网络默认拒绝。调用方给的 host 只有在宿主权限验证后进入任务快照。
+
 ### 模式 `ModeContributionV1`
 
 ```ts
@@ -170,9 +188,13 @@ Patch 操作只有四种：`insert`、`replace`、`disable`、`remove`。`replac
 
 `id`、`method`、`path`（挂在 `/api/ext/<pluginId>` 下）、`permissions`、`handler(request)`、`probe?`。
 
+`path` 支持 `:name` 单段动态参数，例如 `/tasks/:id`。动态段只匹配一个非空 `[A-Za-z0-9][A-Za-z0-9._:-]{0,199}` 值，handler 从 `request.path` 读取具体路径。数量相同的多个匹配贡献会被宿主拒绝为 `PLUGIN_ROUTE_AMBIGUOUS`，避免覆盖顺序决定结果。
+
 ### UI `UiContributionV1`
 
 `id`、`slot`、`priority`、`title`、`icon`、`visibleWhen`、`renderer`（宿主 renderer 或 `trusted-local-component`）、`component`、`props`、`actions`、`permission`。宿主只解释固定 slot 与白名单组件。
+
+`shell.page.main` 对应 `/plugins/<pluginId>` 原生页面。`form` 的 source、submit 和 success path 必须属于当前插件。`remote-table` 的 source 同理，支持 `columns`、`empty`、`refreshMs`，但只渲染安全文本和固定 key。
 
 ### 触发器 `TriggerContributionV1`
 

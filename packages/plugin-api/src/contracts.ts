@@ -112,6 +112,7 @@ export const HEARTH_SERVICE_IDS = [
   "hearth.browser",
   "hearth.library",
   "hearth.jobs",
+  "hearth.tasks",
   "hearth.triggers",
   "hearth.workflows",
   "hearth.routes",
@@ -145,6 +146,7 @@ export type KernelCapability = (typeof KERNEL_CAPABILITIES)[number];
 export const UI_SLOTS = [
   "shell.nav.main",
   "shell.nav.footer",
+  "shell.page.main",
   "settings.tabs",
   "settings.sections",
   "chat.composer.actions",
@@ -159,6 +161,7 @@ export type UiSlot = (typeof UI_SLOTS)[number];
 export const HOST_RENDERERS = [
   "form",
   "table",
+  "remote-table",
   "workflow",
   "tool-result",
   "diagnostic-list",

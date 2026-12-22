@@ -111,6 +111,7 @@ import { registerRoutesC } from "./app/routes-c.ts";
 import { registerRoutesD } from "./app/routes-d.ts";
 import { PluginHost } from "./plugin-host.ts";
 import { PluginAutomationService } from "./plugin-automations.ts";
+import { PluginTaskService } from "./plugin-task-service.ts";
 import { registerPluginRoutes } from "./plugin-routes.ts";
 
 export interface BuildServerOptions {
@@ -319,6 +320,7 @@ export async function buildServer(options: BuildServerOptions = {}) {
   const desktop = new DesktopService(service, options.deviceFrameRoot ?? DEVICE_FRAME_DIR, security);
   const modelSettingsPath = options.modelSettingsPath ?? MODEL_SETTINGS_PATH;
   const executorSettingsPath = options.executorSettingsPath ?? EXECUTOR_SETTINGS_PATH;
+  let pluginTaskService: PluginTaskService | null = null;
   const pluginHost = new PluginHost({
     store,
     dataDir: options.dataDir ?? DATA_DIR,
@@ -329,11 +331,16 @@ export async function buildServer(options: BuildServerOptions = {}) {
       context: contextBroker,
       memory,
       skills,
-      mcp: mcpServers
+      mcp: mcpServers,
+      tasks: () => pluginTaskService
     }
   });
   service.setGenerationIdProvider(() => pluginHost.generationId);
-  const pluginAutomations = new PluginAutomationService({ host: pluginHost, service });
+  const pluginAutomations = new PluginAutomationService({
+    host: pluginHost,
+    service,
+    tasks: () => pluginTaskService
+  });
   const unsubscribePluginOperations = pluginHost.onOperation((event) => {
     const envelope = store.appendEvent({
       type: event.type,
@@ -601,6 +608,25 @@ export async function buildServer(options: BuildServerOptions = {}) {
       kick: () => scheduler.kick()
     });
   }
+  pluginTaskService = new PluginTaskService({
+    host: pluginHost,
+    service,
+    worktrees,
+    schedulerAvailable: () => Boolean(scheduler),
+    runtime: {
+      kick: () => scheduler?.kick(),
+      cancel: (taskId) => {
+        if (scheduler) {
+          scheduler.cancel(taskId);
+          return;
+        }
+        const task = service.requireTask(taskId);
+        if (task.status !== "cancelled" && task.status !== "completed") {
+          service.updateTask(taskId, { status: "cancelled", currentRunId: task.currentRunId, nextAction: null, error: null });
+        }
+      }
+    }
+  });
   // The plugin host builds its first generation from the pinned domain tools, so
   // it is initialized only after every backing service (including the browser
   // sessions owned by the scheduler) exists.

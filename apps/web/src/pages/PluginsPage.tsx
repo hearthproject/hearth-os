@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
@@ -20,7 +20,7 @@ import {
   Trash2
 } from "lucide-react";
 import type { PluginOperationV1 } from "@hearth/plugin-api";
-import { api } from "../lib/api.ts";
+import { api, type PluginUiEntry } from "../lib/api.ts";
 import { PluginContribution, PluginSlot, usePluginUi } from "../lib/plugin-contributions.tsx";
 import {
   capabilityLabel,
@@ -461,7 +461,9 @@ function errorMessage(error: unknown): string {
 
 export function PluginExtensionPage() {
   const { pathname } = useLocation();
-  const entries = usePluginUi().filter(({ contribution }) => contribution.props.path === pathname);
+  const { pluginId } = useParams<{ pluginId?: string }>();
+  const pageEntries = usePluginUi(pluginId ? "shell.page.main" : undefined);
+  const entries = selectPluginPageEntries(pageEntries, pluginId, pathname);
   return (
     <div className="page plugins-page plugin-extension-page">
       <header className="page-head">
@@ -471,10 +473,19 @@ export function PluginExtensionPage() {
         </div>
       </header>
       {entries.length === 0 ? (
-        <section className="plugins-section plugin-empty-copy">没有找到与 {pathname} 对应的界面贡献。</section>
-      ) : entries.map(({ pluginId, contribution }) => (
-        <PluginContribution key={`${pluginId}:${contribution.id}`} pluginId={pluginId} contribution={contribution} />
+        <section className="plugins-section plugin-empty-copy">没有找到与 {pluginId ?? pathname} 对应的原生页面贡献。</section>
+      ) : entries.map((entry) => (
+        <PluginContribution key={`${entry.pluginId}:${entry.contribution.id}`} pluginId={entry.pluginId} contribution={entry.contribution} />
       ))}
     </div>
   );
+}
+
+export function selectPluginPageEntries(
+  entries: PluginUiEntry[],
+  pluginId: string | undefined,
+  pathname: string
+): PluginUiEntry[] {
+  if (pluginId) return entries.filter((entry) => entry.pluginId === pluginId);
+  return entries.filter(({ contribution }) => contribution.props.path === pathname);
 }

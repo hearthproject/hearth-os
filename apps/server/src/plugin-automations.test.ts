@@ -1,4 +1,5 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -15,6 +16,8 @@ import { PluginAutomationError, PluginAutomationService } from "./plugin-automat
 import { PluginHost, defaultPluginProfile } from "./plugin-host.ts";
 import { HearthService } from "./service.ts";
 import { ensureKernelServices } from "./plugin-kernel-services.ts";
+import { PluginTaskService } from "./plugin-task-service.ts";
+import { TaskWorktreeService } from "./worktrees.ts";
 
 const roots: Array<{ root: string; store: HearthStore; host: PluginHost; automations: PluginAutomationService }> = [];
 
@@ -63,6 +66,7 @@ function automationManifest(): HearthPluginManifestV1 {
     inputSchema: { type: "object", additionalProperties: true },
     outputSchema: { type: "object", additionalProperties: true }
   };
+  manifest.services.requires.push({ serviceId: "hearth.tasks", versionRange: "^1.0.0", optional: false });
   manifest.configSchema = {
     type: "object",
     properties: { automation: { type: "object" } },
@@ -87,6 +91,7 @@ function request(manifest: HearthPluginManifestV1, base?: PluginGenerationReques
     source: manifest.source,
     config: {
       automation: {
+        projectId: "automation-project",
         triggers: [
           { id: "manual-run", workflowId: "agent-workflow", enabled: true },
           { id: "webhook-run", workflowId: "agent-workflow", enabled: true }
@@ -102,15 +107,40 @@ async function setup() {
   const root = mkdtempSync(join(tmpdir(), "hearth-plugin-automation-"));
   const store = new HearthStore(join(root, "hearth.sqlite"));
   const service = new HearthService(store);
+  const repository = join(root, "repository");
+  mkdirSync(repository, { recursive: true });
+  execFileSync("git", ["init", "-b", "main"], { cwd: repository, stdio: "ignore" });
+  execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: repository });
+  execFileSync("git", ["config", "user.name", "Hearth Test"], { cwd: repository });
+  writeFileSync(join(repository, "README.md"), "# automation fixture\n", "utf-8");
+  execFileSync("git", ["add", "README.md"], { cwd: repository });
+  execFileSync("git", ["commit", "-m", "initial"], { cwd: repository, stdio: "ignore" });
+  store.upsertLocalProject({
+    id: "automation-project",
+    name: "Automation fixture",
+    path: repository,
+    defaultBranch: "main",
+    createdAt: "2026-12-11T00:00:00.000Z",
+    updatedAt: "2026-12-11T00:00:00.000Z"
+  });
+  let tasks: PluginTaskService | null = null;
   const host = new PluginHost({
     store,
     dataDir: root,
-    
+
     hearthVersion: "0.9.1",
-    now: () => new Date("2026-12-11T00:00:00.000Z")
+    now: () => new Date("2026-12-11T00:00:00.000Z"),
+    kernelServices: { service, tasks: () => tasks }
   });
   await host.initialize();
-  const automationRequest = request(automationManifest(), host.currentRequest);
+  tasks = new PluginTaskService({
+    host,
+    service,
+    worktrees: new TaskWorktreeService(store, { workspaceRoot: join(root, "workspaces") }),
+    schedulerAvailable: () => false,
+    runtime: { kick: () => undefined, cancel: () => undefined }
+  });
+  const automationRequest = request(automationManifest(), ensureKernelServices(host.currentRequest));
   await host.changeRequest({
     request: automationRequest,
     originalRequest: "install automation fixture",
@@ -121,6 +151,7 @@ async function setup() {
   const automations = new PluginAutomationService({
     host,
     service,
+    tasks: () => tasks,
     now: () => new Date("2026-12-11T00:00:00.000Z")
   });
   await automations.syncActiveGeneration();

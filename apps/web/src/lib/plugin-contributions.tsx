@@ -1,7 +1,10 @@
 import {
   createContext,
   useContext,
+  useEffect,
   useMemo,
+  useState,
+  type FormEvent,
   type ReactNode
 } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -24,7 +27,7 @@ import {
   Workflow,
   type LucideIcon
 } from "lucide-react";
-import { Link, NavLink } from "react-router-dom";
+import { Link, NavLink, useNavigate } from "react-router-dom";
 import {
   isTrustedLocalComponent,
   type JsonObject,
@@ -34,6 +37,7 @@ import {
   type UiSlot
 } from "@hearth/plugin-api";
 import { api, type PluginModeView, type PluginUiEntry } from "./api.ts";
+import { PluginForm, PluginRemoteTable, samePluginRoute } from "./plugin-renderers.tsx";
 
 const ICONS: Record<string, LucideIcon> = {
   activity: Activity,
@@ -156,14 +160,16 @@ export function PluginContribution({ pluginId, contribution }: { pluginId: strin
   const queryClient = useQueryClient();
   const Icon = iconFor(contribution.icon);
   const runAction = async (method: string, path: string, confirmText: string | null) => {
+    const safePath = samePluginRoute(pluginId, path);
+    if (!safePath) throw new Error("插件动作只能访问当前插件自己的 Route");
     if (confirmText && !window.confirm(confirmText)) return;
-    const response = await fetch(path, {
+    const response = await fetch(safePath, {
       method,
       headers: { accept: "application/json" }
     });
     if (!response.ok) {
-      const payload = await response.json().catch(() => null) as { message?: unknown } | null;
-      throw new Error(typeof payload?.message === "string" ? payload.message : `插件动作失败（${response.status}）`);
+      const payload = await response.json().catch(() => null) as { code?: unknown } | null;
+      throw new Error(typeof payload?.code === "string" ? `插件动作失败：${payload.code}` : `插件动作失败（${response.status}）`);
     }
     await queryClient.invalidateQueries({ queryKey: ["plugins"] });
   };
@@ -177,7 +183,7 @@ export function PluginContribution({ pluginId, contribution }: { pluginId: strin
           <small>{pluginId}</small>
         </div>
       </header>
-      <PluginRenderer contribution={contribution} />
+      <PluginRenderer pluginId={pluginId} contribution={contribution} />
       {contribution.actions.length > 0 && (
         <div className="plugin-contribution-actions">
           {contribution.actions.map((action) => (
@@ -196,13 +202,15 @@ export function PluginContribution({ pluginId, contribution }: { pluginId: strin
   );
 }
 
-function PluginRenderer({ contribution }: { contribution: UiContributionV1 }) {
+function PluginRenderer({ pluginId, contribution }: { pluginId: string; contribution: UiContributionV1 }) {
   const props = contribution.props;
   switch (contribution.renderer) {
     case "table":
       return <PluginTable props={props} />;
+    case "remote-table":
+      return <PluginRemoteTable pluginId={pluginId} props={props} />;
     case "form":
-      return <PluginForm props={props} />;
+      return <PluginForm pluginId={pluginId} props={props} />;
     case "workflow":
       return <PluginWorkflow props={props} />;
     case "tool-result":
@@ -298,21 +306,6 @@ function PluginTable({ props }: { props: JsonObject }) {
           ))}
         </tbody>
       </table>
-    </div>
-  );
-}
-
-function PluginForm({ props }: { props: JsonObject }) {
-  const fields = Array.isArray(props.fields) ? props.fields.filter(isObject) : [];
-  return (
-    <div className="plugin-form-preview">
-      {fields.map((field, index) => (
-        <label key={String(field.id ?? index)}>
-          <span>{String(field.label ?? field.id ?? `字段 ${index + 1}`)}</span>
-          <input disabled placeholder={String(field.placeholder ?? "")} />
-        </label>
-      ))}
-      <small>此表单由宿主 renderer 渲染。提交动作需在插件贡献中显式声明。</small>
     </div>
   );
 }

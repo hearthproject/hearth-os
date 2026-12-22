@@ -17,6 +17,7 @@ import type { BackgroundToolService } from "./background-tools.ts";
 import type { BrowserSessionManager } from "./browser-session.ts";
 import type { BrowserEvidenceStore } from "./browser-evidence.ts";
 import type { PluginHost } from "./plugin-host.ts";
+import type { PluginTaskInvocationContext, PluginTaskService } from "./plugin-task-service.ts";
 import { builtinPluginManifest } from "./plugin-manifest-factory.ts";
 
 export const KERNEL_SERVICES_PLUGIN_ID = "hearth.kernel-services";
@@ -48,6 +49,7 @@ export interface KernelServiceSources {
   browser?: () => { sessions: BrowserSessionManager; evidence: BrowserEvidenceStore } | null;
   library?: () => LibraryService | null;
   jobs?: () => BackgroundToolService | null;
+  tasks?: () => PluginTaskService | null;
 }
 
 const RESOURCE_SERVICE_IDS: readonly HearthServiceId[] = ["hearth.browser", "hearth.library", "hearth.jobs"];
@@ -73,6 +75,117 @@ function definition(id: HearthServiceId, kernelOwned = true): ServiceDefinitionV
     kernelOwned
   };
 }
+
+function tasksDefinition(): ServiceDefinitionV1 {
+  return {
+    id: "hearth.tasks",
+    displayName: "Hearth Tasks",
+    version: "1.0.0",
+    methods: [
+      {
+        name: "listProjects",
+        signature: "listProjects({ availableOnly? }) => Promise<PluginTaskProjectSummaryV1[]>",
+        requestSchema: schema({ availableOnly: { type: "boolean" } }),
+        resultSchema: { type: "array" }
+      },
+      {
+        name: "listExecutors",
+        signature: "listExecutors() => Promise<PluginTaskExecutorSummaryV1[]>",
+        requestSchema: { type: "object", properties: {}, additionalProperties: false },
+        resultSchema: { type: "array" }
+      },
+      {
+        name: "create",
+        signature: "create(PluginTaskCreateInputV1) => Promise<PluginTaskCreateResultV1>",
+        requestSchema: schema({
+          clientRequestId: { type: "string" },
+          projectId: { type: "string" },
+          title: { type: "string" },
+          goal: { type: "string" },
+          requestedProfile: { enum: ["read-only", "workspace"] }
+        }, ["clientRequestId", "projectId", "title", "goal"]),
+        resultSchema: schema({})
+      },
+      {
+        name: "list",
+        signature: "list({ status?, limit? }) => Promise<PluginTaskSummaryV1[]>",
+        requestSchema: schema({ status: { type: "array" }, limit: { type: "number" } }),
+        resultSchema: { type: "array" }
+      },
+      {
+        name: "get",
+        signature: "get({ taskId }) => Promise<PluginTaskDetailV1>",
+        requestSchema: schema({ taskId: { type: "string" } }, ["taskId"]),
+        resultSchema: schema({})
+      },
+      {
+        name: "followUp",
+        signature: "followUp({ taskId, message, clientRequestId }) => Promise<PluginTaskSummaryV1>",
+        requestSchema: schema({ taskId: { type: "string" }, message: { type: "string" }, clientRequestId: { type: "string" } }, ["taskId", "message", "clientRequestId"]),
+        resultSchema: schema({})
+      },
+      {
+        name: "cancel",
+        signature: "cancel({ taskId, reason?, clientRequestId }) => Promise<PluginTaskSummaryV1>",
+        requestSchema: schema({ taskId: { type: "string" }, reason: { type: "string" }, clientRequestId: { type: "string" } }, ["taskId", "clientRequestId"]),
+        resultSchema: schema({})
+      }
+    ],
+    effect: "write",
+    defaultTimeoutMs: 120_000,
+    cancellation: "abort-signal",
+    compatibility: { minApiVersion: "hearth.plugin/v1", deprecatedSince: null },
+    kernelOwned: true
+  };
+}
+
+function taskServiceImplementation(sources: KernelServiceSources): KernelServiceImplementationV1 {
+  const resolve = (): PluginTaskService => {
+    const service = sources.tasks?.() ?? null;
+    if (!service) throw new Error("hearth.tasks 服务尚未就绪");
+    return service;
+  };
+  return {
+    get ready() {
+      return Boolean(sources.tasks?.());
+    },
+    async list(input: unknown, context?: PluginTaskInvocationContext) {
+      return await resolve().list(input, context);
+    },
+    async get(input, context?: PluginTaskInvocationContext) {
+      return await resolve().get(input, context);
+    },
+    async invoke(input: unknown, context?: PluginTaskInvocationContext) {
+      const args = objectInput(input);
+      const method = String(args.method ?? "");
+      const invocation = context as PluginTaskInvocationContext | undefined;
+      if (method === "listProjects") return await resolve().listProjects(args.input, invocation);
+      if (method === "listExecutors") return await resolve().listExecutors(args.input, invocation);
+      if (method === "create") return await resolve().create(args.input, invocation);
+      if (method === "list") return await resolve().list(args.input, invocation);
+      if (method === "get") return await resolve().get(args.input, invocation);
+      if (method === "followUp") return await resolve().followUp(args.input, invocation);
+      if (method === "cancel") return await resolve().cancel(args.input, invocation);
+      throw new Error(`hearth.tasks 不支持方法 ${method}`);
+    },
+    async listProjects(input: unknown, context?: PluginTaskInvocationContext) {
+      return await resolve().listProjects(input, context);
+    },
+    async listExecutors(input: unknown, context?: PluginTaskInvocationContext) {
+      return await resolve().listExecutors(input, context);
+    },
+    async create(input: unknown, context?: PluginTaskInvocationContext) {
+      return await resolve().create(input, context);
+    },
+    async followUp(input: unknown, context?: PluginTaskInvocationContext) {
+      return await resolve().followUp(input, context);
+    },
+    async cancel(input: unknown, context?: PluginTaskInvocationContext) {
+      return await resolve().cancel(input, context);
+    }
+  } as KernelServiceImplementationV1 & Record<string, unknown>;
+}
+
 
 export function ensureKernelServices(request: import("@hearth/plugin-api").PluginGenerationRequestV1): import("@hearth/plugin-api").PluginGenerationRequestV1 {
   const next = structuredClone(request);
@@ -263,16 +376,19 @@ export function createKernelServicesComponent(input: {
 }) {
   return (context: HearthPluginContext): void => {
     for (const id of KERNEL_SERVICE_IDS) {
+      const serviceDefinition = id === "hearth.tasks" ? tasksDefinition() : definition(id);
+      const serviceImplementation = id === "hearth.tasks"
+        ? taskServiceImplementation(input.sources)
+        : implementation(id, input.host, input.runtime, input.sources, context.generationId);
       context.provide<unknown>({
-        definition: definition(id),
+        definition: serviceDefinition,
         providerId: `kernel:${id}`,
         priority: 1000,
-        implementation: implementation(id, input.host, input.runtime, input.sources, context.generationId),
+        implementation: serviceImplementation,
         async healthCheck() {
           const started = performance.now();
-          const value = implementation(id, input.host, input.runtime, input.sources, context.generationId);
           return {
-            status: value.ready === false ? "degraded" : "healthy",
+            status: serviceImplementation.ready === false ? "degraded" : "healthy",
             checkedAt: new Date().toISOString(),
             latencyMs: Math.round(performance.now() - started),
             message: `kernel service ${id} ready`

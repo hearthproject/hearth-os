@@ -6,6 +6,7 @@
 function hearthWorkerRuntimeMain(): void {
   const { parentPort, workerData } = require("node:worker_threads") as typeof import("node:worker_threads");
   const { pathToFileURL } = require("node:url") as typeof import("node:url");
+  const { AsyncLocalStorage } = require("node:async_hooks") as typeof import("node:async_hooks");
   const port = parentPort;
   if (!port) throw new Error("plugin worker requires parentPort");
 
@@ -16,9 +17,12 @@ function hearthWorkerRuntimeMain(): void {
   const pending = new Map<string, Pending>();
   const controllers = new Map<string, AbortController>();
   const handlers = new Map<string, Handler>();
+  const runToolHandlers = new Map<string, { execute?: ToolHandler; probe?: Handler }>();
+  const invocationScope = new AsyncLocalStorage<string>();
   const effectDisposers: Array<() => unknown> = [];
   const eventListeners = new Map<string, Set<(...args: unknown[]) => unknown>>();
   let requestSequence = 0;
+  let runToolFactorySequence = 0;
   let disposed = false;
 
   const toError = (value: unknown): Error => {
@@ -36,7 +40,7 @@ function hearthWorkerRuntimeMain(): void {
     const id = `worker-request-${++requestSequence}`;
     return new Promise((resolve, reject) => {
       pending.set(id, { resolve, reject });
-      port.postMessage({ type: "host-request", id, method, payload });
+      port.postMessage({ type: "host-request", id, method, payload, parentId: invocationScope.getStore() ?? null });
     });
   };
 
@@ -64,33 +68,50 @@ function hearthWorkerRuntimeMain(): void {
     const controller = new AbortController();
     controllers.set(message.id, controller);
     try {
-      const handler = handlers.get(`${message.kind}:${message.key}`);
-      if (!handler) throw new Error(`worker contribution unavailable: ${message.kind}:${message.key}`);
-      const value = (message.payload.value ?? {}) as Record<string, unknown>;
-      if (message.kind.startsWith("tool.")) {
-        return await handler({ ...value, signal: controller.signal });
-      }
-      if (message.kind.startsWith("executor.")) {
-        return await handler({
-          ...value,
-          signal: controller.signal,
-          callTool: (call: unknown) => request("callback.call", { token: message.payload.callToolToken, payload: call }),
-          onProgress: (event: unknown) => {
-            void request("callback.call", { token: message.payload.progressToken, payload: event }).catch(() => undefined);
-          }
-        });
-      }
-      if (message.kind === "route.handle") {
-        return await handler({ ...value, signal: controller.signal });
-      }
-      if (message.kind === "workflow.run") {
-        const input = (value.input ?? {}) as Record<string, unknown>;
-        return await handler({ ...value, input, signal: controller.signal });
-      }
-      if (message.payload.hasSignal === true) {
-        return await handler({ ...value, signal: controller.signal });
-      }
-      return await handler((message.payload.value ?? message.payload) as Record<string, unknown>);
+      return await invocationScope.run(message.id, async () => {
+        const value = (message.payload.value ?? {}) as Record<string, unknown>;
+        if (message.kind === "runTool.execute") {
+          const token = String(value.executionToken ?? "");
+          const toolName = String(value.toolName ?? "");
+          const runtimeTool = runToolHandlers.get(`${token}:${toolName}`);
+          if (!runtimeTool?.execute) throw new Error(`runTool execution expired: ${toolName}`);
+          const callContext = (value.context ?? {}) as Record<string, unknown>;
+          return await runtimeTool.execute(value.input, { ...callContext, signal: controller.signal });
+        }
+        if (message.kind === "runTool.probe") {
+          const token = String(value.executionToken ?? "");
+          const toolName = String(value.toolName ?? "");
+          const runtimeTool = runToolHandlers.get(`${token}:${toolName}`);
+          if (!runtimeTool?.probe) throw new Error(`runTool probe unavailable: ${toolName}`);
+          return await runtimeTool.probe({ ...(value.context ?? {}), signal: controller.signal });
+        }
+        const handler = handlers.get(`${message.kind}:${message.key}`);
+        if (!handler) throw new Error(`worker contribution unavailable: ${message.kind}:${message.key}`);
+        if (message.kind.startsWith("tool.")) {
+          return await handler({ ...value, signal: controller.signal });
+        }
+        if (message.kind.startsWith("executor.")) {
+          return await handler({
+            ...value,
+            signal: controller.signal,
+            callTool: (call: unknown) => request("callback.call", { token: message.payload.callToolToken, payload: call }),
+            onProgress: (event: unknown) => {
+              void request("callback.call", { token: message.payload.progressToken, payload: event }).catch(() => undefined);
+            }
+          });
+        }
+        if (message.kind === "route.handle") {
+          return await handler({ ...value, signal: controller.signal });
+        }
+        if (message.kind === "workflow.run") {
+          const input = (value.input ?? {}) as Record<string, unknown>;
+          return await handler({ ...value, input, signal: controller.signal });
+        }
+        if (message.payload.hasSignal === true) {
+          return await handler({ ...value, signal: controller.signal });
+        }
+        return await handler((message.payload.value ?? message.payload) as Record<string, unknown>);
+      });
     } finally {
       controllers.delete(message.id);
     }
@@ -197,6 +218,40 @@ function hearthWorkerRuntimeMain(): void {
         });
         if (contribution.probe) handlers.set(`tool.probe:${key}`, contribution.probe);
         return register("tool", key, contribution.descriptor, { hasProbe: Boolean(contribution.probe) });
+      }
+    },
+    runTools: {
+      register(contribution: { id: string; description: string; create: (context: Record<string, unknown>) => unknown }) {
+        const key = String(contribution.id);
+        handlers.set(`runTool.create:${key}`, async (payload) => {
+          const context = payload as Record<string, unknown>;
+          const factorySequence = ++runToolFactorySequence;
+          const executionToken = `run-tool:${String(workerData.generationId)}:${key}:${factorySequence}`;
+          const tools = await contribution.create(context);
+          if (!Array.isArray(tools)) throw new Error(`runTool ${key} must return an array`);
+          return tools.flatMap((item, index) => {
+            if (!item || typeof item !== "object") return [];
+            const tool = item as { descriptor?: Record<string, unknown>; execute?: ToolHandler; probe?: Handler };
+            if (!tool.descriptor || typeof tool.descriptor.name !== "string") return [];
+            const scopedToken = `${executionToken}:${index}`;
+            runToolHandlers.set(`${scopedToken}:${tool.descriptor.name}`, {
+              ...(tool.execute ? { execute: tool.execute } : {}),
+              ...(tool.probe ? { probe: tool.probe } : {})
+            });
+            while (runToolHandlers.size > 512) {
+              const oldest = runToolHandlers.keys().next().value;
+              if (typeof oldest !== "string") break;
+              runToolHandlers.delete(oldest);
+            }
+            return [{ descriptor: tool.descriptor, executionToken: scopedToken, hasProbe: Boolean(tool.probe) }];
+          });
+        });
+        return register("runTool", key, { id: contribution.id, description: contribution.description });
+      }
+    },
+    modes: {
+      register(contribution: Record<string, unknown>) {
+        return register("mode", String(contribution.id), contribution);
       }
     },
     models: {

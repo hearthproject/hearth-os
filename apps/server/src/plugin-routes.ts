@@ -56,15 +56,43 @@ export interface PluginRouteDispatchResult {
   body: unknown;
 }
 
+const DYNAMIC_ROUTE_SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/u;
+
+/**
+ * Matches a plugin route descriptor against the concrete request path.
+ * Dynamic `:name` segments match exactly one non-empty, non-control segment.
+ * The descriptor is used for dispatch only; handlers read concrete values from
+ * `request.path` so the host never invents an undocumented params object.
+ */
+export function pluginRoutePathMatches(descriptorPath: string, requestPath: string): boolean {
+  const pattern = descriptorPath.split("?")[0] ?? "";
+  if (pattern === requestPath) return true;
+  if (!pattern.startsWith("/") || !requestPath.startsWith("/")) return false;
+  if (pattern.includes("//") || requestPath.includes("//")) return false;
+  if (pattern.endsWith("/") || requestPath.endsWith("/")) return false;
+  const patternSegments = pattern.slice(1).split("/");
+  const requestSegments = requestPath.slice(1).split("/");
+  if (patternSegments.length !== requestSegments.length) return false;
+  return patternSegments.every((segment, index) => {
+    if (!segment.startsWith(":")) return segment === requestSegments[index];
+    if (!/^:[A-Za-z][A-Za-z0-9_]{0,63}$/u.test(segment)) return false;
+    return DYNAMIC_ROUTE_SEGMENT.test(requestSegments[index] ?? "");
+  });
+}
+
 export async function dispatchPluginRoute(
   host: PluginHost,
   input: PluginRouteDispatchInput
 ): Promise<PluginRouteDispatchResult | null> {
-  const entry = host.capabilitiesFor(input.generationId ?? host.generationId).routeEntries.find(({ pluginId, contribution }) => (
+  const entries = host.capabilitiesFor(input.generationId ?? host.generationId).routeEntries.filter(({ pluginId, contribution }) => (
     pluginId === input.pluginId
     && contribution.method === input.method
-    && contribution.path.split("?")[0] === input.path
+    && pluginRoutePathMatches(contribution.path, input.path)
   ));
+  if (entries.length > 1) {
+    throw new Error(`PLUGIN_ROUTE_AMBIGUOUS: ${input.method} ${input.path}`);
+  }
+  const entry = entries[0];
   if (!entry) return null;
   const result = await entry.contribution.handler({
     method: input.method,
